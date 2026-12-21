@@ -17,22 +17,37 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: 安裝 JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: 安裝 Android SDK 工具
-        uses: android-actions/setup-android@v3
-
-      - name: 安裝 platform 34 與 build-tools 34.0.0
+      - name: 確認 Android SDK 元件
         shell: pwsh
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          $sdk = $env:ANDROID_HOME
+          if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
+          if (-not $sdk) { throw '找不到 ANDROID_HOME' }
+          Write-Host "SDK: $sdk"
+          $need = @()
+          if (-not (Test-Path "$sdk\build-tools\34.0.0\aapt2.exe")) { $need += 'build-tools;34.0.0' }
+          if (-not (Test-Path "$sdk\platforms\android-34\android.jar")) { $need += 'platforms;android-34' }
+          if ($need.Count -gt 0) {
+            $sm = Get-ChildItem "$sdk\cmdline-tools" -Recurse -Filter sdkmanager.bat -ErrorAction SilentlyContinue |
+                  Select-Object -First 1
+            if (-not $sm) { throw '找不到 sdkmanager' }
+            Write-Host "安裝：$($need -join ', ')"
+            & $sm.FullName $need
+            if ($LASTEXITCODE -ne 0) { throw 'sdkmanager 失敗' }
+          } else {
+            Write-Host 'build-tools 34.0.0 與 platform 34 已存在'
+          }
+          "SDK_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: 編譯並簽名
         shell: pwsh
         run: |
-          ./build.ps1 -SdkRoot $env:ANDROID_SDK_ROOT -JdkHome $env:JAVA_HOME
+          ./build.ps1 -SdkRoot $env:SDK_ROOT -JdkHome $env:JAVA_HOME
 
       - name: 上傳 APK 為 artifact
         uses: actions/upload-artifact@v4
