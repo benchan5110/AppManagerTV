@@ -100,7 +100,7 @@ public final class UpdateChecker {
             c.setRequestProperty("User-Agent", "AppManagerTV-Android");
             int code = c.getResponseCode();
             if (code != 200) throw new Exception("下載失敗 HTTP " + code);
-            long total = c.getContentLengthLong();
+            long total = c.getContentLength();   // minSdk 21：getContentLengthLong() 要 API 24
 
             in = c.getInputStream();
             out = new FileOutputStream(target);
