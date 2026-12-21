@@ -1,5 +1,7 @@
 # 應用管家 TV（Android TV 應用管理器）
 
+[![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
+
 從零重寫的電視應用管理器，操作邏輯參考 `com.tv.appmanager`（第三方「我的應用」），
 但代碼完全獨立：純 Android Framework、零第三方依賴、零網路權限。
 
