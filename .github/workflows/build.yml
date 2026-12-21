@@ -53,11 +53,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: appmanager-tv-apk
-          path: 应用管家TV_v5.apk
+          path: 应用管家TV_v*.apk
 
       - name: 打 tag 時附到 Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: 应用管家TV_v5.apk
+          files: 应用管家TV_v*.apk
           generate_release_notes: true

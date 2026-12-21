@@ -73,11 +73,15 @@ if ($LASTEXITCODE -ne 0) { throw 'apksigner 失敗' }
 & "$bt\apksigner.bat" verify --print-certs "$build\signed.apk"
 
 # 中文檔名由 PowerShell 複製（apksigner 對非 ASCII 路徑會報錯）
-$final = Join-Path $PSScriptRoot '应用管家TV_v5.apk'
+# 版本號直接讀 AndroidManifest，輸出檔名跟著它走，不用手動同步
+$manifest = Get-Content (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw
+if ($manifest -notmatch 'android:versionName\s*=\s*"([^"]+)"') { throw 'AndroidManifest 找不到 versionName' }
+$ver = $Matches[1]
+$final = Join-Path $PSScriptRoot "应用管家TV_v$ver.apk"
 Copy-Item "$build\signed.apk" $final -Force
 
 $apk = Get-Item $final
-Write-Host ("完成：{0}  ({1:N0} KB)" -f $apk.FullName, ($apk.Length / 1KB))
+Write-Host ("版本：{0}   完成：{1}  ({2:N0} KB)" -f $ver, $apk.FullName, ($apk.Length / 1KB))
 
 
 
