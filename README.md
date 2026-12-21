@@ -11,7 +11,7 @@
 - **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 394 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v7.2（versionCode 12）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v7.3（versionCode 13）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -27,7 +27,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.2.apk`（約 394 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.3.apk`（約 394 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -53,7 +53,7 @@
 | 管理 | 開啟、系統資訊、強制停止、一鍵清背景、權限清單、卸載、收藏 |
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
-| 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載、三重校驗後交系統安裝（可關自動檢查） |
+| 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交系統安裝；設定頁可看更新暫存大小並一鍵清除（可關自動檢查） |
 
 ## 中英文切換（v7.0 起）
 
@@ -72,7 +72,7 @@
 `createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
 所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
-（English，191 條一一對應），換語言不需要重新編譯資源。
+（English，202 條一一對應），換語言不需要重新編譯資源。
 
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
@@ -153,6 +153,37 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 
 想自己 fork 一份用？改 `Updater.java` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
 
+## v7.3 修了什麼（更新鏈路加固）
+
+這一輪沒有新增大功能，全部圍繞一件事：**令更新這條路不再有「明明做了但畫面不知道」的死角**。
+
+### 修的 BUG
+
+| 症狀 | 原因 | 修法 |
+| --- | --- | --- |
+| 更新面板開著，按 1~5 會在背後偷偷切分類；按 MENU 更會把設定頁疊在面板上，兩層焦點互相打架 | `dispatchKeyEvent` 的 `overlayOpen` 判斷漏了 `updOverlay` | 把更新面板納入「浮層開著」判斷，數字鍵與 MENU 一併擋掉 |
+| 換語言（recreate）或退出 App 之後，排程中的自動檢查、下載進度仍會 post 回主線程，對已 destroy 的 View 動手 | 整個 Activity 冇 `onDestroy`，`ui` Handler 的排程與背景執行緒完全冇收線 | 新增 `onDestroy`：設 `dead` 旗標、`removeCallbacksAndMessages(null)`、取消下載、關掉圖示執行緒；所有 post 回來的 runnable 開頭檢查 `dead` |
+| 換一次語言就多留兩個常駐線程，而且它們仍然抓住舊 Activity 的 ImageView | `IconLoader` 的兩個 `ExecutorService` 從來冇 shutdown | 新增 `IconLoader.shutdown()`，並在 `load()`／回呼裡檢查 `stopped` |
+| 安裝完（或按了取消）再開面板，狀態永遠停在「已交給系統安裝器」，唔知到底裝成未 | `InstallReceiver` 只 toast，Activity 冇把結果寫回狀態機 | `onResume` 見到 `UPD_INSTALLING` 就延 900ms 核對真實 `versionCode`：已升級 → 「已是最新」；未升級 → 「安裝未完成，可重試」 |
+| 已交安裝器後主鍵仍然可按，會把同一版重新下載一次 | `canDownload` 只排除 `UPD_CHECKING` | 同時排除 `UPD_INSTALLING` |
+| 資訊層（關於／排行）由更新面板開出來時，關掉之後焦點掉到後面的網格 | `hideInfo()` 冇處理 `updOverlay` 這一層 | 補上分支，回到面板主鍵 |
+
+### 新東西
+
+**下載速度與剩餘時間**——`onProgress` 每 1% 回呼一次，樣本夠密；用 4 次指數平滑避免數字亂跳：
+
+```
+下載中 42%（166 KB / 398 KB）· 210 KB/s · 剩 1 秒
+```
+
+**更新暫存一覽 + 一鍵清除**——`update.apk` 與續傳用的 `.part` 都在 `filesDir`，之前只能靠安裝成功才自動刪。
+現在設定 → 更新 多一行 `更新暫存：390 KB（下載檔與續傳檔）` 與一顆「清除更新暫存」，
+下載中會擋住（提示先取消），避免一邊寫一邊刪。
+
+![更新面板](docs/update.png)
+
+中英各加 11 條字串（現時 202 條），`about_body` 補 v7.3 段，README 這一段整段同步。
+
 ## v7.1 重寫了什麼
 
 ### 1. 線上更新模組重寫（`UpdateChecker` → `Updater`）
@@ -197,7 +228,7 @@ Configuration；設定頁最上方多了「語言」段，選完 `recreate()` �
 
 原本散落在 `MainActivity`、`AppRepository`、更新模組的中文字串（行首提示、讀取中、
 備份計數、強制停止、詳情 2×2 統計、權限清單、關於頁 changelog、各種錯誤訊息…）
-全部改成資源字串，中英各 191 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
+全部改成資源字串，中英各 202 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
 （`KIND_HTTP` / `KIND_RATE` / `KIND_404` / `KIND_NOVER` / `KIND_NOAPK` / `KIND_EMPTY` / `KIND_PARTIAL`），
 畫面文字才在 UI 執行緒翻成當前語言。
 
@@ -284,9 +315,10 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 
 | 版本 | 重點 |
 | --- | --- |
+| **v7.3** | 更新鏈路加固：下載顯示速度／剩餘時間、更新暫存一覽與清除；修 5 個 BUG（面板不擋數字鍵與 MENU、無 onDestroy 導致回呼碰已關畫面、狀態卡在「已交安裝器」、交安裝器後可重覆下載） |
 | **v7.2** | 依電視解像度自動校正介面密度（4K 不再變螞蟻、細盒子不再被切）、設定頁新增「畫面縮放」並顯示電視回報的 px 與目前 dp |
 | **v7.1** | 線上更新模組重寫（filesDir + 續傳 + 位元數／sha256／解析三重校驗、PackageInstaller session 安裝、失敗有原因）、全新更新面板（版本對比／Release 說明／進度／取消） |
-| **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 191 條）、換新圖示與電視橫幅 |
+| **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 202 條）、換新圖示與電視橫幅 |
 | **v6.2** | 修 9 個 BUG：APK 版本誤判、Android 10~12 讀取權限、更新下載校驗、安裝層在 540dp 電視被切、chip 顏色、舊機「已停用」空白 |
 | **v6.1** | 內建線上更新（查 GitHub Releases、一鍵下載覆蓋安裝），首次引入 `INTERNET` |
 | **v6.0** | 修 Android 11+ 安裝通道失效；三入口並存（MediaStore／File 掃描／手動選擇）、APK 版本關係標註、應用大小排行 |
@@ -373,8 +405,8 @@ AndroidManifest.xml
 build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、主題、繁體中文字串（191 條）
-res/values-en/strings.xml     # English 字串（191 條，與中文一一對應）
+res/values/*                  # 顏色、主題、繁體中文字串（202 條）
+res/values-en/strings.xml     # English 字串（202 條，與中文一一對應）
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
@@ -404,7 +436,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v7.2.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v7.3.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -418,10 +450,10 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 
 ```bash
 # 先改 AndroidManifest.xml 的 versionCode / versionName
-git commit -am "v7.2: ..."
+git commit -am "v7.3: ..."
 git push
-git tag -a v7.2 -m "v7.2"
-git push origin v7.2
+git tag -a v7.3 -m "v7.3"
+git push origin v7.3
 ```
 
 ## 已知限制
@@ -437,6 +469,9 @@ git push origin v7.2
 - 停用／啟用應用需要系統簽名權限，第三方做不到，所以「已停用」只列出、不提供切換
 - 更新檢查受 GitHub 未登入 API 限制：**每 IP 每小時 60 次**。v7.1 起查詢結果快取 5 分鐘，
   被限流或斷網時退回 24 小時內的舊資料，所以多數情況不會再見到紅字；真的撞上等一小時即恢復
+- **v7.3 的下載速度／剩餘時間與暫存清理亦未上機驗過**：速度是 250ms 取樣的平滑值，剩 N 秒 只是線性估算
+  （實際會因網絡抖動而偏）；暫存清理靠 ilesDir 的兩個檔案大小加總，若系統把 ilesDir 遷到 adoptable storage，
+  數字會顯示該儲存空間的用量，屬正常
 - `PackageInstaller` session 這條路未上機驗證：理論上 API 21+ 全支援，但個別 TV 廠商精簡過的
   安裝器可能拒收，程式已在失敗時自動退回舊的 `ACTION_VIEW` 路線
 - **密度覆寫（v7.2）只在程式層面驗過**：`densityDpi` 改寫靠 `createConfigurationContext`，

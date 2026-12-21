@@ -23,6 +23,8 @@ public class IconLoader {
     private final ExecutorService prefetchPool = Executors.newSingleThreadExecutor();
     private volatile int prefetchGen;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    /** v7.3：Activity 已結束就不要再碰任何 ImageView。 */
+    private volatile boolean stopped;
 
     public IconLoader(PackageManager pm) {
         this.pm = pm;
@@ -30,6 +32,18 @@ public class IconLoader {
 
     public void clear() {
         cache.evictAll();
+    }
+
+    /**
+     * v7.3：Activity 結束時收線程。
+     * 之前沒有這個方法，換語言（recreate）一次就多留下兩個常駐線程，
+     * 而且它們還會把舊 Activity 的 ImageView 抓在手裡。
+     */
+    public void shutdown() {
+        stopped = true;
+        try { pool.shutdownNow(); } catch (Throwable ignored) { }
+        try { prefetchPool.shutdownNow(); } catch (Throwable ignored) { }
+        ui.removeCallbacksAndMessages(null);
     }
 
     /** 預熱前 limit 個圖示，滑到第二屏時已經有圖，減少白格。
@@ -57,7 +71,7 @@ public class IconLoader {
     }
 
     public void load(final ApplicationInfo info, final ImageView target) {
-        if (info == null) return;
+        if (info == null || stopped) return;
         final String key = info.packageName;
         Drawable hit = cache.get(key);
         if (hit != null) {
@@ -75,10 +89,11 @@ public class IconLoader {
                     d = info.loadIcon(pm);
                 } catch (Throwable ignored) { }
                 final Drawable result = d;
-                if (result == null) return;
+                if (result == null || stopped) return;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (stopped) return;
                         cache.put(key, result);
                         if (key.equals(target.getTag())) target.setImageDrawable(result);
                     }

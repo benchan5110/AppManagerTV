@@ -199,6 +199,16 @@ public class MainActivity extends Activity {
     private boolean updOverSettings = false;
     private TextView tvUpdateStatus;
     private TextView btnUpdateAction;
+    /** v7.3：更新暫存空間顯示與清理鍵。 */
+    private TextView tvUpdCache;
+    private TextView btnUpdCacheClear;
+    /** v7.3：Activity 已結束。背景執行緒 post 回來的東西要全部丟掉，否則會碰已 destroy 的 View。 */
+    private boolean dead = false;
+    /** v7.3：下載速度估算（KB/s）與剩餘時間（秒）。 */
+    private long updSpeedBps = 0;
+    private long updEtaSec = 0;
+    private long updLastTick = 0;
+    private long updLastBytes = 0;
 
     // v7.1：更新面板（版本對比 + Release 說明 + 進度 + 四顆鍵）
     private FrameLayout updOverlay;
@@ -369,6 +379,7 @@ public class MainActivity extends Activity {
             ui.postDelayed(new Runnable() {
                 @Override
                 public void run() {
+                    if (dead) return;
                     if (!uninstallActive) return;
                     if (waited != null && isInstalled(waited)) {
                         cancelUninstallQueue();
@@ -378,6 +389,38 @@ public class MainActivity extends Activity {
                 }
             }, 700);
         }
+        // v7.3：剛把 APK 交了給安裝器就回到前台 —— 要問一次系統到底裝成沒有。
+        // 成功的話進程會被殺掉，正常不會走到這裡；會走到的多數是「用戶取消了」。
+        if (updState == UPD_INSTALLING) {
+            ui.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (dead) return;
+                    resolvePendingInstall();
+                }
+            }, 900);
+        }
+    }
+
+    /** v7.3：把「已交安裝器」這個不明狀態收斂成事實——裝了／沒裝。 */
+    private void resolvePendingInstall() {
+        if (updState != UPD_INSTALLING) return;
+        int now = -1;
+        try {
+            now = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Throwable ignored) { }
+        if (now > curCode) {
+            // 已經是新版在跑（某些 ROM 會保留原進程）
+            updState = UPD_LATEST;
+            updStatusOverride = null;
+            if (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE) {
+                toast(getString(R.string.upd_installed_ok));
+            }
+        } else {
+            updState = updInfo != null && updInfo.hasApk() ? UPD_FOUND : UPD_IDLE;
+            updStatusOverride = getString(R.string.upd_install_not_done);
+        }
+        renderUpdateUi();
     }
 
     private boolean isInstalled(String pkg) {
@@ -387,6 +430,20 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /**
+     * v7.3：收尾。之前沒有這一段，換語言（recreate）或按 BACK 退出時，
+     * 排程中的自動檢查、下載進度、圖示執行緒仍然會把結果 post 回來，
+     * 對已 destroy 的 Activity 動 View，運氣好只是白做，運氣不好就是 NPE／閃退。
+     */
+    @Override
+    protected void onDestroy() {
+        dead = true;
+        updCancel = true;
+        ui.removeCallbacksAndMessages(null);
+        if (icons != null) icons.shutdown();
+        super.onDestroy();
     }
 
     private int startCatToCat(int start) {
@@ -706,6 +763,7 @@ public class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (dead) return;   // v7.3：Activity 已結束就別再碰 View
                         allApps = list;
                         firstLoadDone = true;
                         refreshTabs();
@@ -2004,6 +2062,37 @@ public class MainActivity extends Activity {
         settingsBox.addView(btnUpdateAction);
         renderUpdateRow();
 
+        // v7.3：更新暫存一覽 + 一鍵清理（.part 續傳檔會一直佔位）
+        tvUpdCache = new TextView(this);
+        tvUpdCache.setTextSize(10.5f * f);
+        tvUpdCache.setTextColor(theme.textDim);
+        tvUpdCache.setPadding(d(2), d(6), d(2), d(4));
+        tvUpdCache.setText(cacheInfoText());
+        settingsBox.addView(tvUpdCache);
+
+        btnUpdCacheClear = new TextView(this);
+        btnUpdCacheClear.setText(R.string.upd_cache_clear);
+        btnUpdCacheClear.setTextSize(13f * f);
+        btnUpdCacheClear.setGravity(Gravity.CENTER);
+        btnUpdCacheClear.setFocusable(true);
+        btnUpdCacheClear.setBackground(Shapes.buttonSelector(this, theme));
+        btnUpdCacheClear.setTextColor(theme.textPrimary);
+        btnUpdCacheClear.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(38)));
+        btnUpdCacheClear.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        btnUpdCacheClear.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clearUpdateCache();
+            }
+        });
+        settingsBox.addView(btnUpdCacheClear);
+
         addOptionRow(getString(R.string.update_auto),
                 new String[]{getString(R.string.off), getString(R.string.on)},
                 autoUpdate ? 1 : 0, new OptionCallback() {
@@ -2253,6 +2342,7 @@ private void checkUpdate(final boolean userInitiated) {
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (dead) return;
                         if (fe != null) {
                             String msg = updateErrorText(fe);
                             if (!userInitiated) {
@@ -2352,6 +2442,13 @@ private void checkUpdate(final boolean userInitiated) {
                     } else {
                         status = getString(R.string.upd_state_dling_nolen, Ui.readableSize(updDone));
                     }
+                    // v7.3：加上速度與剩餘時間，慢速網絡一眼知道要等多久
+                    if (updSpeedBps > 0) {
+                        status += " · " + getString(R.string.upd_speed, Ui.readableSize(updSpeedBps));
+                    }
+                    if (updEtaSec > 0) {
+                        status += " · " + getString(R.string.upd_eta, etaText(updEtaSec));
+                    }
                     break;
                 case UPD_INSTALLING:
                     status = getString(R.string.upd_state_installing,
@@ -2381,7 +2478,9 @@ private void checkUpdate(final boolean userInitiated) {
 
         // 三顆鍵的狀態
         boolean downloading = updState == UPD_DOWNLOADING;
-        boolean canDownload = updInfo != null && updInfo.hasApk() && updState != UPD_CHECKING;
+        // v7.3：已交給安裝器之後不能再按下載，否則會把同一版重新下載一次
+        boolean canDownload = updInfo != null && updInfo.hasApk()
+                && updState != UPD_CHECKING && updState != UPD_INSTALLING;
         if (downloading) {
             btnUpdMain.setText(R.string.upd_btn_cancel);
             setEnabled(btnUpdMain, true);
@@ -2392,6 +2491,45 @@ private void checkUpdate(final boolean userInitiated) {
         setEnabled(btnUpdRecheck, !downloading && updState != UPD_CHECKING);
         setEnabled(btnUpdRelease, updInfo != null && updInfo.pageUrl != null
                 && updInfo.pageUrl.length() > 0);
+    }
+
+    /** v7.3：剩餘時間文字，秒以上自動換成分。 */
+    private String etaText(long sec) {
+        if (sec < 60) return getString(R.string.upd_eta_s, (int) sec);
+        return getString(R.string.upd_eta_m, (int) (sec / 60), (int) (sec % 60));
+    }
+
+    /** v7.3：filesDir 裡更新檔（update.apk 與續傳的 .part）佔用多少。 */
+    private long updateCacheBytes() {
+        long sum = 0;
+        try {
+            java.io.File dir = getFilesDir();
+            java.io.File a = new java.io.File(dir, Updater.TARGET);
+            java.io.File p = new java.io.File(dir, Updater.TARGET + ".part");
+            if (a.exists()) sum += a.length();
+            if (p.exists()) sum += p.length();
+        } catch (Throwable ignored) { }
+        return sum;
+    }
+
+    private String cacheInfoText() {
+        long b = updateCacheBytes();
+        return b <= 0 ? getString(R.string.upd_cache_none)
+                : getString(R.string.upd_cache_row, Ui.readableSize(b));
+    }
+
+    private void clearUpdateCache() {
+        if (updState == UPD_DOWNLOADING) {
+            toast(getString(R.string.upd_cache_busy));
+            return;
+        }
+        try {
+            java.io.File dir = getFilesDir();
+            new java.io.File(dir, Updater.TARGET).delete();
+            new java.io.File(dir, Updater.TARGET + ".part").delete();
+        } catch (Throwable ignored) { }
+        if (tvUpdCache != null) tvUpdCache.setText(cacheInfoText());
+        toast(getString(R.string.upd_cache_cleared));
     }
 
     private void setEnabled(TextView b, boolean enabled) {
@@ -2430,6 +2568,10 @@ private void checkUpdate(final boolean userInitiated) {
         updCancel = false;
         updStatusOverride = null;
         updError = "";
+        updSpeedBps = 0;
+        updEtaSec = 0;
+        updLastTick = 0;
+        updLastBytes = 0;
         renderUpdateUi();
 
         final Updater.Release rel = updInfo;
@@ -2445,6 +2587,29 @@ private void checkUpdate(final boolean userInitiated) {
                             ui.post(new Runnable() {
                                 @Override
                                 public void run() {
+                                    if (dead) return;
+                                    // v7.3：算速度與剩餘時間（每 1% 回呼一次，樣本夠密）
+                                    long now = System.currentTimeMillis();
+                                    if (updLastTick > 0 && now > updLastTick) {
+                                        long db = done - updLastBytes;
+                                        long dt = now - updLastTick;
+                                        if (db >= 0 && dt >= 250) {
+                                            long bps = (long) (db * 1000.0 / dt);
+                                            // 指數平滑，避免數字亂跳
+                                            updSpeedBps = updSpeedBps <= 0 ? bps
+                                                    : (updSpeedBps * 3 + bps) / 4;
+                                            if (total > done && updSpeedBps > 0) {
+                                                updEtaSec = (total - done) / updSpeedBps;
+                                            } else {
+                                                updEtaSec = 0;
+                                            }
+                                            updLastTick = now;
+                                            updLastBytes = done;
+                                        }
+                                    } else {
+                                        updLastTick = now;
+                                        updLastBytes = done;
+                                    }
                                     updPct = percent;
                                     updDone = done;
                                     updTotal = total;
@@ -2466,6 +2631,7 @@ private void checkUpdate(final boolean userInitiated) {
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (dead) return;
                         if (fe != null) {
                             boolean cancelled = fe instanceof Updater.Fail
                                     && ((Updater.Fail) fe).kind == Updater.KIND_CANCELLED;
@@ -2649,6 +2815,7 @@ private void checkUpdate(final boolean userInitiated) {
                 : (updState == UPD_ERROR ? theme.dangerTint : theme.textDim));
         btnUpdateAction.setText(action);
         setEnabled(btnUpdateAction, enabled);
+        if (tvUpdCache != null) tvUpdCache.setText(cacheInfoText());
     }
 
     private void showAbout() {
@@ -2680,6 +2847,11 @@ private void checkUpdate(final boolean userInitiated) {
         infoOverlay.setVisibility(View.GONE);
         if (infoFrom == INFO_FROM_DETAIL && detailOverlay.getVisibility() == View.VISIBLE) {
             if (firstDetailBtn != null) firstDetailBtn.requestFocus();
+            return;
+        }
+        // v7.3：資訊層是從更新面板開的，關掉要回到面板，否則焦點會掉到後面的網格
+        if (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE) {
+            btnUpdMain.requestFocus();
             return;
         }
         if (infoFrom == INFO_FROM_SETTINGS
@@ -2748,11 +2920,14 @@ private void checkUpdate(final boolean userInitiated) {
             }
         }
 
+        // v7.3：更新面板也算「有一層浮層開著」，否則按 1~5 會在面板後面偷偷切分類，
+        // 按 MENU 更會在面板上再疊一層設定頁，兩層焦點互相打架
         boolean overlayOpen = searchOverlay.getVisibility() == View.VISIBLE
                 || settingsOverlay.getVisibility() == View.VISIBLE
                 || infoOverlay.getVisibility() == View.VISIBLE
                 || detailOverlay.getVisibility() == View.VISIBLE
-                || apkOverlay.getVisibility() == View.VISIBLE;
+                || apkOverlay.getVisibility() == View.VISIBLE
+                || (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE);
         if (up && !overlayOpen) {
             switch (code) {
                 case KeyEvent.KEYCODE_1: selectCategory(0); return true;
