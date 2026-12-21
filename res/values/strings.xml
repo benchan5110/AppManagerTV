@@ -234,6 +234,40 @@
     <string name="upd_err_dex">APK 缺少 %1$s，不是完整安裝包</string>
     <string name="upd_err_space">儲存空間不足（%1$s）</string>
     <string name="upd_manual_hint">已存到 Downloads/AppManagerTV，請用電視的檔案管理器手動安裝</string>
+    <string name="sec_data">資料</string>
+    <string name="act_storage">儲存空間總覽</string>
+    <string name="act_csv">匯出應用清單（CSV）</string>
+    <string name="act_backup_cfg">備份設定（JSON）</string>
+    <string name="act_restore_cfg">還原設定（揀檔案）</string>
+    <string name="data_hint">CSV 與設定檔都會寫到 Downloads/AppManagerTV，Excel／Google Sheets 直接開得。還原只覆寫白名單內的設定（主題、排序、欄位、縮放、語言、收藏等），不會碰更新暫存。</string>
+    <string name="csv_working">正在整理清單…</string>
+    <string name="csv_ok">已匯出 %1$s 到 Downloads/%2$s</string>
+    <string name="csv_fail">匯出失敗：沒有可寫入的儲存位置</string>
+    <string name="cfg_ok">已備份為 %1$s（Downloads/%2$s）</string>
+    <string name="cfg_fail">備份失敗：沒有可寫入的儲存位置</string>
+    <string name="cfg_bad">這個檔案讀不出設定，未作任何更改</string>
+    <string name="cfg_restored">已還原 %1$d 項設定，正在重新載入介面…</string>
+    <string name="cfg_nopicker">這部機沒有檔案選擇器</string>
+    <string name="storage_title">儲存空間</string>
+    <string name="storage_nums">總容量 %1$s\n已用 %2$s（%3$d%%）\n應用程式 %4$s（%5$d 個）\n可用 %6$s</string>
+    <string name="storage_top">佔用最多的應用</string>
+    <string name="storage_empty">暫時拿不到應用大小（部分系統需要權限）</string>
+    <string name="storage_close">關閉</string>
+    <string name="storage_fail">建立空間頁失敗</string>
+    <string name="action_adv">進階資訊</string>
+    <string name="info_adv_title">%1$s · 進階資訊</string>
+    <string name="info_perm_section">權限</string>
+    <string name="fact_installer">安裝來源</string>
+    <string name="fact_side_loaded">側載（非商店安裝）</string>
+    <string name="fact_sdk">SDK 版本</string>
+    <string name="fact_device_api">本機 API %1$d</string>
+    <string name="fact_first_install">首次安裝</string>
+    <string name="fact_last_update">最後更新</string>
+    <string name="fact_signature">簽名（SHA-256 前 24 位）</string>
+    <string name="fact_uid">UID</string>
+    <string name="fact_data_dir">資料目錄</string>
+    <string name="fact_abi">CPU 架構</string>
+    <string name="fact_flags">旗標</string>
     <string name="upd_fail_generic">安裝失敗（未知原因）</string>
     <string name="upd_fail_blocked">被系統阻擋（多數是「未知來源」未允許）</string>
     <string name="upd_fail_aborted">安裝被取消</string>
@@ -243,5 +277,5 @@
     <string name="upd_fail_incompatible">與這部機不相容（minSdk 或 ABI 不符）</string>
     <string name="upd_open_release_failed">找不到瀏覽器開啟連結</string>
 
-    <string name="about_body">版本 %1$s（%2$d）\n\n· 無廣告、無統計上報、無積分任務\n· 無付款／打賞連結\n· 唯一會連網的地方是「設定 → 更新」查 GitHub Releases，可以關閉自動檢查\n· 只用系統公開 API，不需要 root、不需要 ADB\n\nv7.4（本次）：\n· 新：安全更新——安裝前逐項核對 ZIP 結構完整、系統真解析、包名、版本、簽名與已安裝版本一致、可用空間；任何一關不過即刪檔並講明原因\n· 新：下載好的 APK 另存一份到 Downloads/AppManagerTV，系統安裝器失敗時可以用檔案管理器手動裝\n· 新：交付安裝改成三段式——PackageInstaller session → ACTION_INSTALL_PACKAGE → 手動安裝提示\n· 新：設定 → 更新 加「安全更新」開關（預設開）；面板會顯示校驗狀態與簽名指紋前 12 位\n· 修：以前遇到「剖析套件時發生問題」只能怪運氣，現在會在 App 內先講清楚是哪一關不過\n\nv7.3：\n· 新：下載時顯示速度與剩餘時間（例：下載中 42%%（166 KB / 394 KB）· 210 KB/s · 剩 1 秒）\n· 新：設定 → 更新 多了「更新暫存」一行與「清除更新暫存」鍵，睇得到佔用幾多、一鍵清走\n· 修：更新面板開著時按 1~5／MENU 會在背後偷偷切分類、再疊一層設定頁（焦點互搶）\n· 修：冇 onDestroy，換語言或退出後，排程中的自動檢查與下載進度仍會對已關閉的畫面動手（有機會閃退）\n· 修：裝完（或取消）之後狀態永遠停在「已交給系統安裝器」，回前台會核對真實版本並收斂成已是最新／可重試\n· 修：已交安裝器後主鍵仍可按下載，會把同一版重新下載一次\n\nv7.2：\n· 新：依電視解像度自動校正介面密度——4K 電視上 UI 不再細到看不清，細盒子也不再按鈕被切走\n· 新：設定 → 外觀 → 畫面縮放（自動／偏小／標準／偏大／關閉），並顯示電視回報的像素與目前 dp\n· 修：xml 固定 dp 與程式算出的 dp 本來用兩把不同的尺，現在統一由同一密度換算\n\nv7.1：\n· 重寫線上更新：檔案存 filesDir、斷線可續傳、位元數＋SHA-256＋「真的解析得開」三重校驗\n· 安裝改走 PackageInstaller session，失敗會講清楚原因（簽名衝突／空間不足／檔案損壞）\n· 新增更新面板：目前→最新版本對比、這一版改了什麼、下載進度、可取消、可重試\n· 修：舊版把壞檔照樣交安裝器，系統只回一句「剖析套件時發生問題」，完全查不到原因\n\nv7.0：\n· 新：介面語言可切換（跟隨系統／繁體中文／English），全介面翻譯完成\n· 新：換了新的應用圖示與電視橫幅\n· 修：所有寫死在程式裡的文案搬進資源檔，翻譯才會完整\n· 修：更新失敗原因改用代碼，英文介面不會再夾中文\n\nv6.2 修正：\n· 修：Android 11+ 每個 APK 都被誤標成「不是有效的 APK」（路徑讀不到內容）\n· 修：Android 10~12 從來沒申請讀取權限，MediaStore 掃描等於白做\n· 修：更新下載斷線留下半個檔案照樣交安裝器，系統報剖析失敗\n· 修：更新進度條永遠 0%%（跟隨轉址後拿不到檔案大小）\n· 修：安裝層在 960×540 的電視上按鈕被切出畫面\n· 修：設定頁 chip 掃過之後全部變成強調色，像全被選中\n· 修：Android 7 以前的「已停用」分類永遠空白\n· 修：未允許安裝未知應用時，說明層卡在畫面上；現在授權完會自動續裝\n\nv6.1：內建線上更新（查本專案 Releases，可關閉自動檢查）\nv6：修 Android 11 分區儲存掃不到「下載」資料夾；安裝層三入口；應用大小排行\nv5：詳情改中央浮層、網格全寬；安裝 APK 層；收藏\nv4／4.1：頂部 tab、卡片放大、設定分三段；修勾選態與焦點問題\n\n這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。</string>
+    <string name="about_body">版本 %1$s（%2$d）\n\n· 無廣告、無統計上報、無積分任務\n· 無付款／打賞連結\n· 唯一會連網的地方是「設定 → 更新」查 GitHub Releases，可以關閉自動檢查\n· 只用系統公開 API，不需要 root、不需要 ADB\n\nv8.0（本次）：\n· 新：儲存空間總覽——自繪環形圖（應用程式／其他已用／剩餘）＋總容量、已用、可用，再列佔用最多的 8 個應用\n· 新：詳情頁「進階資訊」——安裝來源、minSdk／targetSdk、首次安裝與最後更新、簽名指紋、UID、資料目錄、CPU 架構、旗標\n· 新：設定 → 資料——匯出應用清單 CSV（名稱、包名、版本、大小、安裝日期、類型、狀態）\n· 新：設定備份與還原（JSON，白名單 11 個 key，換電視可以帶走）\n· 改良：CSV 與備份一律寫到 Downloads/AppManagerTV，API 29 起零儲存權限\n\nv7.4： \n· 新：安全更新——安裝前逐項核對 ZIP 結構完整、系統真解析、包名、版本、簽名與已安裝版本一致、可用空間；任何一關不過即刪檔並講明原因\n· 新：下載好的 APK 另存一份到 Downloads/AppManagerTV，系統安裝器失敗時可以用檔案管理器手動裝\n· 新：交付安裝改成三段式——PackageInstaller session → ACTION_INSTALL_PACKAGE → 手動安裝提示\n· 新：設定 → 更新 加「安全更新」開關（預設開）；面板會顯示校驗狀態與簽名指紋前 12 位\n· 修：以前遇到「剖析套件時發生問題」只能怪運氣，現在會在 App 內先講清楚是哪一關不過\n\nv7.3：\n· 新：下載時顯示速度與剩餘時間（例：下載中 42%%（166 KB / 394 KB）· 210 KB/s · 剩 1 秒）\n· 新：設定 → 更新 多了「更新暫存」一行與「清除更新暫存」鍵，睇得到佔用幾多、一鍵清走\n· 修：更新面板開著時按 1~5／MENU 會在背後偷偷切分類、再疊一層設定頁（焦點互搶）\n· 修：冇 onDestroy，換語言或退出後，排程中的自動檢查與下載進度仍會對已關閉的畫面動手（有機會閃退）\n· 修：裝完（或取消）之後狀態永遠停在「已交給系統安裝器」，回前台會核對真實版本並收斂成已是最新／可重試\n· 修：已交安裝器後主鍵仍可按下載，會把同一版重新下載一次\n\nv7.2：\n· 新：依電視解像度自動校正介面密度——4K 電視上 UI 不再細到看不清，細盒子也不再按鈕被切走\n· 新：設定 → 外觀 → 畫面縮放（自動／偏小／標準／偏大／關閉），並顯示電視回報的像素與目前 dp\n· 修：xml 固定 dp 與程式算出的 dp 本來用兩把不同的尺，現在統一由同一密度換算\n\nv7.1：\n· 重寫線上更新：檔案存 filesDir、斷線可續傳、位元數＋SHA-256＋「真的解析得開」三重校驗\n· 安裝改走 PackageInstaller session，失敗會講清楚原因（簽名衝突／空間不足／檔案損壞）\n· 新增更新面板：目前→最新版本對比、這一版改了什麼、下載進度、可取消、可重試\n· 修：舊版把壞檔照樣交安裝器，系統只回一句「剖析套件時發生問題」，完全查不到原因\n\nv7.0：\n· 新：介面語言可切換（跟隨系統／繁體中文／English），全介面翻譯完成\n· 新：換了新的應用圖示與電視橫幅\n· 修：所有寫死在程式裡的文案搬進資源檔，翻譯才會完整\n· 修：更新失敗原因改用代碼，英文介面不會再夾中文\n\nv6.2 修正：\n· 修：Android 11+ 每個 APK 都被誤標成「不是有效的 APK」（路徑讀不到內容）\n· 修：Android 10~12 從來沒申請讀取權限，MediaStore 掃描等於白做\n· 修：更新下載斷線留下半個檔案照樣交安裝器，系統報剖析失敗\n· 修：更新進度條永遠 0%%（跟隨轉址後拿不到檔案大小）\n· 修：安裝層在 960×540 的電視上按鈕被切出畫面\n· 修：設定頁 chip 掃過之後全部變成強調色，像全被選中\n· 修：Android 7 以前的「已停用」分類永遠空白\n· 修：未允許安裝未知應用時，說明層卡在畫面上；現在授權完會自動續裝\n\nv6.1：內建線上更新（查本專案 Releases，可關閉自動檢查）\nv6：修 Android 11 分區儲存掃不到「下載」資料夾；安裝層三入口；應用大小排行\nv5：詳情改中央浮層、網格全寬；安裝 APK 層；收藏\nv4／4.1：頂部 tab、卡片放大、設定分三段；修勾選態與焦點問題\n\n這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。</string>
 </resources>

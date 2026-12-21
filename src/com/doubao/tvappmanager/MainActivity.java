@@ -92,6 +92,8 @@ public class MainActivity extends Activity {
     private static final int REQ_LEGACY_STORAGE = 1001;
     private static final int REQ_PICK_APK = 1002;
     private static final int REQ_READ_STORAGE = 1003;
+    /** v8.0：還原設定時用 SAF 揀 JSON。 */
+    private static final int REQ_PICK_SETTINGS = 1004;
 
     private static final int INFO_FROM_MAIN = 0;
     private static final int INFO_FROM_SETTINGS = 1;
@@ -230,6 +232,13 @@ public class MainActivity extends Activity {
     private ProgressBar pbUpd;
     private ScrollView updScroll;
     private final Set<String> favs = new HashSet<String>();
+
+    // v8.0：儲存空間總覽（環形圖 + Top 8），整個浮層在程式內建，不靠 XML
+    private FrameLayout storageOverlay;
+    private StorageRing storageRing;
+    private TextView tvStorageNums;
+    private TextView tvStorageTop;
+    private TextView btnStorageClose;
 
     // ------------------------------------------------------------------ 生命週期
 
@@ -973,7 +982,8 @@ public class MainActivity extends Activity {
                 || infoOverlay.getVisibility() == View.VISIBLE
                 || detailOverlay.getVisibility() == View.VISIBLE
                 || apkOverlay.getVisibility() == View.VISIBLE
-                || (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE);
+                || (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE)
+                || (storageOverlay != null && storageOverlay.getVisibility() == View.VISIBLE);
     }
 
     /** 多選時：網格最底一行再按「下」→ 焦點交給動作列；動作列按「上」→ 回網格。 */
@@ -1273,6 +1283,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_PICK_SETTINGS) {
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                restoreSettingsFrom(data.getData());
+            }
+            return;
+        }
         if (req != REQ_PICK_APK) return;
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         installUri(data.getData());
@@ -1638,6 +1654,41 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         forceStop(e);
+                    }
+                }),
+                new Btn(getString(R.string.action_perm), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        List<String> lines = repo.permissionLines(e.pkg);
+                        StringBuilder sb = new StringBuilder();
+                        for (int i = 0; i < lines.size(); i++) {
+                            if (i > 0) sb.append('\n');
+                            sb.append(lines.get(i));
+                        }
+                        showInfo(getString(R.string.info_perm_title, e.label), sb.toString(), INFO_FROM_DETAIL);
+                    }
+                })
+        );
+        addButtonRow(
+                new Btn(getString(R.string.action_adv), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        // v8.0：權限 + 進階資訊（來源／SDK／簽名／UID／資料目錄／ABI／旗標）
+                        StringBuilder sb = new StringBuilder();
+                        List<String> lines = repo.permissionLines(e.pkg);
+                        sb.append("── ").append(getString(R.string.info_perm_section))
+                                .append(" ──\n");
+                        if (lines.isEmpty()) {
+                            sb.append(getString(R.string.perm_none));
+                        } else {
+                            for (int i = 0; i < lines.size(); i++) {
+                                if (i > 0) sb.append('\n');
+                                sb.append(lines.get(i));
+                            }
+                        }
+                        sb.append("\n\n").append(AppFacts.build(MainActivity.this, e));
+                        showInfo(getString(R.string.info_adv_title, e.label), sb.toString(),
+                                INFO_FROM_DETAIL);
                     }
                 }),
                 new Btn(getString(R.string.action_perm), 0, new View.OnClickListener() {
@@ -2138,6 +2189,52 @@ public class MainActivity extends Activity {
         srcHint.setTextColor(theme.textDim);
         srcHint.setPadding(d(2), d(6), d(2), 0);
         settingsBox.addView(srcHint);
+
+        // v8.0：資料工具——空間總覽、清單 CSV、設定備份／還原
+        addSection(R.string.sec_data);
+        TextView bStorage = settingsAction(R.string.act_storage);
+        bStorage.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showStorage();
+            }
+        });
+        settingsBox.addView(bStorage);
+
+        TextView bCsv = settingsAction(R.string.act_csv);
+        bCsv.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exportAppsCsv();
+            }
+        });
+        settingsBox.addView(bCsv);
+
+        TextView bCfg = settingsAction(R.string.act_backup_cfg);
+        bCfg.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exportSettingsJson();
+            }
+        });
+        settingsBox.addView(bCfg);
+
+        TextView bRestore = settingsAction(R.string.act_restore_cfg);
+        bRestore.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickSettingsFile();
+            }
+        });
+        settingsBox.addView(bRestore);
+
+        TextView dataHint = new TextView(this);
+        dataHint.setText(R.string.data_hint);
+        dataHint.setTextSize(10.5f * f);
+        dataHint.setTextColor(theme.textDim);
+        dataHint.setLineSpacing(d(2), 1f);
+        dataHint.setPadding(d(2), d(6), d(2), 0);
+        settingsBox.addView(dataHint);
 
         addSection(R.string.sec_about);
         TextView rank = new TextView(this);
@@ -2984,6 +3081,267 @@ private void checkUpdate(final boolean userInitiated) {
         focusGrid();
     }
 
+    // ------------------------------------------------------------------ v8.0 儲存空間總覽
+
+    /** 首次打開時才建浮層：程式內畫，不加 XML，aapt 不會因為它而多一次編譯風險。 */
+    private void ensureStorageOverlay() {
+        if (storageOverlay != null) return;
+        ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
+        if (content == null) return;
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xF0080A0D);
+        root.setClickable(true);
+        root.setVisibility(View.GONE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Shapes.panelBg(this, theme));
+        card.setPadding(d(26), d(22), d(26), d(20));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                d(800), ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.gravity = Gravity.CENTER;
+        card.setLayoutParams(clp);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.storage_title);
+        title.setTextSize(21f * f);
+        title.setTextColor(theme.accent);
+        card.addView(title);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, d(14), 0, d(8));
+
+        storageRing = new StorageRing(this);
+        storageRing.setColors(theme.accent, 0x16FFFFFF, theme.textPrimary, theme.textDim);
+        row.addView(storageRing, new LinearLayout.LayoutParams(d(270), d(270)));
+
+        tvStorageNums = new TextView(this);
+        tvStorageNums.setTextSize(14f * f);
+        tvStorageNums.setTextColor(theme.textSecondary);
+        tvStorageNums.setLineSpacing(d(7), 1f);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nlp.leftMargin = d(24);
+        row.addView(tvStorageNums, nlp);
+        card.addView(row);
+
+        TextView lab = new TextView(this);
+        lab.setText(R.string.storage_top);
+        lab.setTextSize(11.5f * f);
+        lab.setTextColor(theme.textDim);
+        lab.setPadding(d(2), d(6), 0, d(6));
+        card.addView(lab);
+
+        tvStorageTop = new TextView(this);
+        tvStorageTop.setTextSize(13f * f);
+        tvStorageTop.setTextColor(theme.textSecondary);
+        tvStorageTop.setLineSpacing(d(5), 1f);
+        card.addView(tvStorageTop);
+
+        btnStorageClose = new TextView(this);
+        btnStorageClose.setText(R.string.storage_close);
+        btnStorageClose.setTextSize(15f * f);
+        btnStorageClose.setGravity(Gravity.CENTER);
+        btnStorageClose.setFocusable(true);
+        btnStorageClose.setBackground(Shapes.buttonSelector(this, theme));
+        btnStorageClose.setTextColor(theme.textPrimary);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(46));
+        blp.topMargin = d(16);
+        btnStorageClose.setLayoutParams(blp);
+        btnStorageClose.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        btnStorageClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideStorage();
+            }
+        });
+        card.addView(btnStorageClose);
+
+        root.addView(card);
+        content.addView(root);
+        storageOverlay = root;
+    }
+
+    private void showStorage() {
+        ensureStorageOverlay();
+        if (storageOverlay == null) {
+            toast(getString(R.string.storage_fail));
+            return;
+        }
+        long total = 0;
+        long free = 0;
+        try {
+            android.os.StatFs st = new android.os.StatFs(
+                    android.os.Environment.getDataDirectory().getPath());
+            total = st.getTotalBytes();
+            free = st.getAvailableBytes();
+        } catch (Throwable t) {
+            total = 0;
+            free = 0;
+        }
+        long apps = 0;
+        for (int i = 0; i < allApps.size(); i++) {
+            AppEntry e = allApps.get(i);
+            if (e.size > 0) apps += e.size;
+        }
+        long used = Math.max(0, total - free);
+
+        if (storageRing != null) storageRing.setValues(used, apps, total);
+        if (tvStorageNums != null) {
+            int pct = total > 0 ? (int) Math.round(used * 100.0 / total) : 0;
+            tvStorageNums.setText(getString(R.string.storage_nums,
+                    Ui.readableSize(total), Ui.readableSize(used), pct,
+                    Ui.readableSize(apps), allApps.size(), Ui.readableSize(free)));
+        }
+        if (tvStorageTop != null) tvStorageTop.setText(topAppsText());
+
+        storageOverlay.setVisibility(View.VISIBLE);
+        if (btnStorageClose != null) btnStorageClose.requestFocus();
+    }
+
+    private String topAppsText() {
+        List<AppEntry> list = new ArrayList<AppEntry>();
+        for (int i = 0; i < allApps.size(); i++) {
+            if (allApps.get(i).size > 0) list.add(allApps.get(i));
+        }
+        Collections.sort(list, new Comparator<AppEntry>() {
+            @Override
+            public int compare(AppEntry a, AppEntry b) {
+                return Long.compare(b.size, a.size);
+            }
+        });
+        if (list.isEmpty()) return getString(R.string.storage_empty);
+        StringBuilder sb = new StringBuilder();
+        int top = Math.min(8, list.size());
+        long max = Math.max(1, list.get(0).size);
+        for (int i = 0; i < top; i++) {
+            AppEntry e = list.get(i);
+            int cells = (int) Math.max(1, Math.round(e.size * 10.0 / max));
+            StringBuilder bar = new StringBuilder();
+            for (int c = 0; c < 10; c++) bar.append(c < cells ? '\u25A0' : '\u00B7');
+            String label = e.label == null ? e.pkg : e.label;
+            if (label.length() > 14) label = label.substring(0, 14);
+            if (i > 0) sb.append('\n');
+            sb.append(bar).append("  ").append(label).append("  ")
+                    .append(Ui.readableSize(e.size));
+        }
+        return sb.toString();
+    }
+
+    private void hideStorage() {
+        if (storageOverlay != null) storageOverlay.setVisibility(View.GONE);
+        focusGridAt(lastFocusPkg);
+    }
+
+    // ------------------------------------------------------------------ v8.0 資料匯出／設定備份
+
+    /** 設定頁共用的小按鈕（全寬 42dp，聚焦轉深色字）。 */
+    private TextView settingsAction(int textRes) {
+        TextView b = new TextView(this);
+        b.setText(textRes);
+        b.setTextSize(13.5f * f);
+        b.setGravity(Gravity.CENTER);
+        b.setFocusable(true);
+        b.setBackground(Shapes.buttonSelector(this, theme));
+        b.setTextColor(theme.textPrimary);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(42));
+        lp.topMargin = d(8);
+        b.setLayoutParams(lp);
+        b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        return b;
+    }
+
+    private void exportAppsCsv() {
+        final List<AppEntry> copy = new ArrayList<AppEntry>(allApps);
+        toast(getString(R.string.csv_working));
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String name = SettingsBackup.exportAppsCsv(MainActivity.this, copy);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        toast(name == null ? getString(R.string.csv_fail)
+                                : getString(R.string.csv_ok, name, SettingsBackup.FOLDER));
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void exportSettingsJson() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String name = SettingsBackup.exportSettings(MainActivity.this);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        toast(name == null ? getString(R.string.cfg_fail)
+                                : getString(R.string.cfg_ok, name, SettingsBackup.FOLDER));
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** 用系統檔案選擇器揀一個 .json（不需要任何儲存權限）。 */
+    private void pickSettingsFile() {
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            startActivityForResult(i, REQ_PICK_SETTINGS);
+        } catch (Throwable t) {
+            toast(getString(R.string.cfg_nopicker));
+        }
+    }
+
+    private void restoreSettingsFrom(Uri uri) {
+        if (uri == null) return;
+        java.io.InputStream in = null;
+        int n;
+        try {
+            in = getContentResolver().openInputStream(uri);
+            n = SettingsBackup.importSettings(this, in);
+        } catch (Throwable t) {
+            n = -1;
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) { }
+        }
+        if (n <= 0) {
+            toast(getString(R.string.cfg_bad));
+            return;
+        }
+        toast(getString(R.string.cfg_restored, n));
+        // 大部分設定要重開 Activity 才生效（語言／縮放／主題都在 attach 時決定）
+        prefs.edit().putBoolean(KEY_REOPEN_SETTINGS, true).apply();
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (dead) return;
+                recreate();
+            }
+        }, 900);
+    }
+
     // ------------------------------------------------------------------ 按鍵
 
     @Override
@@ -2992,6 +3350,10 @@ private void checkUpdate(final boolean userInitiated) {
         int code = event.getKeyCode();
 
         if (up && code == KeyEvent.KEYCODE_BACK) {
+            if (storageOverlay != null && storageOverlay.getVisibility() == View.VISIBLE) {
+                hideStorage();
+                return true;
+            }
             if (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE) {
                 // 下載中按 BACK 只關面板，下載繼續（.part 會續傳）
                 hideUpdatePanel();
@@ -3035,7 +3397,8 @@ private void checkUpdate(final boolean userInitiated) {
                 || infoOverlay.getVisibility() == View.VISIBLE
                 || detailOverlay.getVisibility() == View.VISIBLE
                 || apkOverlay.getVisibility() == View.VISIBLE
-                || (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE);
+                || (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE)
+                || (storageOverlay != null && storageOverlay.getVisibility() == View.VISIBLE);
         if (up && !overlayOpen) {
             switch (code) {
                 case KeyEvent.KEYCODE_1: selectCategory(0); return true;

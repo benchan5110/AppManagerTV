@@ -3,21 +3,22 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-394%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-422%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
-一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝，
-一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有內建線上更新，介面**繁體中文／English 可切換**。
+一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
+一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
+設定備份還原，以及內建線上更新，介面**繁體中文／English 可切換**。
 
-- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 394 KB
+- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 422 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v7.4（versionCode 14）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v8.0（versionCode 15）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
-| 設定（含語言、更新） | 安裝本機 APK |
+| 設定（含語言、更新、資料） | 儲存空間總覽 |
 | --- | --- |
-| ![設定](docs/settings.png) | ![安裝](docs/install.png) |
+| ![設定](docs/settings.png) | ![儲存空間](docs/storage.png) |
 
 切到 English 的樣子（同一份程式，語言即時切換）：
 
@@ -27,7 +28,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.4.apk`（約 394 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v8.0.apk`（約 422 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -44,7 +45,8 @@
 | 分類 | 內容 |
 | --- | --- |
 | 瀏覽 | 全部／最近使用／系統／第三方／已停用，頂部 tab 切換，GridView 虛擬滾動 |
-| 詳情 | 中央浮層：圖示、版本、大小、安裝日期，2×2 統計卡 + 8 顆動作鍵 |
+| 詳情 | 中央浮層：圖示、版本、大小、安裝日期，2×2 統計卡 + 動作鍵；另有「進階資訊」（安裝來源、SDK、簽名、ABI、UID、dataDir）與權限清單（v8.0） |
+| 資料 | 儲存空間環圖（總量／應用／可用＋前 8 大）、應用清單出 CSV、設定備份／還原，全部寫到 `Downloads/AppManagerTV`（v8.0）｜
 | 搜尋 | 名稱或包名即時過濾，用系統輸入法 |
 | 排序 | 名稱、大小（大到小）、安裝時間（新到舊），收藏優先，記憶上次選擇 |
 | 多選 | 長按 OK 進入，OK 勾選，全選／批次匯出／批次卸載（底部浮島） |
@@ -72,7 +74,7 @@
 `createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
 所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
-（English，213 條一一對應），換語言不需要重新編譯資源。
+（English，247 條一一對應），換語言不需要重新編譯資源。
 
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
@@ -152,6 +154,70 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 - 啟動 1.5 秒後自動檢查（可關）；發現新版只彈一次 toast，不中斷操作
 
 想自己 fork 一份用？改 `Updater.java` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
+
+## v8.0 超級大改版（儲存、資訊、備份）
+
+這一版一次加四個新功能，全部係「電視上用得到但原本睇唔到」的東西，而且照舊零依賴、唔加權限。
+
+### 1. 儲存空間總覽（`StorageRing.java`）
+
+設定 → 資料 → **儲存空間總覽**：自繪環圖 + 數字 + 前 8 大。
+
+| 區塊 | 內容 |
+| --- | --- |
+| 環圖 | 三段弧：應用實心強調色、其他已用同色 40%、底色為軌道；中央顯示百分比與 `已用 / 總容量` |
+| 右側 | 總容量、已用、應用程式合計（N 個）、可用 |
+| 下方 | 按大小取前 8 名，`■/·` 十分格條 + 名稱 + 大小 |
+
+數字來源：`StatFs(Environment.getDataDirectory())` 取 total/free，應用合計係把 `allApps` 的
+base + split 大小累加。環圖係自繪 `View`（`onDraw` 用 `Canvas.drawArc` 三段），
+所以唔需要引入任何圖表庫，APK 只多幾 KB。
+
+### 2. 進階應用資訊（`AppFacts.java`）
+
+詳情頁新增 **進階資訊**（原本的「系統資訊」保留）：
+
+| 欄位 | 怎樣拿 |
+| --- | --- |
+| 安裝來源 | `getInstallerPackageName()`；空 = 側載（非商店安裝），若來源是某個 App 會顯示其名稱 |
+| SDK | APK 的 `minSdk` / `targetSdk` + 這部電視的 `Build.VERSION.SDK_INT` |
+| 首次安裝 / 最後更新 | `PackageInfo.firstInstallTime` / `lastUpdateTime` |
+| 簽名 | 簽證書 SHA-256 前 24 位（同 v7.4 安全更新用同一把尺） |
+| UID / dataDir | `ApplicationInfo.uid` / `dataDir` |
+| CPU ABI | `Build.SUPPORTED_ABIS` |
+| 旗標 | system / user / debug / system+update / external / 已停用 |
+
+用途：想知道邊個 App 係側載入、邊個仲係舊 targetSdk（商店會逐步拒收）、
+邊個簽名同其他版本唔同，一眼看到。
+
+### 3. 應用清單出 CSV
+
+設定 → 資料 → **匯出清單 CSV**，欄位：
+
+```
+Name,Package,Version,VersionCode,Size,Bytes,Installed,Type,State
+```
+
+寫到 `Downloads/AppManagerTV/apps_yyyyMMdd_HHmm.csv`，Excel／Numbers 直接開，
+用來點算「邊部電視裝咗幾多嘢、邊個版本舊」最方便。
+
+### 4. 設定備份／還原（`SettingsBackup.java`）
+
+| 動作 | 產物 | 說明 |
+| --- | --- | --- |
+| 備份設定 | `appmgr_settings_yyyyMMdd_HHmm.json` | 白名單 11 個 key：`theme_index`、`sort_mode`、`cols_mode`、`show_size`、`anim_on`、`start_cat`、`favs`、`auto_update`、`lang_mode`、`ui_scale`、`safe_update` |
+| 還原設定 | 用系統文件選擇器（`ACTION_OPEN_DOCUMENT`）揀 JSON | 逐 key 按現有型別還原（Boolean / Integer / String），完成後重開設定頁 |
+
+備份唔含 APK、唔含任何帳號或裝置識別碼，純 UI 偏好；換電視、換 ROM 之後一鍵搬過去。
+
+### 5. 一併修正
+
+| 症狀 | 原因 | 修法 |
+| --- | --- | --- |
+| 儲存空間浮層開著時，按 1~5／MENU 會在背後操作 | `dispatchKeyEvent` 與 `anyOverlayOpen()` 未納入新浮層 | 兩處都加入 `storageOverlay`，BACK 優先關它 |
+| 從浮層關掉後焦點掉到亂處 | 關閉時未指定下一個焦點 | 關閉後焦點回到設定頁／網格的原位 |
+
+字串 213 → 247 條，中英一一對應；`about_body` 補 v8.0 段。
 
 ## v7.4 安全更新（安全更新通道）
 
@@ -356,6 +422,7 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 
 | 版本 | 重點 |
 | --- | --- |
+| **v8.0** | 超級大改版：儲存空間環圖（總量／應用／可用＋前 8 大）、進階應用資訊（安裝來源／SDK／簽名／ABI／UID）、應用清單出 CSV、設定備份與還原；設定頁新增「資料」段，字串 247 條 |
 | **v7.4** | 安全更新：安裝前六關（ZIP／解析／包名／版本／**簽名**／空間）全過才交手；APK 另存 `Downloads/AppManagerTV`；交付改 session → `ACTION_INSTALL_PACKAGE` → 手動提示 |
 | **v7.3** | 更新鏈路加固：下載顯示速度／剩餘時間、更新暫存一覽與清除；修 5 個 BUG（面板不擋數字鍵與 MENU、無 onDestroy 導致回呼碰已關畫面、狀態卡在「已交安裝器」、交安裝器後可重覆下載） |
 | **v7.2** | 依電視解像度自動校正介面密度（4K 不再變螞蟻、細盒子不再被切）、設定頁新增「畫面縮放」並顯示電視回報的 px 與目前 dp |
@@ -447,8 +514,8 @@ AndroidManifest.xml
 build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、主題、繁體中文字串（213 條）
-res/values-en/strings.xml     # English 字串（213 條，與中文一一對應）
+res/values/*                  # 顏色、主題、繁體中文字串（247 條）
+res/values-en/strings.xml     # English 字串（247 條，與中文一一對應）
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
@@ -468,6 +535,10 @@ src/com/doubao/tvappmanager/
   InstallReceiver.java  PackageInstaller 成敗回報 → 可翻譯的 toast（v7.1 新增）
   Lang.java           介面語言覆寫（AUTO／ZH／EN + Configuration 包裝，v7.0 新增）
   UiScale.java        依電視真實解像度改寫 Resources 密度（v7.2 新增）
+  SafeInstall.java    安裝前六關 preflight + 另存 Downloads（v7.4 新增）
+  StorageRing.java    儲存空間環圖自繪 View（v8.0 新增）
+  AppFacts.java       進階應用資訊（安裝來源、SDK、簽名、ABI、UID，v8.0 新增）
+  SettingsBackup.java 設定 JSON 備份／還原、應用清單 CSV（v8.0 新增）
   App.java            Application，attachBaseContext 套語言（v7.0 新增）
 ```
 
@@ -478,7 +549,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v7.4.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v8.0.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -492,10 +563,10 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 
 ```bash
 # 先改 AndroidManifest.xml 的 versionCode / versionName
-git commit -am "v7.4: ..."
+git commit -am "v8.0: ..."
 git push
-git tag -a v7.4 -m "v7.4"
-git push origin v7.4
+git tag -a v8.0 -m "v8.0"
+git push origin v8.0
 ```
 
 ## 已知限制
@@ -503,6 +574,10 @@ git push origin v7.4
 - **未在實機／模擬器跑過**，只做靜態驗證（`apksigner verify`、`aapt2 dump badging/permissions`）與
   GitHub API 實測。待驗項目：浮層焦點流、`ApkProvider` 交安裝器的授權、4K 電視 7 列密度、
   MediaStore 能否列出下載夾的 APK、電視端有無「所有檔案存取」設定頁
+- **v8.0 四項新功能全部未上機驗證**：`StorageRing` 的三段弧在 21~34 各版本的比例是否正確、
+  `AppFacts` 的 `getInstallerPackageName` 在國產 ROM 是否回空（回空會顯示「側載」）、
+  `MediaStore.Downloads` 寫 CSV／JSON 在部分電視是否被索引延遲（要等通知欄或檔案管理器刷新才見到）、
+  還原設定用的 `ACTION_OPEN_DOCUMENT` 在精簡版 TV 有無文件選擇器（沒有會靜默失敗，需自行用其他 App 開）
 - **語言切換的 `attachBaseContext` + `recreate()` 只在程式層面驗過**：真機上切換後是否即時重繪、
   English 文案在 960×540 會不會換行溢出、新圖示在桌面小尺寸的可讀性，都要上機確認
 - 桌面／啟動器的 App 名稱跟**系統語言**走，不受 App 內「語言」設定影響（Android 限制）
