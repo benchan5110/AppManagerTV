@@ -8,7 +8,7 @@
 - minSdk 21 / targetSdk 34（compileSdk 34）
 - 入口：LAUNCHER + LEANBACK_LAUNCHER（電視桌面直接出現）
 - 簽名：v1 + v2 + v3 全簽（Android 5 到 15 都能直接點擊安裝）
-- 下載：[Releases](https://github.com/benchan5110/AppManagerTV/releases) 內的 `应用管家TV_v5.apk`
+- 下載：[Releases](https://github.com/benchan5110/AppManagerTV/releases) 內的 `appmanager-tv-v5.0.apk`
 
 ![主界面](docs/v5-main.png)
 
