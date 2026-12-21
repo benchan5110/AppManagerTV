@@ -59,10 +59,13 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          # GitHub 會把中文資產名截斷成 TV_v5.0.apk，所以複製一份 ASCII 名再上傳
-          $apk = Get-ChildItem 应用管家TV_v*.apk | Select-Object -First 1
-          $ver = [regex]::Match($apk.Name, 'v([\d.]+)\.apk').Groups[1].Value
-          Copy-Item $apk.FullName "appmanager-tv-v$ver.apk"
+          # GitHub 會把中文資產名截斷成 TV_v6.0.apk，所以複製一份 ASCII 名再上傳。
+          # 版本號直接讀 manifest，避免工作目錄殘留舊版 APK 時抓錯檔。
+          $manifest = Get-Content AndroidManifest.xml -Raw
+          $ver = [regex]::Match($manifest, 'android:versionName\s*=\s*"([^"]+)"').Groups[1].Value
+          $src = "应用管家TV_v$ver.apk"
+          if (-not (Test-Path $src)) { throw "找不到 $src" }
+          Copy-Item $src "appmanager-tv-v$ver.apk"
           Write-Host "Release 資產：appmanager-tv-v$ver.apk"
 
       - name: 打 tag 時附到 Release
