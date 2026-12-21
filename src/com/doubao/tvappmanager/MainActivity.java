@@ -2339,7 +2339,7 @@ private void checkUpdate(final boolean userInitiated) {
 
         // 三顆鍵的狀態
         boolean downloading = updState == UPD_DOWNLOADING;
-        boolean canDownload = updInfo != null && updInfo.hasApk();
+        boolean canDownload = updInfo != null && updInfo.hasApk() && updState != UPD_CHECKING;
         if (downloading) {
             btnUpdMain.setText(R.string.upd_btn_cancel);
             setEnabled(btnUpdMain, true);
