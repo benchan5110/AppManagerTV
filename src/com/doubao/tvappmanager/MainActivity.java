@@ -1,6 +1,7 @@
 package com.doubao.tvappmanager;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -66,6 +67,8 @@ public class MainActivity extends Activity {
     private static final String KEY_START = "start_cat";
     private static final String KEY_FAVS = "favs";
     private static final String KEY_AUTO_UPDATE = "auto_update";
+    /** v7.0：改完語言要 recreate()，用這個旗標把設定頁重新打開，不讓使用者自己再點一次。 */
+    private static final String KEY_REOPEN_SETTINGS = "reopen_settings";
 
     private static final int UPD_IDLE = 0;
     private static final int UPD_CHECKING = 1;
@@ -182,6 +185,12 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ 生命週期
 
+    /** v7.0：介面語言覆寫要在 setContentView 之前生效，所以在這裡包 Context。 */
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -278,6 +287,17 @@ public class MainActivity extends Activity {
                     checkUpdate(false);
                 }
             }, 1500);
+        }
+
+        // v7.0：剛剛在設定頁換了語言 → 整個 Activity 重建，回來時把設定頁重新打開
+        if (prefs.getBoolean(KEY_REOPEN_SETTINGS, false)) {
+            prefs.edit().putBoolean(KEY_REOPEN_SETTINGS, false).apply();
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    openSettings();
+                }
+            });
         }
     }
 
@@ -547,7 +567,7 @@ public class MainActivity extends Activity {
         tabBar.addView(spacer);
 
         TextView hint = new TextView(this);
-        hint.setText("OK 開啟 · 長按多選 · 1~5 切分類");
+        hint.setText(R.string.main_hint);
         hint.setTextSize(12f * f);
         hint.setTextColor(theme.textDim);
         tabBar.addView(hint);
@@ -577,7 +597,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ 資料
 
     private void reload() {
-        if (allApps.isEmpty()) tvCount.setText("讀取中…");
+        if (allApps.isEmpty()) tvCount.setText(R.string.loading);
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -900,15 +920,14 @@ public class MainActivity extends Activity {
         } else {
             pendingBackup = null;
             showInfo(getString(R.string.backup_title),
-                    "沒有存儲權限，無法寫入「下載」資料夾。\n\n"
-                            + "Android 10 以上的電視不需要這個權限；如果你是舊系統，"
-                            + "請在系統設定允許本應用存取儲存空間後再試。", INFO_FROM_MAIN);
+                    getString(R.string.backup_no_perm), INFO_FROM_MAIN);
         }
     }
 
     private void runBackup(final List<AppEntry> list) {
         showInfo(getString(R.string.backup_title),
-                getString(R.string.backup_running) + "\n\n共 " + list.size() + " 個應用", INFO_FROM_MAIN);
+                getString(R.string.backup_running) + "\n\n"
+                        + getString(R.string.backup_count, list.size()), INFO_FROM_MAIN);
         BackupHelper.backupAsync(this, list, new BackupHelper.Callback() {
             @Override
             public void onDone(int success, int failed, String location) {
@@ -941,8 +960,8 @@ public class MainActivity extends Activity {
     }
 
     private void forceStop(final AppEntry e) {
-        if (repo.killBackground(e.pkg)) toast("已強制停止：" + e.label);
-        else toast("此設備不允許強制停止");
+        if (repo.killBackground(e.pkg)) toast(getString(R.string.stop_done, e.label));
+        else toast(getString(R.string.stop_unsupported));
     }
 
     // ------------------------------------------------------------------ 收藏 / 儲存空間
@@ -1063,7 +1082,7 @@ public class MainActivity extends Activity {
                 i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i2);
             } catch (Throwable t2) {
-                toast("此設備沒有「所有檔案存取」設定頁");
+                toast(getString(R.string.allfiles_no_page));
             }
         }
     }
@@ -1416,9 +1435,15 @@ public class MainActivity extends Activity {
         detailPanel.addView(head);
 
         // 統計小卡 2×2
-        addStatRow("版本", e.versionLabel(), "大小", Ui.readableSize(e.size));
-        addStatRow("安裝", Ui.date(e.installTime), "類型", e.system ? "系統" : "第三方");
-        if (e.disabled) addStatRow("狀態", "已停用", "說明", "需系統權限");
+        addStatRow(getString(R.string.stat_version), e.versionLabel(),
+                getString(R.string.stat_size), Ui.readableSize(e.size));
+        addStatRow(getString(R.string.stat_install), Ui.date(e.installTime),
+                getString(R.string.stat_type),
+                getString(e.system ? R.string.type_system : R.string.type_user));
+        if (e.disabled) {
+            addStatRow(getString(R.string.stat_state), getString(R.string.state_off),
+                    getString(R.string.stat_note), getString(R.string.need_system_right));
+        }
 
         divider();
 
@@ -1455,7 +1480,7 @@ public class MainActivity extends Activity {
                             if (i > 0) sb.append('\n');
                             sb.append(lines.get(i));
                         }
-                        showInfo("權限 · " + e.label, sb.toString(), INFO_FROM_DETAIL);
+                        showInfo(getString(R.string.info_perm_title, e.label), sb.toString(), INFO_FROM_DETAIL);
                     }
                 })
         );
@@ -1469,7 +1494,7 @@ public class MainActivity extends Activity {
                             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             startActivity(i);
                         } catch (Throwable t) {
-                            toast("此設備不支援系統應用資訊頁");
+                            toast(getString(R.string.app_info_unsupported));
                         }
                     }
                 }),
@@ -1722,8 +1747,32 @@ public class MainActivity extends Activity {
         head.setPadding(0, 0, 0, d(6));
         settingsBox.addView(head);
 
+        addSection(R.string.sec_lang);
+        addOptionRow(getString(R.string.settings_lang),
+                new String[]{getString(R.string.lang_auto), getString(R.string.lang_zh),
+                        getString(R.string.lang_en)},
+                Lang.index(this), new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        if (Lang.index(MainActivity.this) == index) return;
+                        Lang.save(MainActivity.this, index);
+                        // 語言要影響 attachBaseContext，只能整個 Activity 重建；
+                        // 用旗標讓重建後自動再打開設定頁，使用者不用自己再點一次
+                        prefs.edit().putBoolean(KEY_REOPEN_SETTINGS, true).apply();
+                        recreate();
+                    }
+                });
+
+        TextView langHint = new TextView(this);
+        langHint.setText(R.string.lang_hint);
+        langHint.setTextSize(10.5f * f);
+        langHint.setTextColor(theme.textDim);
+        langHint.setPadding(d(2), d(4), d(2), 0);
+        settingsBox.addView(langHint);
+
         addSection(R.string.sec_look);
-        addOptionRow(getString(R.string.settings_theme), Theme.NAMES,
+        addOptionRow(getString(R.string.settings_theme),
+                getResources().getStringArray(R.array.theme_names),
                 Theme.loadIndex(this), new OptionCallback() {
                     @Override
                     public void onPick(int index) {
@@ -2018,12 +2067,34 @@ public class MainActivity extends Activity {
         }
         long total = 0;
         for (int i = 0; i < list.size(); i++) total += list.get(i).size;
-        sb.append("\n合計 ").append(list.size()).append(" 個應用 · ")
-                .append(Ui.readableSize(total));
+        sb.append("\n").append(getString(R.string.rank_total, list.size(), Ui.readableSize(total)));
         showInfo(getString(R.string.rank_title), sb.toString(), INFO_FROM_SETTINGS);
     }
 
     // ------------------------------------------------------------------ 線上更新（GitHub Releases）
+
+    /** v7.0：更新失敗原因改用代碼，才能按目前介面語言顯示（舊版是 UpdateChecker 裡寫死中文）。 */
+    private String updateErrorText(Throwable t) {
+        if (t instanceof UpdateChecker.Fail) {
+            UpdateChecker.Fail f = (UpdateChecker.Fail) t;
+            switch (f.kind) {
+                case UpdateChecker.KIND_RATE:   return getString(R.string.err_rate);
+                case UpdateChecker.KIND_404:    return getString(R.string.err_404);
+                case UpdateChecker.KIND_HTTP:   return getString(R.string.err_http, f.detail);
+                case UpdateChecker.KIND_NOVER:  return getString(R.string.err_nover);
+                case UpdateChecker.KIND_NOAPK:  return getString(R.string.err_noapk);
+                case UpdateChecker.KIND_EMPTY:  return getString(R.string.err_empty_file);
+                case UpdateChecker.KIND_PARTIAL:
+                    return getString(R.string.err_partial, f.detail, f.detail2);
+                default: break;
+            }
+        }
+        String m = t == null ? null : t.getMessage();
+        if (m == null || m.length() == 0) {
+            return t == null ? getString(R.string.err_empty_file) : t.getClass().getSimpleName();
+        }
+        return getString(R.string.err_net, m);
+    }
 
     private void checkUpdate(final boolean userInitiated) {
         if (updState == UPD_CHECKING || updState == UPD_DOWNLOADING) return;
@@ -2034,18 +2105,19 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 UpdateChecker.Info info = null;
-                String err = null;
+                Throwable err = null;
                 try {
                     info = UpdateChecker.fetchLatest();
                 } catch (Throwable t) {
-                    err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                    err = t;
                 }
                 final UpdateChecker.Info fi = info;
-                final String fe = err;
+                final Throwable fe = err;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
                         if (fe != null) {
+                            final String msg = updateErrorText(fe);
                             if (!userInitiated) {
                                 // 開機自動檢查失敗（沒網絡、被牆、限流）不該在設定頁留紅字，
                                 // 使用者根本沒主動要求檢查，靜靜回到待機就好
@@ -2053,10 +2125,10 @@ public class MainActivity extends Activity {
                                 updError = "";
                             } else {
                                 updState = UPD_ERROR;
-                                updError = fe;
+                                updError = msg;
                             }
                             renderUpdateRow();
-                            if (userInitiated) toast(getString(R.string.update_failed, fe));
+                            if (userInitiated) toast(getString(R.string.update_failed, msg));
                             return;
                         }
                         updInfo = fi;
@@ -2096,7 +2168,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String err = null;
+                Throwable err = null;
                 try {
                     UpdateChecker.download(url, target, expectSize, new UpdateChecker.Progress() {
                         @Override
@@ -2111,16 +2183,17 @@ public class MainActivity extends Activity {
                         }
                     });
                 } catch (Throwable t) {
-                    err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                    err = t;
                 }
-                final String fe = err;
+                final Throwable fe = err;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
                         if (fe != null || !target.exists() || target.length() == 0) {
                             if (target.exists()) target.delete();
                             updState = UPD_ERROR;
-                            updError = fe == null ? "檔案為空" : fe;
+                            updError = fe == null
+                                    ? getString(R.string.err_empty_file) : updateErrorText(fe);
                             renderUpdateRow();
                             toast(getString(R.string.update_dl_failed, updError));
                             return;
@@ -2129,7 +2202,7 @@ public class MainActivity extends Activity {
                         if (!UpdateChecker.looksLikeApk(target)) {
                             target.delete();
                             updState = UPD_ERROR;
-                            updError = "檔案不是有效的 APK";
+                            updError = getString(R.string.err_not_apk);
                             renderUpdateRow();
                             toast(getString(R.string.update_dl_failed, updError));
                             return;
@@ -2195,54 +2268,10 @@ public class MainActivity extends Activity {
             code = pi.versionCode;
         } catch (Throwable ignored) { }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("版本 ").append(ver).append("（").append(code).append("）\n\n");
-        sb.append("· 無廣告、無統計上報、無積分任務\n");
-        sb.append("· 無付款／打賞連結\n");
-        sb.append("· 唯一會連網的地方是「設定 → 更新」查 GitHub Releases，可以關閉自動檢查\n");
-        sb.append("· 只用系統公開 API，不需要 root、不需要 ADB\n\n");
-        sb.append("v4 相對 v3：\n");
-        sb.append("· 分類欄移到頂部 tab，卡片放大（icon 60dp）\n");
-        sb.append("· 詳情頁改成分段小卡 + 兩欄按鈕，一眼看完\n");
-        sb.append("· 設定頁分「外觀／行為／關於」，新增卡片大小、聚焦動效、啟動分類\n");
-        sb.append("· 掃描應用由 3×N 次 IPC 降到固定 3 次（大應用列表快很多）\n");
-        sb.append("· 修：詳情被重新整理搶回第一個、離開多選後焦點消失、圖示預取塞住主線程\n\n");
-        sb.append("v4.1 修正：\n");
-        sb.append("· 勾選態改用程式換背景（GridView 會把 setSelected 清掉，之前勾了會彈回）\n");
-        sb.append("· 勾選文字改強調色，不再黑底黑字\n");
-        sb.append("· OK 鍵自己分辨短按／長按 550ms，不再兩個動作打架\n");
-        sb.append("· 多選時最底一行按「下」可到動作列，動作列按「上」回網格\n");
-        sb.append("· 從應用返回不再跳回第一格\n\n");
-        sb.append("v5：\n");
-        sb.append("· 詳情改成中央浮層，網格拿回 304dp 全寬（同類 App 與 Google TV 的做法）\n");
-        sb.append("· 卡片按 OK 先看詳情再決定開啟，不會再誤觸直接開 App\n");
-        sb.append("· 新增「安裝 APK」：掃描下載資料夾與 USB 隨身碟，可直接升級本程式\n");
-        sb.append("· 新增收藏（★，永遠排最前）、品牌列顯示儲存空間\n");
-        sb.append("· 修：批次卸載中途按 BACK 會繼續彈安裝器、搜尋層點結果看不到詳情\n\n");
-        sb.append("v6：\n");
-        sb.append("· 修：Android 11 起掃不到「下載」資料夾（分區儲存），安裝／升級通道變死路\n");
-        sb.append("· 安裝層加 MediaStore 查詢、手動選檔、所有檔案存取授權三個入口\n");
-        sb.append("· 修：批次卸載在系統對話框按「取消」後，仍然一個接一個彈下一個\n");
-        sb.append("· 修：詳情／安裝層開著時按數字鍵會偷偷切換分類\n");
-        sb.append("· 修：搜尋結果不顯示收藏星號\n");
-        sb.append("· 新：APK 列表直接顯示「由 5.0 升到 6.0」／新安裝／降版\n");
-        sb.append("· 新：設定 → 應用大小排行（前 15 名橫條圖）\n\n");
-        sb.append("v6.1：\n");
-        sb.append("· 新：內建線上更新，直接查 github.com/benchan5110/AppManagerTV 的 Releases\n");
-        sb.append("· 有新版本可一鍵下載並交系統安裝器，不用再手動搬 APK\n");
-        sb.append("· 啟動時自動檢查（可在設定關閉）；版本號逐段比對，6.10 不會誤判比 6.9 舊\n\n");
-        sb.append("v6.2 修正：\n");
-        sb.append("· 修：Android 11+ 每個 APK 都被誤標成「不是有效的 APK」（路徑讀不到內容）\n");
-        sb.append("· 修：Android 10~12 從來沒申請讀取權限，MediaStore 掃描等於白做\n");
-        sb.append("· 修：更新下載斷線留下半個檔案照樣交安裝器，系統報剖析失敗\n");
-        sb.append("· 修：更新進度條永遠 0%（跟隨轉址後拿不到檔案大小）\n");
-        sb.append("· 修：安裝層在 960×540 的電視上按鈕被切出畫面\n");
-        sb.append("· 修：設定頁 chip 掃過之後全部變成強調色，像全被選中\n");
-        sb.append("· 修：Android 7 以前的「已停用」分類永遠空白\n");
-        sb.append("· 修：自動檢查失敗會在設定頁留紅字（現在只有手動檢查才報錯）\n");
-        sb.append("· 修：未允許安裝未知應用時，說明層卡在畫面上；現在授權完會自動續裝\n\n");
-        sb.append("這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。");
-        showInfo(getString(R.string.about_title), sb.toString(), INFO_FROM_SETTINGS);
+        // v7.0：這一整段原本寫死在 Java 裡，現在搬到 res/values/strings.xml 的 about_body，
+        // 中英文各一份，才不會出現「介面英文、關於頁中文」的破口
+        showInfo(getString(R.string.about_title),
+                getString(R.string.about_body, ver, code), INFO_FROM_SETTINGS);
     }
 
     // ------------------------------------------------------------------ 通用文字層
@@ -2345,7 +2374,6 @@ public class MainActivity extends Activity {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
     }
 }
-
 
 
 

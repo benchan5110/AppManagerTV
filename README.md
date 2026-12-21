@@ -3,25 +3,31 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-250%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-380%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝，
-一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有內建線上更新。
+一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有內建線上更新，介面**繁體中文／English 可切換**。
 
-- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整個 APK 250 KB
+- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 380 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v6.2（versionCode 9）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v7.0（versionCode 10）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
-| 設定（含更新） | 安裝本機 APK |
+| 設定（含語言、更新） | 安裝本機 APK |
 | --- | --- |
 | ![設定](docs/settings.png) | ![安裝](docs/install.png) |
 
+切到 English 的樣子（同一份程式，語言即時切換）：
+
+| English 主界面 | English 設定頁 |
+| --- | --- |
+| ![English main](docs/main_en.png) | ![English settings](docs/settings_en.png) |
+
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v6.2.apk`（約 250 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.0.apk`（約 380 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -46,7 +52,30 @@
 | 安裝 APK | 掃下載夾／USB／AppBackup 或手動選擇，標明「升級／新裝／同版本／降版」 |
 | 管理 | 開啟、系統資訊、強制停止、一鍵清背景、權限清單、卸載、收藏 |
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
+| 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
 | 更新 | 查本 repo 的 Releases，一鍵下載並覆蓋安裝（可關自動檢查） |
+
+## 中英文切換（v7.0 起）
+
+設定 → **語言**，三顆 chip：
+
+| 選項 | 行為 |
+| --- | --- |
+| 跟隨系統 | 電視是中文就中文，是英文就英文（預設） |
+| 繁體中文 | 一律繁體中文，不理系統語言 |
+| English | 一律英文 |
+
+選完**即時重建介面**，並自動回到設定頁（不會把你踢回主畫面）；選擇寫進
+`SharedPreferences("appmgr").lang_mode`，重開 App 依然生效。
+
+實作見 `Lang.java` 二十行：把 `Configuration` 複製一份、`setLocale` 之後用
+`createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
+都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
+所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
+（English，148 條一一對應），換語言不需要重新編譯資源。
+
+> 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
+> App 內部所有畫面才是跟這裡的選擇。
 
 ## 內建線上更新（v6.1 起）
 
@@ -63,6 +92,39 @@
 - 啟動 1.5 秒後自動檢查（可關）；發現新版只彈一次 toast，不中斷操作
 
 想自己 fork 一份用？改 `UpdateChecker.java` 頂部的 `OWNER` / `REPO` 兩個常數，再把下面「建置」跑一次就得。
+
+## v7.0 更新了什麼
+
+### 1. 介面語言可切換（繁中／English／跟隨系統）
+
+新增 `Lang.java` 與 `App.java`，Activity 與 Application 都在 `attachBaseContext` 套一層語言
+Configuration；設定頁最上方多了「語言」段，選完 `recreate()` 即時生效並自動重開設定頁。
+
+### 2. 全體文案搬出 Java
+
+原本散落在 `MainActivity`、`AppRepository`、`UpdateChecker` 的中文字串（行首提示、讀取中、
+備份計數、強制停止、詳情 2×2 統計、權限清單、關於頁 changelog、各種錯誤訊息…）
+全部改成資源字串，中英各 148 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
+（`KIND_HTTP` / `KIND_RATE` / `KIND_404` / `KIND_NOVER` / `KIND_NOAPK` / `KIND_EMPTY` / `KIND_PARTIAL`），
+畫面文字才在 UI 執行緒翻成當前語言。
+
+### 3. 換新圖示
+
+`ic_launcher.png` 與電視橫幅 `tv_banner.png` 換成新版：深炭灰底 + 暖金高光 + 2×2 金色方陣，
+右下角一顆實心齒輪（應用管理器語義：格 = 應用、齒輪 = 管理）。無文字，電視桌面小尺寸都睇得清。
+
+| 項目 | 舊 | 新 |
+| --- | --- | --- |
+| 圖示 | 深色圓角方＋細線格（線太細，小尺寸糊） | 滿版深底＋粗金格＋實心齒輪，四邊留白 19% |
+| 橫幅 | 640×360，只有文字 | 640×360，左圖示右標題＋金線副標 |
+
+### 4. 一併修的 BUG
+
+| 症狀 | 原因 | 修法 |
+| --- | --- | --- |
+| 設定頁在 960×540 電視底部被切掉 | 語言段加進來後總高再增一行 | 語言段插最上、提示文字縮一行、行距收緊到 50/52dp，面板高度重新配平 |
+| 「關於」頁 changelog 是寫死在 Java 裡的長字串 | 無法翻譯、每次改版要動程式 | 搬成 `R.string.about_body`（含 `%1$s` 版本／`%2$d` versionCode），中英各一份 |
+| 「0%」造成 aapt2 編譯失敗（`multiple substitutions...non-positional`） | 字串裡同時有 `%1$s` 與裸 `%` | 裸百分比一律寫 `%%` |
 
 ## v6.2 修了什麼
 
@@ -123,6 +185,7 @@ getApplicationEnabledSetting），100 個應用就 300 次，電視 CPU 弱會�
 
 | 版本 | 重點 |
 | --- | --- |
+| **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 148 條）、換新圖示與電視橫幅 |
 | **v6.2** | 修 9 個 BUG：APK 版本誤判、Android 10~12 讀取權限、更新下載校驗、安裝層在 540dp 電視被切、chip 顏色、舊機「已停用」空白 |
 | **v6.1** | 內建線上更新（查 GitHub Releases、一鍵下載覆蓋安裝），首次引入 `INTERNET` |
 | **v6.0** | 修 Android 11+ 安裝通道失效；三入口並存（MediaStore／File 掃描／手動選擇）、APK 版本關係標註、應用大小排行 |
@@ -209,8 +272,9 @@ AndroidManifest.xml
 build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、字串（全繁體）、主題
-res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png
+res/values/*                  # 顏色、主題、繁體中文字串（148 條）
+res/values-en/strings.xml     # English 字串（148 條，與中文一一對應）
+res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
   MainActivity.java   畫面組裝、tab、搜尋、設定、多選、匯出、按鍵分發
@@ -225,7 +289,9 @@ src/com/doubao/tvappmanager/
   Ui.java             dp 換算、大小、日期
   ApkFinder.java      掃描下載夾／USB／AppBackup 的 APK（上限 80，時間倒序）
   ApkProvider.java    純 Framework ContentProvider，只放行 .apk
-  UpdateChecker.java  查 GitHub Releases、比版本、下載 APK（v6.1 新增）
+  UpdateChecker.java  查 GitHub Releases、比版本、下載 APK（v6.1 新增，v7.0 改錯誤碼）
+  Lang.java           介面語言覆寫（AUTO／ZH／EN + Configuration 包裝，v7.0 新增）
+  App.java            Application，attachBaseContext 套語言（v7.0 新增）
 ```
 
 ## 建置
@@ -235,7 +301,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v6.2.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v7.0.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -249,10 +315,10 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 
 ```bash
 # 先改 AndroidManifest.xml 的 versionCode / versionName
-git commit -am "v6.2: ..."
+git commit -am "v7.0: ..."
 git push
-git tag -a v6.2 -m "v6.2"
-git push origin v6.2
+git tag -a v7.0 -m "v7.0"
+git push origin v7.0
 ```
 
 ## 已知限制
@@ -260,6 +326,9 @@ git push origin v6.2
 - **未在實機／模擬器跑過**，只做靜態驗證（`apksigner verify`、`aapt2 dump badging/permissions`）與
   GitHub API 實測。待驗項目：浮層焦點流、`ApkProvider` 交安裝器的授權、4K 電視 7 列密度、
   MediaStore 能否列出下載夾的 APK、電視端有無「所有檔案存取」設定頁
+- **語言切換的 `attachBaseContext` + `recreate()` 只在程式層面驗過**：真機上切換後是否即時重繪、
+  English 文案在 960×540 會不會換行溢出、新圖示在桌面小尺寸的可讀性，都要上機確認
+- 桌面／啟動器的 App 名稱跟**系統語言**走，不受 App 內「語言」設定影響（Android 限制）
 - 匯出只會拿到 base.apk；用 split APK 的應用（部分商店版）匯出後未必能單獨安裝
 - 批次卸載是逐個呼叫系統卸載對話框（Android 不允許第三方靜默卸載）
 - 停用／啟用應用需要系統簽名權限，第三方做不到，所以「已停用」只列出、不提供切換

@@ -33,6 +33,34 @@ public final class UpdateChecker {
         void onProgress(int percent);
     }
 
+    // v7.0：錯誤改用代碼往外丟，介面層才能按目前語言翻成文字。
+    // 舊版直接在這裡寫死中文 exception message，切到 English 時會夾著一行中文。
+    public static final int KIND_UNKNOWN = 0;
+    public static final int KIND_HTTP = 1;
+    public static final int KIND_RATE = 2;
+    public static final int KIND_404 = 3;
+    public static final int KIND_NOVER = 4;
+    public static final int KIND_NOAPK = 5;
+    public static final int KIND_EMPTY = 6;
+    public static final int KIND_PARTIAL = 7;
+
+    public static class Fail extends Exception {
+        public final int kind;
+        public final String detail;
+        public final String detail2;
+
+        Fail(int kind, String detail) {
+            this(kind, detail, null);
+        }
+
+        Fail(int kind, String detail, String detail2) {
+            super(detail == null ? "" : detail);
+            this.kind = kind;
+            this.detail = detail;
+            this.detail2 = detail2;
+        }
+    }
+
     private UpdateChecker() { }
 
     /** 讀最新 release。失敗會拋例外，由呼叫方顯示原因。 */
@@ -45,9 +73,9 @@ public final class UpdateChecker {
             c.setRequestProperty("User-Agent", "AppManagerTV-Android");
             c.setRequestProperty("Accept", "application/vnd.github+json");
             int code = c.getResponseCode();
-            if (code == 403) throw new Exception("GitHub 限流（403），稍後再試");
-            if (code == 404) throw new Exception("找不到 release（404）");
-            if (code != 200) throw new Exception("HTTP " + code);
+            if (code == 403) throw new Fail(KIND_RATE, "403");
+            if (code == 404) throw new Fail(KIND_404, "404");
+            if (code != 200) throw new Fail(KIND_HTTP, String.valueOf(code));
 
             String body = readAll(c.getInputStream());
             JSONObject root = new JSONObject(body);
@@ -77,9 +105,9 @@ public final class UpdateChecker {
                     info.apkSize = best.optLong("size", 0);
                 }
             }
-            if (info.version.length() == 0) throw new Exception("release 沒有版本號");
+            if (info.version.length() == 0) throw new Fail(KIND_NOVER, "");
             if (info.apkUrl == null || info.apkUrl.length() == 0) {
-                throw new Exception("release 沒有附 APK");
+                throw new Fail(KIND_NOAPK, "");
             }
             return info;
         } finally {
@@ -108,7 +136,7 @@ public final class UpdateChecker {
             c.setInstanceFollowRedirects(true);
             c.setRequestProperty("User-Agent", "AppManagerTV-Android");
             int code = c.getResponseCode();
-            if (code != 200) throw new Exception("下載失敗 HTTP " + code);
+            if (code != 200) throw new Fail(KIND_HTTP, String.valueOf(code));
             // minSdk 21：getContentLengthLong() 要 API 24；跟隨轉址後可能拿不到長度
             long total = c.getContentLength();
             if (total <= 0) total = expectSize;
@@ -133,9 +161,9 @@ public final class UpdateChecker {
             }
             out.flush();
 
-            if (done <= 0) throw new Exception("下載內容為空");
+            if (done <= 0) throw new Fail(KIND_EMPTY, "");
             if (expectSize > 0 && done != expectSize) {
-                throw new Exception("下載不完整（" + done + " / " + expectSize + " bytes）");
+                throw new Fail(KIND_PARTIAL, String.valueOf(done), String.valueOf(expectSize));
             }
             ok = true;
             return done;

@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">App Manager TV</string>
+    <string name="title">App Manager</string>
+    <string name="search">Search</string>
+    <string name="settings">Settings</string>
+    <string name="clean">Clean</string>
+    <string name="search_hint">App name or package</string>
+
+    <string name="cat_all">All apps</string>
+    <string name="cat_recent">Recent</string>
+    <string name="cat_system">System</string>
+    <string name="cat_third">Third-party</string>
+    <string name="cat_disabled">Disabled</string>
+
+    <string name="action_open">Open</string>
+    <string name="action_uninstall">Uninstall</string>
+    <string name="action_info">System info</string>
+    <string name="action_backup">Export APK</string>
+    <string name="action_stop">Force stop</string>
+    <string name="action_perm">Permissions</string>
+
+    <string name="empty">No apps match</string>
+    <string name="count_fmt">%1$d apps</string>
+    <string name="no_launcher">This app has no launcher entry</string>
+
+    <string name="sec_look">Appearance</string>
+    <string name="sec_behavior">Behaviour</string>
+    <string name="sec_about">About</string>
+    <string name="settings_theme">Accent colour</string>
+    <string name="settings_cols">Cards per row</string>
+    <string name="settings_sort">Sort order</string>
+    <string name="settings_sub">Show card size</string>
+    <string name="settings_anim">Focus animation</string>
+    <string name="settings_start">Start category</string>
+    <string name="settings_hint">D-pad to move · OK to confirm · BACK to close</string>
+    <string name="settings_about">About this version</string>
+
+    <string name="cols_auto">Auto</string>
+    <string name="cols_5">5 cols</string>
+    <string name="cols_6">6 cols</string>
+    <string name="cols_7">7 cols</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_size">Size</string>
+    <string name="sort_time">Installed</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="start_all">All</string>
+    <string name="start_third">Third-party</string>
+    <string name="start_recent">Recent</string>
+
+    <string name="sel_none">0 selected</string>
+    <string name="sel_fmt">%1$d selected</string>
+    <string name="sel_all">Select all</string>
+    <string name="sel_backup">Export</string>
+    <string name="sel_uninstall">Uninstall</string>
+    <string name="sel_cancel">Cancel</string>
+
+    <string name="backup_title">Export APK</string>
+    <string name="backup_running">Exporting…</string>
+    <string name="backup_done">Export finished\n%1$d succeeded, %2$d failed\nSaved to: %3$s</string>
+    <string name="close">Close</string>
+    <string name="about_title">About</string>
+    <string name="detail_hint">Use the D-pad to pick an app\n\nOK opens · long-press to multi-select\nMENU opens settings</string>
+
+    <!-- v5 -->
+    <string name="install_apk">Install</string>
+    <string name="install_title">Install APK</string>
+    <string name="install_hint">Scans the Download folder and USB drives for APKs. Pick one and it goes to the system installer.\nUpdating this app works the same way: pick the new APK and install over the old one.</string>
+    <string name="install_empty">No APK found\n\nPut an APK in the Download folder or plug in a USB drive, then come back</string>
+    <string name="install_rescan">Rescan</string>
+    <string name="install_failed">Cannot open the installer: %1$s</string>
+    <string name="action_fav">Favourite</string>
+    <string name="action_unfav">Remove favourite</string>
+    <string name="detail_version">Version %1$s</string>
+    <string name="detail_more">System settings</string>
+    <string name="detail_stat_size">Size</string>
+    <string name="detail_stat_install">Installed</string>
+    <string name="detail_stat_type">Type</string>
+    <string name="detail_stat_state">State</string>
+    <string name="state_on">Enabled</string>
+    <string name="state_off">Disabled</string>
+    <string name="type_system">System</string>
+    <string name="type_user">Third-party</string>
+    <string name="count_storage">%1$d apps · %2$s of %3$s used</string>
+    <string name="uninstall_done">Uninstall finished</string>
+    <string name="uninstall_cancel">Uninstall cancelled</string>
+
+    <!-- v6 -->
+    <string name="install_pick">Pick file</string>
+    <string name="install_grant">Allow file access</string>
+    <string name="install_scanning">Scanning…</string>
+    <string name="install_no_grant">Since Android 11, scanning the Download folder needs \"All files access\".\n\nTap \"Allow file access\" and grant it in system settings, or just use \"Pick file\".\n\n\"Pick file\" needs no permission at all, and it also reaches USB drives.</string>
+    <string name="install_pick_failed">Picker failed: %1$s</string>
+    <string name="install_unknown_source">Android has not allowed this app to install apps yet.\n\nOn the page that opens, turn on \"Allow from this source\", then come back and try again.</string>
+    <string name="install_pick_title">Choose an APK</string>
+    <string name="install_ver_new">New install</string>
+    <string name="install_ver_up">Upgrade %1$s to %2$s</string>
+    <string name="install_ver_same">Same version %1$s installed (reinstall)</string>
+    <string name="install_ver_down">Downgrade: %1$s installed, this file is %2$s</string>
+    <string name="install_bad_apk">This file is not a valid APK</string>
+    <string name="action_rank">Largest apps</string>
+    <string name="rank_title">Largest apps</string>
+    <string name="rank_hint">Top 15 by real APK size.\nLonger bar means bigger.</string>
+    <string name="uninstall_skipped">Skipped the cancelled one, continuing with the rest</string>
+
+    <!-- v6.1 online update -->
+    <string name="sec_update">Update</string>
+    <string name="update_current">Current version %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">Already up to date (%1$s)</string>
+    <string name="update_found">Version %1$s available</string>
+    <string name="update_download">Download and install %1$s</string>
+    <string name="update_downloading">Downloading %1$d%%</string>
+    <string name="update_failed">Check failed: %1$s</string>
+    <string name="update_auto">Check on launch</string>
+    <string name="update_new_toast">Version %1$s available · Settings → Update</string>
+    <string name="update_installing">Downloaded, opening the installer…</string>
+    <string name="update_dl_failed">Download failed: %1$s</string>
+    <string name="update_source">Update source: github.com/benchan5110/AppManagerTV</string>
+
+    <!-- v6.2 fixes -->
+    <string name="install_grant_read">Allow file reading</string>
+    <string name="install_grant_failed">Cannot request the permission: %1$s</string>
+    <string name="install_grant_denied">No read permission, so scanning finds nothing. You can still use \"Pick file\".</string>
+    <string name="install_no_read">Android has not allowed reading storage, so APKs in the Download folder cannot be listed.\n\nTap \"Allow file reading\" and it rescans automatically, or use \"Pick file\" — that needs no permission.</string>
+    <string name="install_unknown_toast">Allow this app to install apps first — opening that setting for you</string>
+    <string name="clean_running">Cleaning background processes…</string>
+    <string name="clean_done">Cleaned the background processes of %1$d apps</string>
+
+    <!-- v7.0 language -->
+    <string name="sec_lang">Language</string>
+    <string name="settings_lang">Interface language</string>
+    <string name="lang_auto">System</string>
+    <string name="lang_zh">繁體中文</string>
+    <string name="lang_en">English</string>
+    <string name="lang_hint">Switching reloads the interface right away. The setting is kept after a restart.</string>
+
+    <string-array name="theme_names">
+        <item>Amber</item>
+        <item>Glacier</item>
+        <item>Violet</item>
+        <item>Mint</item>
+    </string-array>
+
+    <string name="main_hint">OK opens · long-press to multi-select · 1~5 switches category</string>
+    <string name="loading">Loading…</string>
+    <string name="backup_no_perm">No storage permission, so nothing can be written to the Download folder.\n\nTVs on Android 10 or newer do not need this. On older systems, allow storage access for this app in system settings and try again.</string>
+    <string name="backup_count">%1$d apps</string>
+    <string name="stop_done">Force stopped: %1$s</string>
+    <string name="stop_unsupported">This device does not allow force stopping</string>
+    <string name="allfiles_no_page">This device has no \"All files access\" settings page</string>
+    <string name="stat_version">Version</string>
+    <string name="stat_size">Size</string>
+    <string name="stat_install">Installed</string>
+    <string name="stat_type">Type</string>
+    <string name="stat_state">State</string>
+    <string name="stat_note">Note</string>
+    <string name="need_system_right">Needs system permission</string>
+    <string name="info_perm_title">Permissions · %1$s</string>
+    <string name="app_info_unsupported">This device has no app info page</string>
+    <string name="rank_total">%1$d apps in total · %2$s</string>
+    <string name="perm_none">No permissions requested</string>
+    <string name="perm_read_failed">Cannot read permissions: %1$s</string>
+
+    <string name="err_empty_file">The file is empty</string>
+    <string name="err_not_apk">The file is not a valid APK</string>
+    <string name="err_rate">GitHub rate limit (403), try again later</string>
+    <string name="err_404">No release found (404)</string>
+    <string name="err_http">Server returned HTTP %1$s</string>
+    <string name="err_nover">The release has no version number</string>
+    <string name="err_noapk">The release has no APK attached</string>
+    <string name="err_partial">Download incomplete (%1$s / %2$s bytes)</string>
+    <string name="err_net">Network error: %1$s</string>
+
+    <string name="about_body">Version %1$s (%2$d)\n\n· No ads, no analytics, no reward tasks\n· No payment or donation links\n· The only network call is Settings → Update reading GitHub Releases, and auto-check can be turned off\n· Public system APIs only — no root, no ADB\n\nv7.0 (this build):\n· New: interface language switch (System / 繁體中文 / English), fully translated\n· New: refreshed app icon and TV banner\n· Fixed: every hardcoded string moved into resources, so the translation is complete\n· Fixed: update failures now use error codes, so English UI no longer shows Chinese\n\nv6.2 fixes:\n· Fixed: on Android 11+ every APK was wrongly flagged as invalid (the path existed but its content was unreadable)\n· Fixed: Android 10~12 never requested read permission, so MediaStore scanning silently returned nothing\n· Fixed: a dropped update download still handed a half file to the installer, which then reported a parse error\n· Fixed: the update progress bar stayed at 0%% (no Content-Length after the redirect)\n· Fixed: the install sheet pushed its buttons off screen on 960x540 TVs\n· Fixed: settings chips all turned accent-coloured after a focus sweep\n· Fixed: the Disabled category was always empty before Android 7\n· Fixed: the unknown-source sheet got stuck open; it now resumes the install automatically\n\nv6.1: built-in update check against this repo Releases (auto-check can be turned off)\nv6: fixed Android 11 scoped storage hiding the Download folder; three install entry points; size ranking\nv5: detail moved to a centred overlay, full-width grid; install APK sheet; favourites\nv4 / 4.1: top tabs, larger cards, three-part settings; fixed selection state and focus loss\n\nThis is an independent reimplementation, not a patched decompile of the original APK.</string>
+</resources>

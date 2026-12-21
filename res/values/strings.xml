@@ -128,4 +128,53 @@
     <string name="install_unknown_toast">請先允許本程式安裝應用，已為你打開設定頁</string>
     <string name="clean_running">正在清理背景行程…</string>
     <string name="clean_done">已清理 %1$d 個應用的背景行程</string>
+
+    <!-- v7.0 介面語言（跟隨系統 / 繁體中文 / English） -->
+    <string name="sec_lang">語言</string>
+    <string name="settings_lang">介面語言</string>
+    <string name="lang_auto">跟隨系統</string>
+    <string name="lang_zh">繁體中文</string>
+    <string name="lang_en">English</string>
+    <string name="lang_hint">切換語言會立即重載介面；設定會保留，重開仍然生效。</string>
+
+    <string-array name="theme_names">
+        <item>琥珀金</item>
+        <item>冰川藍</item>
+        <item>紫羅蘭</item>
+        <item>薄荷綠</item>
+    </string-array>
+
+    <!-- v7.0：原本寫死在 Java 裡的文案，全部搬進資源，才能翻譯 -->
+    <string name="main_hint">OK 開啟 · 長按多選 · 1~5 切分類</string>
+    <string name="loading">讀取中…</string>
+    <string name="backup_no_perm">沒有儲存權限，無法寫入「下載」資料夾。\n\nAndroid 10 以上的電視不需要這個權限；如果你是舊系統，請在系統設定允許本應用存取儲存空間後再試。</string>
+    <string name="backup_count">共 %1$d 個應用</string>
+    <string name="stop_done">已強制停止：%1$s</string>
+    <string name="stop_unsupported">此設備不允許強制停止</string>
+    <string name="allfiles_no_page">此設備沒有「所有檔案存取」設定頁</string>
+    <string name="stat_version">版本</string>
+    <string name="stat_size">大小</string>
+    <string name="stat_install">安裝</string>
+    <string name="stat_type">類型</string>
+    <string name="stat_state">狀態</string>
+    <string name="stat_note">說明</string>
+    <string name="need_system_right">需系統權限</string>
+    <string name="info_perm_title">權限 · %1$s</string>
+    <string name="app_info_unsupported">此設備不支援系統應用資訊頁</string>
+    <string name="rank_total">合計 %1$d 個應用 · %2$s</string>
+    <string name="perm_none">沒有申請任何權限</string>
+    <string name="perm_read_failed">讀取權限失敗：%1$s</string>
+
+    <!-- v7.0：更新失敗原因改用代碼，才能按語言顯示 -->
+    <string name="err_empty_file">檔案為空</string>
+    <string name="err_not_apk">檔案不是有效的 APK</string>
+    <string name="err_rate">GitHub 限流（403），稍後再試</string>
+    <string name="err_404">找不到 release（404）</string>
+    <string name="err_http">伺服器回應 HTTP %1$s</string>
+    <string name="err_nover">release 沒有版本號</string>
+    <string name="err_noapk">release 沒有附 APK</string>
+    <string name="err_partial">下載不完整（%1$s / %2$s bytes）</string>
+    <string name="err_net">網絡錯誤：%1$s</string>
+
+    <string name="about_body">版本 %1$s（%2$d）\n\n· 無廣告、無統計上報、無積分任務\n· 無付款／打賞連結\n· 唯一會連網的地方是「設定 → 更新」查 GitHub Releases，可以關閉自動檢查\n· 只用系統公開 API，不需要 root、不需要 ADB\n\nv7.0（本次）：\n· 新：介面語言可切換（跟隨系統／繁體中文／English），全介面翻譯完成\n· 新：換了新的應用圖示與電視橫幅\n· 修：所有寫死在程式裡的文案搬進資源檔，翻譯才會完整\n· 修：更新失敗原因改用代碼，英文介面不會再夾中文\n\nv6.2 修正：\n· 修：Android 11+ 每個 APK 都被誤標成「不是有效的 APK」（路徑讀不到內容）\n· 修：Android 10~12 從來沒申請讀取權限，MediaStore 掃描等於白做\n· 修：更新下載斷線留下半個檔案照樣交安裝器，系統報剖析失敗\n· 修：更新進度條永遠 0%%（跟隨轉址後拿不到檔案大小）\n· 修：安裝層在 960×540 的電視上按鈕被切出畫面\n· 修：設定頁 chip 掃過之後全部變成強調色，像全被選中\n· 修：Android 7 以前的「已停用」分類永遠空白\n· 修：未允許安裝未知應用時，說明層卡在畫面上；現在授權完會自動續裝\n\nv6.1：內建線上更新（查本專案 Releases，可關閉自動檢查）\nv6：修 Android 11 分區儲存掃不到「下載」資料夾；安裝層三入口；應用大小排行\nv5：詳情改中央浮層、網格全寬；安裝 APK 層；收藏\nv4／4.1：頂部 tab、卡片放大、設定分三段；修勾選態與焦點問題\n\n這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。</string>
 </resources>

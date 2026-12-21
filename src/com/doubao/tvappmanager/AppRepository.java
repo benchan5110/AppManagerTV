@@ -195,7 +195,7 @@ public class AppRepository {
             PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS);
             String[] req = pi.requestedPermissions;
             if (req == null || req.length == 0) {
-                out.add("沒有申請任何權限");
+                out.add(ctx.getString(R.string.perm_none));
                 return out;
             }
             for (int i = 0; i < req.length; i++) {
@@ -213,7 +213,7 @@ public class AppRepository {
                 out.add("· " + label + "\n   " + name);
             }
         } catch (Throwable t) {
-            out.add("讀取權限失敗：" + t.getClass().getSimpleName());
+            out.add(ctx.getString(R.string.perm_read_failed, t.getClass().getSimpleName()));
         }
         return out;
     }
