@@ -55,9 +55,19 @@ jobs:
           name: appmanager-tv-apk
           path: 应用管家TV_v*.apk
 
+      - name: 準備 Release 用的 ASCII 檔名
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          # GitHub 會把中文資產名截斷成 TV_v5.0.apk，所以複製一份 ASCII 名再上傳
+          $apk = Get-ChildItem 应用管家TV_v*.apk | Select-Object -First 1
+          $ver = [regex]::Match($apk.Name, 'v([\d.]+)\.apk').Groups[1].Value
+          Copy-Item $apk.FullName "appmanager-tv-v$ver.apk"
+          Write-Host "Release 資產：appmanager-tv-v$ver.apk"
+
       - name: 打 tag 時附到 Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: 应用管家TV_v*.apk
+          files: appmanager-tv-v*.apk
           generate_release_notes: true
