@@ -1,10 +1,12 @@
 package com.doubao.tvappmanager;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -27,11 +29,17 @@ import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.RelativeLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -76,6 +84,8 @@ public class MainActivity extends Activity {
     private static final int UPD_FOUND = 3;
     private static final int UPD_DOWNLOADING = 4;
     private static final int UPD_ERROR = 5;
+    /** v7.1：下載完、校驗過、已交系統安裝器。 */
+    private static final int UPD_INSTALLING = 6;
 
     private static final int REQ_LEGACY_STORAGE = 1001;
     private static final int REQ_PICK_APK = 1002;
@@ -172,15 +182,36 @@ public class MainActivity extends Activity {
             new java.util.HashMap<String, String>();
     private int scanGen = 0;
 
-    // v6.1 線上更新
+    // v6.1 線上更新（v7.1 模組重寫）
     private boolean autoUpdate = true;
     private String curVersion = "";
+    private int curCode = 0;
     private int updState = UPD_IDLE;
-    private UpdateChecker.Info updInfo;
+    private Updater.Release updInfo;
     private String updError = "";
-    private int updPct = 0;
+    private int updPct = -1;
+    private long updDone = 0;
+    private long updTotal = 0;
+    private volatile boolean updCancel = false;
+    /** 面板狀態文字的一次性覆寫（校驗中、已交安裝器、已取消…）。 */
+    private String updStatusOverride = null;
+    /** 面板是從設定頁開上來的，關閉時要把設定頁還原。 */
+    private boolean updOverSettings = false;
     private TextView tvUpdateStatus;
     private TextView btnUpdateAction;
+
+    // v7.1：更新面板（版本對比 + Release 說明 + 進度 + 四顆鍵）
+    private FrameLayout updOverlay;
+    private LinearLayout updCard;
+    private TextView tvUpdMeta;
+    private TextView tvUpdState;
+    private TextView tvUpdNotes;
+    private TextView btnUpdMain;
+    private TextView btnUpdRecheck;
+    private TextView btnUpdRelease;
+    private TextView btnUpdClose;
+    private ProgressBar pbUpd;
+    private ScrollView updScroll;
     private final Set<String> favs = new HashSet<String>();
 
     // ------------------------------------------------------------------ 生命週期
@@ -206,6 +237,7 @@ public class MainActivity extends Activity {
         try {
             PackageInfo self = getPackageManager().getPackageInfo(getPackageName(), 0);
             curVersion = self.versionName != null ? self.versionName : String.valueOf(self.versionCode);
+            curCode = self.versionCode;
         } catch (Throwable ignored) { }
         currentCat = startCatToCat(startCat);
         icons = new IconLoader(repo.pm());
@@ -428,6 +460,43 @@ public class MainActivity extends Activity {
                 hideApkList();
             }
         });
+
+        // v7.1：更新面板
+        updOverlay = (FrameLayout) findViewById(R.id.updOverlay);
+        updCard = (LinearLayout) findViewById(R.id.updCard);
+        tvUpdMeta = (TextView) findViewById(R.id.tvUpdMeta);
+        tvUpdState = (TextView) findViewById(R.id.tvUpdState);
+        tvUpdNotes = (TextView) findViewById(R.id.tvUpdNotes);
+        pbUpd = (ProgressBar) findViewById(R.id.pbUpd);
+        updScroll = (ScrollView) findViewById(R.id.updScroll);
+        btnUpdMain = (TextView) findViewById(R.id.btnUpdMain);
+        btnUpdRecheck = (TextView) findViewById(R.id.btnUpdRecheck);
+        btnUpdRelease = (TextView) findViewById(R.id.btnUpdRelease);
+        btnUpdClose = (TextView) findViewById(R.id.btnUpdClose);
+        btnUpdMain.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onUpdMain();
+            }
+        });
+        btnUpdRecheck.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkUpdate(true);
+            }
+        });
+        btnUpdRelease.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openReleasePage();
+            }
+        });
+        btnUpdClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideUpdatePanel();
+            }
+        });
         detailPanel = detailCard;
     }
 
@@ -472,6 +541,21 @@ public class MainActivity extends Activity {
         styleButton(btnSelBackup);
         styleButton(btnSelUninstall);
         styleButton(btnSelCancel);
+
+        // v7.1：更新面板
+        if (updCard != null) {
+            updCard.setBackground(Shapes.panelBg(this, theme));
+            tvUpdMeta.setTextColor(theme.textSecondary);
+            tvUpdState.setTextColor(theme.textDim);
+            tvUpdNotes.setTextColor(theme.textSecondary);
+            tvUpdNotes.setLineSpacing(d(3), 1f);
+            ((TextView) findViewById(R.id.tvUpdTitle)).setTextColor(theme.accent);
+            ((TextView) findViewById(R.id.tvUpdNotesTitle)).setTextColor(theme.textDim);
+            styleButton(btnUpdMain);
+            styleButton(btnUpdClose);
+            styleButton(btnUpdRecheck);
+            styleButton(btnUpdRelease);
+        }
     }
 
     private void styleButton(final TextView b) {
@@ -804,7 +888,8 @@ public class MainActivity extends Activity {
                 || settingsOverlay.getVisibility() == View.VISIBLE
                 || infoOverlay.getVisibility() == View.VISIBLE
                 || detailOverlay.getVisibility() == View.VISIBLE
-                || apkOverlay.getVisibility() == View.VISIBLE;
+                || apkOverlay.getVisibility() == View.VISIBLE
+                || (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE);
     }
 
     /** 多選時：網格最底一行再按「下」→ 焦點交給動作列；動作列按「上」→ 回網格。 */
@@ -1868,8 +1953,10 @@ public class MainActivity extends Activity {
         btnUpdateAction.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (updState == UPD_FOUND) downloadAndInstall();
-                else checkUpdate(true);
+                // v7.1：設定頁只留一顆「開啟更新面板」，下載與進度都在面板裡
+                if (updState == UPD_CHECKING) return;
+                showUpdatePanel();
+                if (updState == UPD_IDLE || updState == UPD_ERROR) checkUpdate(true);
             }
         });
         settingsBox.addView(btnUpdateAction);
@@ -2073,19 +2160,24 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ 線上更新（GitHub Releases）
 
-    /** v7.0：更新失敗原因改用代碼，才能按目前介面語言顯示（舊版是 UpdateChecker 裡寫死中文）。 */
+    /** v7.1：更新失敗原因一律走 Updater.Fail 的代碼，才能按目前介面語言顯示。 */
     private String updateErrorText(Throwable t) {
-        if (t instanceof UpdateChecker.Fail) {
-            UpdateChecker.Fail f = (UpdateChecker.Fail) t;
+        if (t instanceof Updater.Fail) {
+            Updater.Fail f = (Updater.Fail) t;
             switch (f.kind) {
-                case UpdateChecker.KIND_RATE:   return getString(R.string.err_rate);
-                case UpdateChecker.KIND_404:    return getString(R.string.err_404);
-                case UpdateChecker.KIND_HTTP:   return getString(R.string.err_http, f.detail);
-                case UpdateChecker.KIND_NOVER:  return getString(R.string.err_nover);
-                case UpdateChecker.KIND_NOAPK:  return getString(R.string.err_noapk);
-                case UpdateChecker.KIND_EMPTY:  return getString(R.string.err_empty_file);
-                case UpdateChecker.KIND_PARTIAL:
+                case Updater.KIND_RATE:      return getString(R.string.err_rate);
+                case Updater.KIND_404:       return getString(R.string.err_404);
+                case Updater.KIND_HTTP:      return getString(R.string.err_http, f.detail);
+                case Updater.KIND_NOVER:     return getString(R.string.err_nover);
+                case Updater.KIND_NOAPK:     return getString(R.string.err_noapk);
+                case Updater.KIND_EMPTY:     return getString(R.string.err_empty_file);
+                case Updater.KIND_CANCELLED: return getString(R.string.upd_err_cancel);
+                case Updater.KIND_HASH:      return getString(R.string.upd_err_hash);
+                case Updater.KIND_ZIP:       return getString(R.string.upd_err_zip);
+                case Updater.KIND_PARTIAL:
                     return getString(R.string.err_partial, f.detail, f.detail2);
+                case Updater.KIND_NET:
+                    return getString(R.string.err_net, f.detail);
                 default: break;
             }
         }
@@ -2096,52 +2188,51 @@ public class MainActivity extends Activity {
         return getString(R.string.err_net, m);
     }
 
-    private void checkUpdate(final boolean userInitiated) {
+private void checkUpdate(final boolean userInitiated) {
         if (updState == UPD_CHECKING || updState == UPD_DOWNLOADING) return;
         updState = UPD_CHECKING;
         updError = "";
-        renderUpdateRow();
+        updStatusOverride = null;
+        if (userInitiated) showUpdatePanel();
+        renderUpdateUi();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                UpdateChecker.Info info = null;
+                Updater.Release rel = null;
                 Throwable err = null;
                 try {
-                    info = UpdateChecker.fetchLatest();
+                    // 手動按檢查時 force=true，不吃 5 分鐘快取
+                    rel = Updater.fetch(MainActivity.this, userInitiated);
                 } catch (Throwable t) {
                     err = t;
                 }
-                final UpdateChecker.Info fi = info;
+                final Updater.Release fr = rel;
                 final Throwable fe = err;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
                         if (fe != null) {
-                            final String msg = updateErrorText(fe);
+                            String msg = updateErrorText(fe);
                             if (!userInitiated) {
-                                // 開機自動檢查失敗（沒網絡、被牆、限流）不該在設定頁留紅字，
-                                // 使用者根本沒主動要求檢查，靜靜回到待機就好
+                                // 開機自動檢查失敗（沒網絡、限流）不該在設定頁留紅字
                                 updState = UPD_IDLE;
                                 updError = "";
                             } else {
                                 updState = UPD_ERROR;
                                 updError = msg;
                             }
-                            renderUpdateRow();
+                            renderUpdateUi();
                             if (userInitiated) toast(getString(R.string.update_failed, msg));
                             return;
                         }
-                        updInfo = fi;
-                        if (fi != null && UpdateChecker.compareVersion(fi.version, curVersion) > 0) {
-                            updState = UPD_FOUND;
-                            renderUpdateRow();
-                            if (!userInitiated) {
-                                toast(getString(R.string.update_new_toast, fi.version));
-                            }
-                        } else {
-                            updState = UPD_LATEST;
-                            renderUpdateRow();
-                            if (userInitiated) toast(getString(R.string.update_latest, curVersion));
+                        updInfo = fr;
+                        boolean newer = fr != null && Updater.compareVersion(fr.version, curVersion) > 0;
+                        updState = newer ? UPD_FOUND : UPD_LATEST;
+                        renderUpdateUi();
+                        if (newer && !userInitiated) {
+                            toast(getString(R.string.update_new_toast, fr.version));
+                        } else if (!newer && userInitiated) {
+                            toast(getString(R.string.update_latest, curVersion));
                         }
                     }
                 });
@@ -2149,79 +2240,336 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void downloadAndInstall() {
-        if (updInfo == null) return;
+    // ------------------------------------------------------------------ 更新面板
+
+    private void showUpdatePanel() {
+        if (updOverlay == null) return;
+        // 面板浮在設定頁之上：先把設定頁收起來，避免 D-pad 焦點漏到後面那一層
+        if (settingsOverlay.getVisibility() == View.VISIBLE) {
+            updOverSettings = true;
+            settingsOverlay.setVisibility(View.GONE);
+        }
+        updOverlay.setVisibility(View.VISIBLE);
+        renderUpdateUi();
+        if (btnUpdMain != null) btnUpdMain.requestFocus();
+    }
+
+    private void hideUpdatePanel() {
+        if (updOverlay != null) updOverlay.setVisibility(View.GONE);
+        if (updOverSettings) {
+            updOverSettings = false;
+            settingsOverlay.setVisibility(View.VISIBLE);
+            if (firstSettingsChip != null) {
+                firstSettingsChip.requestFocus();
+            }
+            return;
+        }
+        if (settingsOverlay.getVisibility() == View.VISIBLE && firstSettingsChip != null) {
+            firstSettingsChip.requestFocus();
+            return;
+        }
+        focusGrid();
+    }
+
+    private void renderUpdateUi() {
+        renderUpdateRow();
+        renderUpdatePanel();
+    }
+
+    private void renderUpdatePanel() {
+        if (updOverlay == null || tvUpdMeta == null) return;
+
+        // 版本對比行
+        if (updInfo != null && updInfo.version.length() > 0
+                && Updater.compareVersion(updInfo.version, curVersion) > 0) {
+            tvUpdMeta.setText(getString(R.string.upd_meta, curVersion, updInfo.version,
+                    updInfo.apkSize > 0 ? Ui.readableSize(updInfo.apkSize) : "-"));
+        } else {
+            tvUpdMeta.setText(getString(R.string.upd_meta_same, curVersion));
+        }
+
+        // 狀態行
+        String status;
+        if (updStatusOverride != null) {
+            status = updStatusOverride;
+        } else {
+            switch (updState) {
+                case UPD_CHECKING:
+                    status = getString(R.string.upd_state_checking);
+                    break;
+                case UPD_FOUND:
+                    status = getString(R.string.upd_state_found, updInfo == null ? "" : updInfo.version);
+                    break;
+                case UPD_LATEST:
+                    status = getString(R.string.upd_state_latest);
+                    break;
+                case UPD_DOWNLOADING:
+                    if (updPct >= 0) {
+                        status = getString(R.string.upd_state_dling, updPct,
+                                Ui.readableSize(updDone), Ui.readableSize(updTotal));
+                    } else {
+                        status = getString(R.string.upd_state_dling_nolen, Ui.readableSize(updDone));
+                    }
+                    break;
+                case UPD_INSTALLING:
+                    status = getString(R.string.upd_state_installing,
+                            updInfo == null ? "-" : updInfo.apkName);
+                    break;
+                case UPD_ERROR:
+                    status = getString(R.string.upd_state_error, updError);
+                    break;
+                default:
+                    status = getString(R.string.upd_state_idle, getString(R.string.upd_btn_recheck));
+                    break;
+            }
+        }
+        tvUpdState.setText(status);
+        tvUpdState.setTextColor(updState == UPD_ERROR ? theme.dangerTint
+                : (updState == UPD_FOUND ? theme.accent : theme.textDim));
+
+        // 進度條
+        boolean showBar = updState == UPD_DOWNLOADING && updPct >= 0;
+        pbUpd.setVisibility(showBar ? View.VISIBLE : View.GONE);
+        if (showBar) pbUpd.setProgress(updPct);
+
+        // Release 說明
+        String notes = updInfo == null ? "" : updInfo.notes;
+        tvUpdNotes.setText(notes.length() == 0 ? getString(R.string.upd_notes_empty) : notes);
+        if (updScroll != null) updScroll.scrollTo(0, 0);
+
+        // 三顆鍵的狀態
+        boolean downloading = updState == UPD_DOWNLOADING;
+        boolean canDownload = updInfo != null && updInfo.hasApk();
+        if (downloading) {
+            btnUpdMain.setText(R.string.upd_btn_cancel);
+            setEnabled(btnUpdMain, true);
+        } else {
+            btnUpdMain.setText(R.string.upd_btn_download);
+            setEnabled(btnUpdMain, canDownload);
+        }
+        setEnabled(btnUpdRecheck, !downloading && updState != UPD_CHECKING);
+        setEnabled(btnUpdRelease, updInfo != null && updInfo.pageUrl != null
+                && updInfo.pageUrl.length() > 0);
+    }
+
+    private void setEnabled(TextView b, boolean enabled) {
+        if (b == null) return;
+        b.setEnabled(enabled);
+        b.setAlpha(enabled ? 1f : 0.4f);
+    }
+
+    private void onUpdMain() {
+        if (updState == UPD_DOWNLOADING) {
+            // 取消：下載執行緒會看到旗標，保留 .part 檔，下次續傳
+            updCancel = true;
+            updStatusOverride = getString(R.string.upd_state_cancelled);
+            renderUpdateUi();
+            return;
+        }
+        if (updInfo == null || !updInfo.hasApk()) {
+            checkUpdate(true);
+            return;
+        }
+        startDownload();
+    }
+
+    private void startDownload() {
+        if (updInfo == null || !updInfo.hasApk()) return;
         if (updState == UPD_DOWNLOADING) return;
         if (!canInstallApk()) {
             toast(getString(R.string.install_unknown_toast));
             gotoToggleUnknownSource();
-            return;                 // 狀態維持 UPD_FOUND，授權後回來再按一次即可
+            return;
         }
         updState = UPD_DOWNLOADING;
-        updPct = 0;
-        renderUpdateRow();
+        updPct = -1;
+        updDone = 0;
+        updTotal = updInfo.apkSize;
+        updCancel = false;
+        updStatusOverride = null;
+        updError = "";
+        renderUpdateUi();
 
-        final File target = new File(getCacheDir(), "update.apk");
-        if (target.exists()) target.delete();
-        final String url = updInfo.apkUrl;
-        final long expectSize = updInfo.apkSize;
+        final Updater.Release rel = updInfo;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 Throwable err = null;
+                File apk = new File(getFilesDir(), Updater.TARGET);
                 try {
-                    UpdateChecker.download(url, target, expectSize, new UpdateChecker.Progress() {
+                    Updater.download(rel, apk, new Updater.Progress() {
                         @Override
-                        public void onProgress(final int percent) {
+                        public void onProgress(final int percent, final long done, final long total) {
                             ui.post(new Runnable() {
                                 @Override
                                 public void run() {
                                     updPct = percent;
-                                    renderUpdateRow();
+                                    updDone = done;
+                                    updTotal = total;
+                                    renderUpdateUi();
                                 }
                             });
+                        }
+                    }, new Updater.Cancel() {
+                        @Override
+                        public boolean cancelled() {
+                            return updCancel;
                         }
                     });
                 } catch (Throwable t) {
                     err = t;
                 }
                 final Throwable fe = err;
+                final File fapk = apk;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (fe != null || !target.exists() || target.length() == 0) {
-                            if (target.exists()) target.delete();
-                            updState = UPD_ERROR;
-                            updError = fe == null
-                                    ? getString(R.string.err_empty_file) : updateErrorText(fe);
-                            renderUpdateRow();
-                            toast(getString(R.string.update_dl_failed, updError));
+                        if (fe != null) {
+                            boolean cancelled = fe instanceof Updater.Fail
+                                    && ((Updater.Fail) fe).kind == Updater.KIND_CANCELLED;
+                            if (cancelled) {
+                                updState = UPD_FOUND;
+                                updStatusOverride = getString(R.string.upd_state_cancelled);
+                            } else {
+                                updState = UPD_ERROR;
+                                updError = updateErrorText(fe);
+                                updStatusOverride = null;
+                            }
+                            renderUpdateUi();
+                            if (!cancelled) {
+                                toast(getString(R.string.update_dl_failed, updError));
+                            }
                             return;
                         }
-                        // v6.2：下載完整才交安裝器，順便確認它是真的 ZIP/APK
-                        if (!UpdateChecker.looksLikeApk(target)) {
-                            target.delete();
-                            updState = UPD_ERROR;
-                            updError = getString(R.string.err_not_apk);
-                            renderUpdateRow();
-                            toast(getString(R.string.update_dl_failed, updError));
-                            return;
-                        }
-                        // 留在 FOUND：使用者在系統安裝器按取消時，回來仍然可以直接再裝一次
-                        updState = UPD_FOUND;
-                        renderUpdateRow();
-                        toast(getString(R.string.update_installing));
-                        installUri(ApkProvider.uriFor(target));
+                        verifyAndInstall(fapk);
                     }
                 });
             }
         }).start();
     }
 
+    /**
+     * 下載完的三重校驗：ZIP 標頭 → PackageManager 真解析 → 包名與 versionCode。
+     * 任何一關不過就刪檔，並講清楚是哪一關，不會再把壞檔丟給系統安裝器。
+     */
+    private void verifyAndInstall(File apk) {
+        updStatusOverride = getString(R.string.upd_state_verifying);
+        updState = UPD_INSTALLING;
+        renderUpdateUi();
+
+        String err = null;
+        PackageInfo pi = null;
+        try {
+            Updater.checkZip(apk);
+        } catch (Throwable t) {
+            err = updateErrorText(t);
+        }
+        if (err == null) {
+            try {
+                pi = getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            } catch (Throwable t) {
+                pi = null;
+            }
+            if (pi == null) err = getString(R.string.upd_err_parse);
+        }
+        if (err == null && pi != null) {
+            if (!Updater.PKG.equals(pi.packageName)) {
+                err = getString(R.string.upd_err_pkg, pi.packageName);
+            } else if (pi.versionCode <= curCode) {
+                err = getString(R.string.upd_err_oldver, pi.versionCode, curCode);
+            }
+        }
+        if (err != null) {
+            try { if (apk.exists()) apk.delete(); } catch (Throwable ignored) { }
+            updState = UPD_ERROR;
+            updError = err;
+            updStatusOverride = null;
+            renderUpdateUi();
+            toast(getString(R.string.update_dl_failed, err));
+            return;
+        }
+
+        String verName = pi.versionName == null ? String.valueOf(pi.versionCode) : pi.versionName;
+        toast(getString(R.string.upd_verify_ok, verName, pi.versionCode, Ui.readableSize(apk.length())));
+
+        boolean handed = installBySession(apk);
+        if (!handed) {
+            // session 個別 ROM 會拒（例如被停用的 PackageInstaller），退回舊的 ACTION_VIEW 路線
+            installUri(ApkProvider.uriFor(apk));
+            updStatusOverride = getString(R.string.upd_install_start);
+        } else {
+            updStatusOverride = getString(R.string.upd_state_installing, apk.getName());
+        }
+        updState = UPD_INSTALLING;
+        renderUpdateUi();
+    }
+
+    /**
+     * 用 PackageInstaller session 安裝（API 21+）。
+     * 這條路不用把檔案經 ContentProvider 交給別的 App，串流錯誤、權限、檔名問題一次消失，
+     * 而且系統會把 STATUS_* 回報給 InstallReceiver，失敗有原因可講。
+     */
+    private boolean installBySession(File apk) {
+        if (Build.VERSION.SDK_INT < 21) return false;
+        PackageInstaller.Session session = null;
+        InputStream in = null;
+        OutputStream out = null;
+        try {
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params =
+                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(Updater.PKG);
+            int id = installer.createSession(params);
+            session = installer.openSession(id);
+            in = new FileInputStream(apk);
+            out = session.openWrite("base.apk", 0, apk.length());
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            session.fsync(out);
+            out.close();
+            out = null;
+            in.close();
+            in = null;
+
+            Intent status = new Intent(this, InstallReceiver.class);
+            status.setAction(InstallReceiver.ACTION);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) {
+                // API 31 起要 mutable，系統才填得進 STATUS / STATUS_MESSAGE
+                flags |= PendingIntent.FLAG_MUTABLE;
+            }
+            PendingIntent pending = PendingIntent.getBroadcast(this, id, status, flags);
+            session.commit(pending.getIntentSender());
+            session.close();
+            session = null;
+            return true;
+        } catch (Throwable t) {
+            try { if (in != null) in.close(); } catch (Throwable ignored) { }
+            try { if (out != null) out.close(); } catch (Throwable ignored) { }
+            try { if (session != null) session.close(); } catch (Throwable ignored) { }
+            return false;
+        }
+    }
+
+    private void openReleasePage() {
+        String url = updInfo != null && updInfo.pageUrl != null && updInfo.pageUrl.length() > 0
+                ? updInfo.pageUrl
+                : "https://github.com/" + Updater.OWNER + "/" + Updater.REPO + "/releases";
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            toast(getString(R.string.upd_open_release_failed));
+        }
+    }
+
+    /** 設定頁那一行：狀態文字 + 一顆鍵（開面板／檢查）。 */
     private void renderUpdateRow() {
         if (tvUpdateStatus == null || btnUpdateAction == null) return;
         String status;
-        String action;
+        String action = getString(R.string.update_check);
         boolean enabled = true;
         switch (updState) {
             case UPD_CHECKING:
@@ -2231,32 +2579,34 @@ public class MainActivity extends Activity {
                 break;
             case UPD_LATEST:
                 status = getString(R.string.update_latest, curVersion);
-                action = getString(R.string.update_check);
                 break;
             case UPD_FOUND:
                 status = getString(R.string.update_found, updInfo == null ? "" : updInfo.version);
-                action = getString(R.string.update_download, updInfo == null ? "" : updInfo.version);
+                action = getString(R.string.upd_title);
                 break;
             case UPD_DOWNLOADING:
-                status = getString(R.string.update_downloading, updPct);
-                action = getString(R.string.update_downloading, updPct);
-                enabled = false;
+                status = updPct >= 0
+                        ? getString(R.string.update_downloading, updPct)
+                        : getString(R.string.upd_state_dling_nolen, Ui.readableSize(updDone));
+                action = getString(R.string.upd_title);
+                break;
+            case UPD_INSTALLING:
+                status = getString(R.string.upd_state_installing,
+                        updInfo == null ? "-" : updInfo.apkName);
+                action = getString(R.string.upd_title);
                 break;
             case UPD_ERROR:
                 status = getString(R.string.update_failed, updError);
-                action = getString(R.string.update_check);
                 break;
             default:
                 status = getString(R.string.update_current, curVersion);
-                action = getString(R.string.update_check);
                 break;
         }
         tvUpdateStatus.setText(status);
         tvUpdateStatus.setTextColor(updState == UPD_FOUND ? theme.accent
                 : (updState == UPD_ERROR ? theme.dangerTint : theme.textDim));
         btnUpdateAction.setText(action);
-        btnUpdateAction.setEnabled(enabled);
-        btnUpdateAction.setAlpha(enabled ? 1f : 0.45f);
+        setEnabled(btnUpdateAction, enabled);
     }
 
     private void showAbout() {
@@ -2320,6 +2670,11 @@ public class MainActivity extends Activity {
         int code = event.getKeyCode();
 
         if (up && code == KeyEvent.KEYCODE_BACK) {
+            if (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE) {
+                // 下載中按 BACK 只關面板，下載繼續（.part 會續傳）
+                hideUpdatePanel();
+                return true;
+            }
             if (infoOverlay.getVisibility() == View.VISIBLE) {
                 hideInfo();
                 return true;

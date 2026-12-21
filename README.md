@@ -3,15 +3,15 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-380%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-394%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有內建線上更新，介面**繁體中文／English 可切換**。
 
-- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 380 KB
+- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 394 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v7.0（versionCode 10）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v7.1（versionCode 11）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -27,7 +27,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.0.apk`（約 380 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.1.apk`（約 394 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -53,7 +53,7 @@
 | 管理 | 開啟、系統資訊、強制停止、一鍵清背景、權限清單、卸載、收藏 |
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
-| 更新 | 查本 repo 的 Releases，一鍵下載並覆蓋安裝（可關自動檢查） |
+| 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載、三重校驗後交系統安裝（可關自動檢查） |
 
 ## 中英文切換（v7.0 起）
 
@@ -77,21 +77,80 @@
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
 
-## 內建線上更新（v6.1 起）
+## 內建線上更新（v6.1 起，v7.1 重寫）
 
-不用再手動搬 APK 去電視。設定 → 更新，一顆按鈕搞定：
+不用再手動搬 APK 去電視。設定 → 更新 → 開更新面板：
 
 ![更新](docs/update.png)
 
-- `UpdateChecker.java` 用 `HttpURLConnection` 打
-  `GET https://api.github.com/repos/benchan5110/AppManagerTV/releases/latest`，
-  以 Framework 內建的 `org.json` 解 `tag_name` 與 `assets[]`，揀 `.apk` 資產
-- **版本比較逐段比數字**，不是字典序 —— 否則 `6.10` 會被誤判成比 `6.9` 舊
-- 下載到 `getCacheDir()/update.apk`，帶百分比進度，完成後交 `ApkProvider` + 系統安裝器
-- 同一顆鍵按狀態切換：`檢查更新 → 檢查中… → 下載並安裝 X → 下載中 N%`
+### 面板看得到什麼
+
+- **版本對比**：目前 `7.0` → 最新 `7.1`，附 APK 大小
+- **這一版改了什麼**：直接把 Release 說明渲染出來（markdown 會先清成純文字，表格壓成 `a · b`）
+- **下載進度**：`下載中 42%（166 KB / 394 KB）`＋進度條；可中途取消，下次**續傳**
+- **四顆鍵**：下載並安裝／取消下載、關閉、重新檢查、開啟 Release 頁
+
+### 為什麼重寫（舊版在電視上報「剖析套件時發生問題」）
+
+舊版（v6.1~v7.0）把「下載完的檔案」直接交系統安裝器，問題出在我們自己這一邊：
+
+| 舊做法 | 為什麼會炸 | 新做法 |
+| --- | --- | --- |
+| 只驗「長度 > 0」與 `PK\x03\x04` | CDN 斷流／回 HTML 錯誤頁時，位元數對不上但檔頭仍在 | 位元數 → **GitHub 提供的 sha256 digest** → **`getPackageArchiveInfo()` 真的解析得開**，三關全過才准安裝 |
+| 存 `getCacheDir()` | 空間緊張時系統會清 cache，交給安裝器的 `content://` 就指向空檔 | 存 `getFilesDir()`（不會被當 cache 清），先寫 `.part`，完成才改名 |
+| 一次下載到底，斷了重來 | 電視 Wi-Fi 不穩，400 KB 也可能斷 | HTTP `Range` 續傳，斷了下次接著下 |
+| `ACTION_VIEW` + `ApkProvider` 串流 | 中間任何一環（grant、欄名、串流長度）出錯，系統只回一句「problem parsing the package」，我們拿不到原因 | 改用 **`PackageInstaller` session**：把位元組直接寫進 session，不經別的 App 讀檔；成敗由 `InstallReceiver` 收到 `STATUS_*`＋`STATUS_MESSAGE` |
+| 版本比較只看 tag | tag 寫錯就誤判 | 再比 APK 內的 `versionCode`，不比目前大就拒裝 |
+| 每次開 App 都打一次 API | GitHub 未登入 API 每 IP 每小時 60 次，容易撞 403 | 查詢結果快取 5 分鐘；被限流／斷網時退回 24 小時內的舊資料，安靜降級 |
+
+安裝失敗現在會講原因，例如：
+
+- `簽名衝突：這部機上的版本不是同一把金鑰簽的，要先卸載舊版`
+- `空間不足`
+- `APK 無效（檔案損壞或不是 APK）`
+- `被系統阻擋（多數是「未知來源」未允許）`
+
+### 實作位置
+
+- `Updater.java`：查 Releases（含快取與 markdown 清理）、續傳下載、三重校驗、`compareVersion()`
+- `InstallReceiver.java`：`PackageInstaller` 的 `STATUS_*` → 可翻譯的 toast
+- 面板：`res/layout/activity_main.xml` 的 `updOverlay`；邏輯在 `MainActivity` 的「線上更新」區段
 - 啟動 1.5 秒後自動檢查（可關）；發現新版只彈一次 toast，不中斷操作
 
-想自己 fork 一份用？改 `UpdateChecker.java` 頂部的 `OWNER` / `REPO` 兩個常數，再把下面「建置」跑一次就得。
+想自己 fork 一份用？改 `Updater.java` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
+
+## v7.1 重寫了什麼
+
+### 1. 線上更新模組重寫（`UpdateChecker` → `Updater`）
+
+舊模組在電視上會報「There was a problem parsing the package.」，四個根因一次修掉：
+
+| 根因 | 修法 |
+| --- | --- |
+| 壞檔照樣交安裝器（只驗長度與 `PK` 頭） | 位元數 + **sha256 digest**（GitHub 資產自帶）+ `getPackageArchiveInfo()` 解析，三關全過才裝 |
+| 下載放 `getCacheDir()`，可能被系統清掉 | 改 `getFilesDir()/update.apk`，先寫 `.part` 完成才改名 |
+| 斷線就得由 0 重下 | HTTP `Range` 續傳；取消時保留 `.part` |
+| 交安裝器方式拿不到失敗原因 | 改 `PackageInstaller` session + `InstallReceiver`，`STATUS_*` 翻成中文／英文原因 |
+
+另外：查詢結果快取 5 分鐘、被限流或斷網時退回 24 小時內舊資料；安裝前再比一次 APK 內的 `versionCode`。
+
+### 2. 新的更新面板
+
+原本設定頁只有一行狀態 + 一顆鍵，現在是一整層面板：
+
+- 目前版本 → 最新版本（附檔案大小）
+- 「這一版改了什麼」：Release 說明轉純文字，可上下捲動
+- 下載進度條 + `下載中 42%（166 KB / 394 KB）`
+- 四顆鍵：下載並安裝／取消下載、關閉、重新檢查、開啟 Release 頁
+- 開面板時會先把設定頁收起，避免 D-pad 焦點漏到後層；BACK 關面板會回到設定頁
+
+### 3. 一併修的小問題
+
+| 症狀 | 原因 | 修法 |
+| --- | --- | --- |
+| 自動檢查失敗也在設定頁留紅字 | 使用者根本沒按檢查 | 只有**手動**檢查才顯示錯誤，自動檢查失敗靜默 |
+| 下載完成後按鈕文字卡在「下載中」 | 狀態機只有 FOUND／DOWNLOADING／ERROR | 加 `UPD_INSTALLING`，並用一次性狀態文字覆寫（校驗中／已交安裝器） |
+| 取消下載後檔案留一半，下次又從 0 開始 | 每次都 `delete()` | 保留 `.part`，下次用 `Range` 續傳 |
 
 ## v7.0 更新了什麼
 
@@ -102,7 +161,7 @@ Configuration；設定頁最上方多了「語言」段，選完 `recreate()` �
 
 ### 2. 全體文案搬出 Java
 
-原本散落在 `MainActivity`、`AppRepository`、`UpdateChecker` 的中文字串（行首提示、讀取中、
+原本散落在 `MainActivity`、`AppRepository`、更新模組的中文字串（行首提示、讀取中、
 備份計數、強制停止、詳情 2×2 統計、權限清單、關於頁 changelog、各種錯誤訊息…）
 全部改成資源字串，中英各 148 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
 （`KIND_HTTP` / `KIND_RATE` / `KIND_404` / `KIND_NOVER` / `KIND_NOAPK` / `KIND_EMPTY` / `KIND_PARTIAL`），
@@ -161,7 +220,7 @@ Configuration；設定頁最上方多了「語言」段，選完 `recreate()` �
 | `MANAGE_EXTERNAL_STORAGE` | Android 11+ 掃「下載」資料夾 | 可拒，可改用手動選擇 |
 
 沒有接入任何統計、廣告、打賞、積分、熱更新、遠端安裝 SDK。
-`INTERNET` 只在 `UpdateChecker` 一處使用，沒有第二個連線目標。
+`INTERNET` 只在 `Updater` 一處使用（api.github.com 與 release 資產下載），沒有第二個連線目標。
 
 ## 設計取向（為什麼這樣寫）
 
@@ -185,6 +244,7 @@ getApplicationEnabledSetting），100 個應用就 300 次，電視 CPU 弱會�
 
 | 版本 | 重點 |
 | --- | --- |
+| **v7.1** | 線上更新模組重寫（filesDir + 續傳 + 位元數／sha256／解析三重校驗、PackageInstaller session 安裝、失敗有原因）、全新更新面板（版本對比／Release 說明／進度／取消） |
 | **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 148 條）、換新圖示與電視橫幅 |
 | **v6.2** | 修 9 個 BUG：APK 版本誤判、Android 10~12 讀取權限、更新下載校驗、安裝層在 540dp 電視被切、chip 顏色、舊機「已停用」空白 |
 | **v6.1** | 內建線上更新（查 GitHub Releases、一鍵下載覆蓋安裝），首次引入 `INTERNET` |
@@ -289,7 +349,8 @@ src/com/doubao/tvappmanager/
   Ui.java             dp 換算、大小、日期
   ApkFinder.java      掃描下載夾／USB／AppBackup 的 APK（上限 80，時間倒序）
   ApkProvider.java    純 Framework ContentProvider，只放行 .apk
-  UpdateChecker.java  查 GitHub Releases、比版本、下載 APK（v6.1 新增，v7.0 改錯誤碼）
+  Updater.java        查 Releases（含快取／markdown 清理）、續傳下載、三重校驗（v7.1 取代 UpdateChecker）
+  InstallReceiver.java  PackageInstaller 成敗回報 → 可翻譯的 toast（v7.1 新增）
   Lang.java           介面語言覆寫（AUTO／ZH／EN + Configuration 包裝，v7.0 新增）
   App.java            Application，attachBaseContext 套語言（v7.0 新增）
 ```
@@ -301,7 +362,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v7.0.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v7.1.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -315,10 +376,10 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 
 ```bash
 # 先改 AndroidManifest.xml 的 versionCode / versionName
-git commit -am "v7.0: ..."
+git commit -am "v7.1: ..."
 git push
-git tag -a v7.0 -m "v7.0"
-git push origin v7.0
+git tag -a v7.1 -m "v7.1"
+git push origin v7.1
 ```
 
 ## 已知限制
@@ -332,8 +393,10 @@ git push origin v7.0
 - 匯出只會拿到 base.apk；用 split APK 的應用（部分商店版）匯出後未必能單獨安裝
 - 批次卸載是逐個呼叫系統卸載對話框（Android 不允許第三方靜默卸載）
 - 停用／啟用應用需要系統簽名權限，第三方做不到，所以「已停用」只列出、不提供切換
-- 更新檢查受 GitHub 未登入 API 限制：**每 IP 每小時 60 次**。單人使用足夠，
-  若見「檢查失敗：GitHub 限流(403)」等一小時即恢復，不是 App 壞
+- 更新檢查受 GitHub 未登入 API 限制：**每 IP 每小時 60 次**。v7.1 起查詢結果快取 5 分鐘，
+  被限流或斷網時退回 24 小時內的舊資料，所以多數情況不會再見到紅字；真的撞上等一小時即恢復
+- `PackageInstaller` session 這條路未上機驗證：理論上 API 21+ 全支援，但個別 TV 廠商精簡過的
+  安裝器可能拒收，程式已在失敗時自動退回舊的 `ACTION_VIEW` 路線
 - `debug.keystore` 是公開的，只適合自用與側載；上架商店前必須換私鑰（換了就不能覆蓋升級，要先卸載）
 
 ## 與原版 App 的關係

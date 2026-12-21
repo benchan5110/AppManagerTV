@@ -503,4 +503,136 @@
                 android:textSize="17sp" />
         </LinearLayout>
     </FrameLayout>
+
+    <!-- 線上更新層（v7.1 全新）：版本對比 + Release 說明 + 進度 + 三顆動作鍵 -->
+    <FrameLayout
+        android:id="@+id/updOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#f0080a0d"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/updCard"
+            android:layout_width="860dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:paddingBottom="24dp"
+            android:paddingLeft="30dp"
+            android:paddingRight="30dp"
+            android:paddingTop="24dp">
+
+            <TextView
+                android:id="@+id/tvUpdTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/upd_title"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvUpdMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:textSize="13.5sp" />
+
+            <TextView
+                android:id="@+id/tvUpdState"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textSize="13sp" />
+
+            <ProgressBar
+                android:id="@+id/pbUpd"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:layout_marginTop="10dp"
+                android:max="100"
+                android:progress="0"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvUpdNotesTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/upd_notes_title"
+                android:textSize="12sp" />
+
+            <ScrollView
+                android:id="@+id/updScroll"
+                android:layout_width="match_parent"
+                android:layout_height="170dp"
+                android:layout_marginTop="6dp"
+                android:focusable="true"
+                android:scrollbars="none">
+
+                <TextView
+                    android:id="@+id/tvUpdNotes"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp" />
+            </ScrollView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnUpdMain"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/upd_btn_download"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btnUpdClose"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/close"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnUpdRecheck"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/upd_btn_recheck"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnUpdRelease"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/upd_btn_release"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 </RelativeLayout>

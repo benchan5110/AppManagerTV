@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.doubao.tvappmanager"
-    android:versionCode="10"
-    android:versionName="7.0">
+    android:versionCode="11"
+    android:versionName="7.1">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
 
@@ -57,7 +57,16 @@
             </intent-filter>
         </activity>
 
-        <!-- 只讀 APK 給系統安裝器（Android 7+ 不能用 file://） -->
+        <!-- v7.1：線上更新改走 PackageInstaller session，系統用這個廣播回報成敗 -->
+        <receiver
+            android:name=".InstallReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.doubao.tvappmanager.INSTALL_RESULT" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 只讀 APK 給系統安裝器（Android 7+ 不能用 file://）；v7.1 起只在 session 失敗時當後備 -->
         <provider
             android:name=".ApkProvider"
             android:authorities="com.doubao.tvappmanager.apk"
