@@ -2,13 +2,11 @@
 build/
 *.log
 
-# 舊版本 APK（只保留最新版）
-应用管家TV_v2.apk
-应用管家TV_v3.apk
-应用管家TV_v4.apk
-应用管家TV_v4.1.apk
-应用管家TV_v6.0.apk
-应用管家TV_v6.1.apk
+# 本機產物 APK / 原始碼壓縮包（成品只發在 Release，不進 repo）
+应用管家TV_v*.apk
+应用管家TV_原始码_v*.zip
+*.apk
+*.zip
 
 # 本機工具鏈與反編譯工作區
 /tools/
