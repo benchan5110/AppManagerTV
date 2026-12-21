@@ -1,0 +1,472 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingBottom="22dp"
+        android:paddingLeft="36dp"
+        android:paddingRight="36dp"
+        android:paddingTop="26dp">
+
+        <!-- 品牌列 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/ivLogo"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginRight="14dp" />
+
+            <TextView
+                android:id="@+id/tvTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/title"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="14dp"
+                android:textSize="15sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/btnInstall"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginRight="10dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="96dp"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="@string/install_apk"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/btnClean"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginRight="10dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="96dp"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="@string/clean"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/btnSettings"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginRight="10dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="96dp"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="@string/settings"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/btnSearch"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="96dp"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="@string/search"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <!-- 分類 tab 列 -->
+        <LinearLayout
+            android:id="@+id/tabBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+
+        <!-- 主體：網格全寬（v5：拿掉右側 304dp 詳情欄，詳情改成中央浮層） -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1">
+
+            <GridView
+                android:id="@+id/appGrid"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:cacheColorHint="@android:color/transparent"
+                android:clipToPadding="false"
+                android:horizontalSpacing="10dp"
+                android:listSelector="@android:color/transparent"
+                android:numColumns="6"
+                android:paddingBottom="4dp"
+                android:paddingTop="4dp"
+                android:scrollbars="none"
+                android:stretchMode="columnWidth"
+                android:verticalSpacing="10dp" />
+
+            <TextView
+                android:id="@+id/tvEmpty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="@string/empty"
+                android:textSize="18sp"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- 多選浮島 -->
+    <LinearLayout
+        android:id="@+id/selectionBar"
+        android:layout_width="match_parent"
+        android:layout_height="82dp"
+        android:layout_alignParentBottom="true"
+        android:layout_marginBottom="20dp"
+        android:layout_marginLeft="36dp"
+        android:layout_marginRight="36dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="26dp"
+        android:paddingRight="26dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvSelCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/sel_none"
+            android:textSize="18sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnSelAll"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginRight="8dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="88dp"
+            android:paddingLeft="18dp"
+            android:paddingRight="18dp"
+            android:text="@string/sel_all"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/btnSelBackup"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginRight="8dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="88dp"
+            android:paddingLeft="18dp"
+            android:paddingRight="18dp"
+            android:text="@string/sel_backup"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/btnSelUninstall"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginRight="8dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="88dp"
+            android:paddingLeft="18dp"
+            android:paddingRight="18dp"
+            android:text="@string/sel_uninstall"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/btnSelCancel"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="88dp"
+            android:paddingLeft="18dp"
+            android:paddingRight="18dp"
+            android:text="@string/sel_cancel"
+            android:textSize="16sp" />
+    </LinearLayout>
+
+    <!-- 詳情浮層（中央卡片） -->
+    <FrameLayout
+        android:id="@+id/detailOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#f0080a0d"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/detailCard"
+            android:layout_width="760dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:paddingBottom="26dp"
+            android:paddingLeft="30dp"
+            android:paddingRight="30dp"
+            android:paddingTop="26dp" />
+    </FrameLayout>
+
+    <!-- 安裝 APK 層 -->
+    <FrameLayout
+        android:id="@+id/apkOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#f0080a0d"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/apkCard"
+            android:layout_width="900dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:paddingBottom="24dp"
+            android:paddingLeft="28dp"
+            android:paddingRight="28dp"
+            android:paddingTop="24dp">
+
+            <TextView
+                android:id="@+id/tvApkTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/install_title"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvApkHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/install_hint"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvApkEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:gravity="center"
+                android:text="@string/install_empty"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <GridView
+                android:id="@+id/apkGrid"
+                android:layout_width="match_parent"
+                android:layout_height="360dp"
+                android:layout_marginTop="14dp"
+                android:cacheColorHint="@android:color/transparent"
+                android:horizontalSpacing="10dp"
+                android:listSelector="@android:color/transparent"
+                android:numColumns="1"
+                android:scrollbars="none"
+                android:verticalSpacing="8dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnApkRescan"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/install_rescan"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btnApkBack"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/close"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 搜尋層 -->
+    <FrameLayout
+        android:id="@+id/searchOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#f0080a0d"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginBottom="56dp"
+            android:layout_marginLeft="96dp"
+            android:layout_marginRight="96dp"
+            android:layout_marginTop="56dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvSearchLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:text="@string/search"
+                android:textSize="17sp" />
+
+            <EditText
+                android:id="@+id/searchInput"
+                android:layout_width="match_parent"
+                android:layout_height="58dp"
+                android:hint="@string/search_hint"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:paddingLeft="24dp"
+                android:paddingRight="24dp"
+                android:singleLine="true"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/tvSearchEmpty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:text="@string/empty"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <GridView
+                android:id="@+id/searchGrid"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="14dp"
+                android:layout_weight="1"
+                android:cacheColorHint="@android:color/transparent"
+                android:clipToPadding="false"
+                android:horizontalSpacing="10dp"
+                android:listSelector="@android:color/transparent"
+                android:numColumns="6"
+                android:scrollbars="none"
+                android:stretchMode="columnWidth"
+                android:verticalSpacing="10dp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 設定層 -->
+    <FrameLayout
+        android:id="@+id/settingsOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#f0080a0d"
+        android:visibility="gone">
+
+        <ScrollView
+            android:id="@+id/settingsScroll"
+            android:layout_width="820dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:focusable="false"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/settingsBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="26dp"
+                android:paddingLeft="34dp"
+                android:paddingRight="34dp"
+                android:paddingTop="26dp" />
+        </ScrollView>
+    </FrameLayout>
+
+    <!-- 通用文字層 -->
+    <FrameLayout
+        android:id="@+id/infoOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#f0080a0d"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/infoBox"
+            android:layout_width="780dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:paddingBottom="24dp"
+            android:paddingLeft="32dp"
+            android:paddingRight="32dp"
+            android:paddingTop="24dp">
+
+            <TextView
+                android:id="@+id/tvInfoTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <ScrollView
+                android:id="@+id/infoScroll"
+                android:layout_width="match_parent"
+                android:layout_height="360dp"
+                android:focusable="true"
+                android:scrollbars="none">
+
+                <TextView
+                    android:id="@+id/tvInfoText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="15sp" />
+            </ScrollView>
+
+            <TextView
+                android:id="@+id/btnInfoClose"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="16dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/close"
+                android:textSize="17sp" />
+        </LinearLayout>
+    </FrameLayout>
+</RelativeLayout>

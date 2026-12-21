@@ -1,0 +1,15 @@
+# 建置中間物
+build/
+*.log
+
+# 舊版本 APK（只保留最新版）
+AppManagerTV_v3.apk
+AppManagerTV_v4.apk
+AppManagerTV_v4.1.apk
+
+# 本機工具鏈與反編譯工作區
+/tools/
+/work/
+*.iml
+.idea/
+.gradle/

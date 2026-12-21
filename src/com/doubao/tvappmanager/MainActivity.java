@@ -1,0 +1,1656 @@
+package com.doubao.tvappmanager;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 主畫面 v4。
+ * UI：左分類欄改成頂部 tab、卡片放大、詳情面板改成分段小卡 + 兩欄按鈕、
+ * 多選列做成浮島；設定頁分成「外觀 / 行為 / 關於」三段。
+ * 修正：詳情不再被 reload 搶回第一個、焦點丟失、圖示預取塞住主線程、
+ * 掃描應用 3×N 次 IPC 改成固定 3 次。
+ */
+public class MainActivity extends Activity {
+
+    private static final int CAT_ALL = 0;
+    private static final int CAT_RECENT = 1;
+    private static final int CAT_SYSTEM = 2;
+    private static final int CAT_THIRD = 3;
+    private static final int CAT_DISABLED = 4;
+
+    private static final int[] CAT_LABELS = {
+            R.string.cat_all, R.string.cat_recent, R.string.cat_system,
+            R.string.cat_third, R.string.cat_disabled
+    };
+
+    private static final String PREFS = "appmgr";
+    private static final String KEY_SORT = "sort_mode";
+    private static final String KEY_COLS = "cols_mode";
+    private static final String KEY_SUB = "show_size";
+    private static final String KEY_ANIM = "anim_on";
+    private static final String KEY_START = "start_cat";
+    private static final String KEY_FAVS = "favs";
+
+    private static final int REQ_LEGACY_STORAGE = 1001;
+
+    private static final int INFO_FROM_MAIN = 0;
+    private static final int INFO_FROM_SETTINGS = 1;
+    private static final int INFO_FROM_DETAIL = 2;
+
+    private AppRepository repo;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Theme theme;
+    private IconLoader icons;
+    private SharedPreferences prefs;
+
+    private float f = 1f;
+    private int screenWidthDp = 960;
+    private int sortMode = 0;
+    private int colsMode = 0;
+    private boolean showSize = false;
+    private boolean animOn = true;
+    private int startCat = 0;
+
+    private RelativeLayout root;
+    private LinearLayout tabBar;
+    private final List<TextView> tabItems = new ArrayList<TextView>();
+    private GridView appGrid;
+    private GridView searchGrid;
+    private AppAdapter appAdapter;
+    private AppAdapter searchAdapter;
+    private LinearLayout detailPanel;   // v5：指向中央浮層 detailCard，沿用舊的組裝邏輯
+    private LinearLayout settingsBox;
+    private LinearLayout infoBox;
+    private ImageView ivLogo;
+    private TextView tvTitle;
+    private TextView tvCount;
+    private TextView tvEmpty;
+    private TextView tvSearchEmpty;
+    private TextView tvSearchLabel;
+    private TextView btnSearch;
+    private TextView btnSettings;
+    private TextView btnClean;
+    private FrameLayout searchOverlay;
+    private FrameLayout settingsOverlay;
+    private FrameLayout infoOverlay;
+    private EditText searchInput;
+    private TextView tvInfoTitle;
+    private TextView tvInfoText;
+    private TextView btnInfoClose;
+
+    private LinearLayout selectionBar;
+    private TextView tvSelCount;
+    private TextView btnSelAll;
+    private TextView btnSelBackup;
+    private TextView btnSelUninstall;
+    private TextView btnSelCancel;
+
+    private List<AppEntry> allApps = new ArrayList<AppEntry>();
+    private int currentCat = CAT_ALL;
+    private boolean firstLoadDone = false;
+    private boolean selectionMode = false;
+    private String currentDetailPkg;
+    private String lastFocusPkg;
+    private boolean refocusAfterLoad;
+    private int infoFrom = INFO_FROM_MAIN;
+    private View firstSettingsChip;
+
+    private ArrayList<String> pendingUninstall;
+    private List<AppEntry> pendingBackup;
+    private boolean uninstallActive;
+
+    // v5：中央詳情浮層 + 安裝 APK 層
+    private FrameLayout detailOverlay;
+    private LinearLayout detailCard;
+    private FrameLayout apkOverlay;
+    private LinearLayout apkCard;
+    private GridView apkGrid;
+    private TextView btnInstall;
+    private TextView tvApkTitle;
+    private TextView tvApkHint;
+    private TextView tvApkEmpty;
+    private TextView btnApkRescan;
+    private TextView btnApkBack;
+    private View firstDetailBtn;
+    private AppEntry detailEntry;
+    private final List<ApkFinder.ApkFile> apkFiles = new ArrayList<ApkFinder.ApkFile>();
+    private final Set<String> favs = new HashSet<String>();
+
+    // ------------------------------------------------------------------ 生命週期
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        repo = new AppRepository(this);
+        theme = Theme.load(this);
+        sortMode = prefs.getInt(KEY_SORT, 0);
+        colsMode = prefs.getInt(KEY_COLS, 0);
+        showSize = prefs.getBoolean(KEY_SUB, false);
+        animOn = prefs.getBoolean(KEY_ANIM, true);
+        startCat = prefs.getInt(KEY_START, 0);
+        currentCat = startCatToCat(startCat);
+        icons = new IconLoader(repo.pm());
+        loadFavs();
+
+        measureScreen();
+        setContentView(R.layout.activity_main);
+        bindViews();
+        applyThemeChrome();
+        applyScale();
+
+        appAdapter = new AppAdapter(this, theme, icons, f);
+        appAdapter.setShowSize(showSize);
+        appAdapter.setAnimate(animOn);
+        appAdapter.setFavs(favs);
+        searchAdapter = new AppAdapter(this, theme, icons, f);
+        searchAdapter.setAnimate(false);
+
+        appAdapter.setListener(new AppAdapter.Listener() {
+            @Override
+            public void onOpen(AppEntry entry) {
+                showDetail(entry);
+            }
+
+            @Override
+            public void onLongPress(AppEntry entry) {
+                enterSelection(entry);
+            }
+
+            @Override
+            public void onToggle(AppEntry entry) {
+                appAdapter.toggle(entry.pkg);
+                if (appAdapter.selectedCount() == 0) exitSelection(true);
+                else {
+                    refreshSelectionUi();
+                    keepGridFocus();
+                }
+            }
+
+            @Override
+            public void onFocus(AppEntry entry) {
+                // v5：詳情改成浮層，焦點移動只記住位置，不再即時更新詳情
+                if (entry != null) lastFocusPkg = entry.pkg;
+            }
+        });
+        searchAdapter.setListener(new AppAdapter.Listener() {
+            @Override
+            public void onOpen(AppEntry entry) {
+                hideSearch();          // 詳情浮層在搜尋層下面，先把搜尋關掉才看得見
+                showDetail(entry);
+            }
+
+            @Override
+            public void onLongPress(AppEntry entry) { }
+
+            @Override
+            public void onToggle(AppEntry entry) { }
+
+            @Override
+            public void onFocus(AppEntry entry) { }
+        });
+        appGrid.setAdapter(appAdapter);
+        searchGrid.setAdapter(searchAdapter);
+
+        buildTabs();
+        buildSearch();
+        buildDetailPlaceholder();
+        prepareSelectionBar();
+        setupGridKeys();
+        refreshSelectionUi();
+        tvCount.setText("");
+        reload();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (firstLoadDone) {
+            refocusAfterLoad = true;
+            reload();
+        }
+        if (uninstallActive && pendingUninstall != null) {
+            ui.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    startNextUninstall();
+                }
+            }, 700);
+        }
+    }
+
+    private int startCatToCat(int start) {
+        if (start == 1) return CAT_THIRD;
+        if (start == 2) return CAT_RECENT;
+        return CAT_ALL;
+    }
+
+    private void bindViews() {
+        root = (RelativeLayout) findViewById(R.id.root);
+        ivLogo = (ImageView) findViewById(R.id.ivLogo);
+        tvTitle = (TextView) findViewById(R.id.tvTitle);
+        tvCount = (TextView) findViewById(R.id.tvCount);
+        tvEmpty = (TextView) findViewById(R.id.tvEmpty);
+        btnSearch = (TextView) findViewById(R.id.btnSearch);
+        btnSettings = (TextView) findViewById(R.id.btnSettings);
+        btnClean = (TextView) findViewById(R.id.btnClean);
+        tabBar = (LinearLayout) findViewById(R.id.tabBar);
+        appGrid = (GridView) findViewById(R.id.appGrid);
+        searchGrid = (GridView) findViewById(R.id.searchGrid);
+        settingsBox = (LinearLayout) findViewById(R.id.settingsBox);
+        infoBox = (LinearLayout) findViewById(R.id.infoBox);
+        searchOverlay = (FrameLayout) findViewById(R.id.searchOverlay);
+        settingsOverlay = (FrameLayout) findViewById(R.id.settingsOverlay);
+        infoOverlay = (FrameLayout) findViewById(R.id.infoOverlay);
+        searchInput = (EditText) findViewById(R.id.searchInput);
+        tvSearchLabel = (TextView) findViewById(R.id.tvSearchLabel);
+        tvSearchEmpty = (TextView) findViewById(R.id.tvSearchEmpty);
+        tvInfoTitle = (TextView) findViewById(R.id.tvInfoTitle);
+        tvInfoText = (TextView) findViewById(R.id.tvInfoText);
+        btnInfoClose = (TextView) findViewById(R.id.btnInfoClose);
+
+        selectionBar = (LinearLayout) findViewById(R.id.selectionBar);
+        tvSelCount = (TextView) findViewById(R.id.tvSelCount);
+        btnSelAll = (TextView) findViewById(R.id.btnSelAll);
+        btnSelBackup = (TextView) findViewById(R.id.btnSelBackup);
+        btnSelUninstall = (TextView) findViewById(R.id.btnSelUninstall);
+        btnSelCancel = (TextView) findViewById(R.id.btnSelCancel);
+
+        btnInstall = (TextView) findViewById(R.id.btnInstall);
+        detailOverlay = (FrameLayout) findViewById(R.id.detailOverlay);
+        detailCard = (LinearLayout) findViewById(R.id.detailCard);
+        apkOverlay = (FrameLayout) findViewById(R.id.apkOverlay);
+        apkCard = (LinearLayout) findViewById(R.id.apkCard);
+        apkGrid = (GridView) findViewById(R.id.apkGrid);
+        tvApkTitle = (TextView) findViewById(R.id.tvApkTitle);
+        tvApkHint = (TextView) findViewById(R.id.tvApkHint);
+        tvApkEmpty = (TextView) findViewById(R.id.tvApkEmpty);
+        btnApkRescan = (TextView) findViewById(R.id.btnApkRescan);
+        btnApkBack = (TextView) findViewById(R.id.btnApkBack);
+        detailPanel = detailCard;
+    }
+
+    private void applyThemeChrome() {
+        root.setBackground(Shapes.screenBg(this, theme));
+        tvTitle.setTextColor(theme.textPrimary);
+        tvCount.setTextColor(theme.textDim);
+        tvEmpty.setTextColor(theme.textDim);
+        tvSearchEmpty.setTextColor(theme.textDim);
+        tvSearchLabel.setTextColor(theme.accent);
+
+        try { ivLogo.setImageResource(R.drawable.ic_launcher); } catch (Throwable ignored) { }
+
+        styleButton(btnSearch);
+        styleButton(btnSettings);
+        styleButton(btnClean);
+        styleButton(btnInstall);
+
+        detailCard.setBackground(Shapes.panelBg(this, theme));
+        apkCard.setBackground(Shapes.panelBg(this, theme));
+        tvApkTitle.setTextColor(theme.textPrimary);
+        tvApkHint.setTextColor(theme.textDim);
+        tvApkEmpty.setTextColor(theme.textDim);
+        styleButton(btnApkRescan);
+        styleButton(btnApkBack);
+        settingsBox.setBackground(Shapes.panelBg(this, theme));
+        infoBox.setBackground(Shapes.panelBg(this, theme));
+
+        searchInput.setBackground(Shapes.searchBox(this, theme));
+        searchInput.setTextColor(theme.textPrimary);
+        searchInput.setHintTextColor(theme.textDim);
+
+        tvInfoTitle.setTextColor(theme.textPrimary);
+        tvInfoText.setTextColor(theme.textSecondary);
+        styleButton(btnInfoClose);
+
+        selectionBar.setBackground(Shapes.floatBar(this, theme));
+        tvSelCount.setTextColor(theme.accent);
+        styleButton(btnSelAll);
+        styleButton(btnSelBackup);
+        styleButton(btnSelUninstall);
+        styleButton(btnSelCancel);
+    }
+
+    private void styleButton(final TextView b) {
+        b.setBackground(Shapes.buttonSelector(this, theme));
+        b.setTextColor(theme.textPrimary);
+        b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+    }
+
+    private void measureScreen() {
+        Configuration cfg = getResources().getConfiguration();
+        int dpW = cfg.screenWidthDp;
+        if (dpW <= 0) {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            dpW = Math.round(dm.widthPixels / dm.density);
+        }
+        if (dpW <= 0) dpW = 960;
+        screenWidthDp = dpW;
+        float s = dpW / 960f;
+        if (s < 0.85f) s = 0.85f;
+        if (s > 1.35f) s = 1.35f;
+        f = s;
+    }
+
+    private int d(float dp) {
+        return Ui.dp(this, dp * f);
+    }
+
+    private int columns() {
+        if (colsMode == 1) return 5;
+        if (colsMode == 2) return 6;
+        if (colsMode == 3) return 7;
+        if (screenWidthDp >= 1600) return 7;
+        if (screenWidthDp >= 1200) return 6;
+        if (screenWidthDp >= 1000) return 5;
+        return 5;
+    }
+
+    private void applyScale() {
+        int cols = columns();
+        appGrid.setNumColumns(cols);
+        searchGrid.setNumColumns(cols);
+        appGrid.setHorizontalSpacing(d(5));
+        appGrid.setVerticalSpacing(d(5));
+        searchGrid.setHorizontalSpacing(d(5));
+        searchGrid.setVerticalSpacing(d(5));
+    }
+
+    // ------------------------------------------------------------------ 分類 tab
+
+    private void buildTabs() {
+        tabBar.removeAllViews();
+        tabItems.clear();
+
+        for (int i = 0; i < CAT_LABELS.length; i++) {
+            final int index = i;
+            TextView tab = new TextView(this);
+            tab.setText(CAT_LABELS[i]);
+            tab.setTextSize(16f * f);
+            tab.setGravity(Gravity.CENTER);
+            tab.setFocusable(true);
+            tab.setPadding(d(20), d(10), d(20), d(10));
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = d(6);
+            tab.setLayoutParams(lp);
+
+            tab.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    selectCategory(index);
+                }
+            });
+            tab.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    boolean on = hasFocus || index == currentCat;
+                    ((TextView) v).setTextColor(on ? theme.accent : theme.textSecondary);
+                }
+            });
+
+            tabBar.addView(tab);
+            tabItems.add(tab);
+        }
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        tabBar.addView(spacer);
+
+        TextView hint = new TextView(this);
+        hint.setText("OK 開啟 · 長按多選 · 1~5 切分類");
+        hint.setTextSize(12f * f);
+        hint.setTextColor(theme.textDim);
+        tabBar.addView(hint);
+
+        refreshTabs();
+    }
+
+    private void refreshTabs() {
+        for (int i = 0; i < tabItems.size(); i++) {
+            TextView tab = tabItems.get(i);
+            boolean selected = (i == currentCat);
+            tab.setBackground(selected ? Shapes.tabSelected(this, theme)
+                    : Shapes.tabSelector(this, theme));
+            tab.setTextColor(selected ? theme.accent : theme.textSecondary);
+        }
+    }
+
+    private void selectCategory(int index) {
+        if (index < 0 || index >= CAT_LABELS.length) return;
+        if (selectionMode) exitSelection(false);
+        currentCat = index;
+        refreshTabs();
+        applyCategory();
+        if (index < tabItems.size()) tabItems.get(index).requestFocus();
+    }
+
+    // ------------------------------------------------------------------ 資料
+
+    private void reload() {
+        if (allApps.isEmpty()) tvCount.setText("讀取中…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<AppEntry> list = repo.loadAll();
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        allApps = list;
+                        firstLoadDone = true;
+                        refreshTabs();
+                        applyCategory();
+                        if (refocusAfterLoad) {
+                            refocusAfterLoad = false;
+                            if (!anyOverlayOpen() && !selectionMode) focusGridAt(lastFocusPkg);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void applyCategory() {
+        List<AppEntry> result = new ArrayList<AppEntry>();
+
+        if (currentCat == CAT_RECENT) {
+            List<String> order = repo.recentList();
+            for (int i = 0; i < order.size(); i++) {
+                for (int j = 0; j < allApps.size(); j++) {
+                    if (allApps.get(j).pkg.equals(order.get(i))) {
+                        result.add(allApps.get(j));
+                        break;
+                    }
+                }
+            }
+        } else {
+            for (int i = 0; i < allApps.size(); i++) {
+                AppEntry e = allApps.get(i);
+                if (currentCat == CAT_ALL) {
+                    result.add(e);
+                } else if (currentCat == CAT_SYSTEM && e.system && !e.disabled) {
+                    result.add(e);
+                } else if (currentCat == CAT_THIRD && !e.system && !e.disabled) {
+                    result.add(e);
+                } else if (currentCat == CAT_DISABLED && e.disabled) {
+                    result.add(e);
+                }
+            }
+        }
+
+        sortApps(result);
+        appAdapter.setData(result);
+        icons.prefetch(result, 18);
+        // 重載後把游標放回原來那個應用，否則從應用回來會跳回第一格（v4.1）
+        int keepIdx = appAdapter.indexOf(lastFocusPkg);
+        if (keepIdx >= 0) appGrid.setSelection(keepIdx);
+        if (selectionMode && appAdapter.selectedCount() == 0) {
+            exitSelection(false);
+        }
+        updateCount(result.size());
+        tvEmpty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
+
+        // v5：詳情是浮層，重載時只需要確認那個應用還在，不要搶開浮層
+        if (detailOverlay.getVisibility() == View.VISIBLE && detailEntry != null) {
+            if (findIn(allApps, detailEntry.pkg) == null) hideDetail();
+        }
+        refreshSelectionUi();
+    }
+
+    private AppEntry findIn(List<AppEntry> list, String pkg) {
+        if (pkg == null) return null;
+        for (int i = 0; i < list.size(); i++) {
+            if (pkg.equals(list.get(i).pkg)) return list.get(i);
+        }
+        return null;
+    }
+
+    private void sortApps(List<AppEntry> list) {
+        // v5：收藏的應用永遠排最前（其餘才依所選排序）
+        if (!favs.isEmpty()) {
+            Collections.sort(list, new Comparator<AppEntry>() {
+                @Override
+                public int compare(AppEntry a, AppEntry b) {
+                    boolean fa = favs.contains(a.pkg);
+                    boolean fb = favs.contains(b.pkg);
+                    if (fa == fb) return 0;
+                    return fa ? -1 : 1;
+                }
+            });
+        }
+        if (sortMode == 1) {
+            Collections.sort(list, new Comparator<AppEntry>() {
+                @Override
+                public int compare(AppEntry a, AppEntry b) {
+                    return Long.compare(b.size, a.size);
+                }
+            });
+        } else if (sortMode == 2) {
+            Collections.sort(list, new Comparator<AppEntry>() {
+                @Override
+                public int compare(AppEntry a, AppEntry b) {
+                    return Long.compare(b.installTime, a.installTime);
+                }
+            });
+        }
+    }
+
+    private void open(AppEntry e) {
+        if (e == null) return;
+        if (selectionMode) {
+            appAdapter.toggle(e.pkg);
+            if (appAdapter.selectedCount() == 0) exitSelection(true);
+            else refreshSelectionUi();
+            return;
+        }
+        if (!repo.open(e)) toast(getString(R.string.no_launcher));
+    }
+
+    // ------------------------------------------------------------------ 多選
+
+    private void prepareSelectionBar() {
+        btnSelAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                appAdapter.selectAll();
+                refreshSelectionUi();
+            }
+        });
+        btnSelCancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitSelection(true);
+            }
+        });
+        btnSelBackup.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<AppEntry> picked = appAdapter.selectedEntries();
+                if (picked.isEmpty()) return;
+                startBackup(picked);
+            }
+        });
+        btnSelUninstall.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<AppEntry> picked = appAdapter.selectedEntries();
+                if (picked.isEmpty()) return;
+                pendingUninstall = new ArrayList<String>();
+                for (int i = 0; i < picked.size(); i++) pendingUninstall.add(picked.get(i).pkg);
+                uninstallActive = true;
+                exitSelection(false);
+                startNextUninstall();
+            }
+        });
+    }
+
+    private void enterSelection(AppEntry first) {
+        if (selectionMode) return;
+        selectionMode = true;
+        appAdapter.setSelectionMode(true);
+        appAdapter.clearSelection();
+        if (first != null) appAdapter.toggle(first.pkg);
+        selectionBar.setVisibility(View.VISIBLE);
+        appGrid.setPadding(appGrid.getPaddingLeft(), appGrid.getPaddingTop(),
+                appGrid.getPaddingRight(), d(96));
+        refreshSelectionUi();
+    }
+
+    /** 離開多選：焦點一定要回到看得到的地方，否則遙控器會「沒反應」。 */
+    private void exitSelection(boolean refocus) {
+        selectionMode = false;
+        appAdapter.setSelectionMode(false);
+        appAdapter.clearSelection();
+        selectionBar.setVisibility(View.GONE);
+        appGrid.setPadding(appGrid.getPaddingLeft(), appGrid.getPaddingTop(),
+                appGrid.getPaddingRight(), d(4));
+        refreshSelectionUi();
+        if (refocus) focusGrid();
+    }
+
+    private void focusGrid() {
+        focusGridAt(lastFocusPkg);
+    }
+
+    /** 把焦點放回某個應用所在的格子（pkg 為 null 就第一格）。 */
+    private void focusGridAt(String pkg) {
+        if (appAdapter != null && appAdapter.getCount() > 0) {
+            int idx = appAdapter.indexOf(pkg);
+            if (idx < 0) idx = 0;
+            appGrid.setSelection(idx);
+            appGrid.requestFocus();
+        } else if (!tabItems.isEmpty()) {
+            int i = currentCat >= 0 && currentCat < tabItems.size() ? currentCat : 0;
+            tabItems.get(i).requestFocus();
+        }
+    }
+
+    /** 勾選後如果焦點被 notifyDataSetChanged 弄丟，補回同一格，遙控器才不會「沒反應」。 */
+    private void keepGridFocus() {
+        if (appGrid.getFocusedChild() == null) focusGridAt(lastFocusPkg);
+    }
+
+    private boolean anyOverlayOpen() {
+        return searchOverlay.getVisibility() == View.VISIBLE
+                || settingsOverlay.getVisibility() == View.VISIBLE
+                || infoOverlay.getVisibility() == View.VISIBLE
+                || detailOverlay.getVisibility() == View.VISIBLE
+                || apkOverlay.getVisibility() == View.VISIBLE;
+    }
+
+    /** 多選時：網格最底一行再按「下」→ 焦點交給動作列；動作列按「上」→ 回網格。 */
+    private void setupGridKeys() {
+        appGrid.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN || !selectionMode) return false;
+                if (appAdapter == null || appAdapter.getCount() == 0) return false;
+                int cols = Math.max(1, appGrid.getNumColumns());
+                View foc = appGrid.getFocusedChild();
+                if (foc == null) return false;
+                int pos = appGrid.getPositionForView(foc);
+                if (pos < 0) return false;
+                if (pos >= appAdapter.getCount() - cols) {
+                    btnSelAll.requestFocus();
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        View.OnKeyListener toGrid = new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN
+                        && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    focusGridAt(lastFocusPkg);
+                    return true;
+                }
+                return false;
+            }
+        };
+        btnSelAll.setOnKeyListener(toGrid);
+        btnSelBackup.setOnKeyListener(toGrid);
+        btnSelUninstall.setOnKeyListener(toGrid);
+        btnSelCancel.setOnKeyListener(toGrid);
+    }
+
+    private void refreshSelectionUi() {
+        int n = appAdapter == null ? 0 : appAdapter.selectedCount();
+        tvSelCount.setText(getString(R.string.sel_fmt, n));
+        boolean has = n > 0;
+        btnSelBackup.setEnabled(has);
+        btnSelUninstall.setEnabled(has);
+        btnSelBackup.setAlpha(has ? 1f : 0.4f);
+        btnSelUninstall.setAlpha(has ? 1f : 0.4f);
+    }
+
+    private void startNextUninstall() {
+        if (pendingUninstall == null || !uninstallActive) return;
+        if (pendingUninstall.isEmpty()) {
+            pendingUninstall = null;
+            uninstallActive = false;
+            toast(getString(R.string.uninstall_done));
+            reload();
+            return;
+        }
+        String pkg = pendingUninstall.remove(0);
+        try {
+            Intent i = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            startNextUninstall();
+        }
+    }
+
+    private void cancelUninstallQueue() {
+        if (pendingUninstall == null) return;
+        pendingUninstall = null;
+        uninstallActive = false;
+        toast(getString(R.string.uninstall_cancel));
+    }
+
+    // ------------------------------------------------------------------ 匯出 APK
+
+    private void startBackup(List<AppEntry> list) {
+        if (list.isEmpty()) return;
+        pendingBackup = list;
+        if (BackupHelper.needsLegacyPermission()
+                && Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    REQ_LEGACY_STORAGE);
+            return;
+        }
+        runBackup(list);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        if (req != REQ_LEGACY_STORAGE) return;
+        boolean granted = results != null && results.length > 0
+                && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (granted && pendingBackup != null) {
+            runBackup(pendingBackup);
+        } else {
+            pendingBackup = null;
+            showInfo(getString(R.string.backup_title),
+                    "沒有存儲權限，無法寫入「下載」資料夾。\n\n"
+                            + "Android 10 以上的電視不需要這個權限；如果你是舊系統，"
+                            + "請在系統設定允許本應用存取儲存空間後再試。", INFO_FROM_MAIN);
+        }
+    }
+
+    private void runBackup(final List<AppEntry> list) {
+        showInfo(getString(R.string.backup_title),
+                getString(R.string.backup_running) + "\n\n共 " + list.size() + " 個應用", INFO_FROM_MAIN);
+        BackupHelper.backupAsync(this, list, new BackupHelper.Callback() {
+            @Override
+            public void onDone(int success, int failed, String location) {
+                pendingBackup = null;
+                showInfo(getString(R.string.backup_title),
+                        getString(R.string.backup_done, success, failed, location), INFO_FROM_MAIN);
+                if (selectionMode) exitSelection(false);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ 清理
+
+    private void cleanBackground() {
+        int n = repo.cleanBackground(allApps);
+        toast("已清理 " + n + " 個應用的背景行程");
+    }
+
+    private void forceStop(final AppEntry e) {
+        if (repo.killBackground(e.pkg)) toast("已強制停止：" + e.label);
+        else toast("此設備不允許強制停止");
+    }
+
+    // ------------------------------------------------------------------ 收藏 / 儲存空間
+
+    private void loadFavs() {
+        favs.clear();
+        String raw = prefs.getString(KEY_FAVS, "");
+        if (raw != null && raw.length() > 0) {
+            String[] parts = raw.split("\\|");
+            for (int i = 0; i < parts.length; i++) {
+                if (parts[i].length() > 0) favs.add(parts[i]);
+            }
+        }
+    }
+
+    private void saveFavs() {
+        StringBuilder sb = new StringBuilder();
+        for (String p : favs) {
+            if (sb.length() > 0) sb.append('|');
+            sb.append(p);
+        }
+        prefs.edit().putString(KEY_FAVS, sb.toString()).apply();
+    }
+
+    /** 品牌列右上角的計數：應用數 + 內部儲存已用／總量。 */
+    private void updateCount(int shown) {
+        String used = "—", total = "—";
+        try {
+            android.os.StatFs fs = new android.os.StatFs(
+                    android.os.Environment.getDataDirectory().getAbsolutePath());
+            long totalB = fs.getTotalBytes();
+            long freeB = fs.getAvailableBytes();
+            used = Ui.readableSize(totalB - freeB);
+            total = Ui.readableSize(totalB);
+        } catch (Throwable ignored) { }
+        tvCount.setText(getString(R.string.count_storage, shown, used, total));
+    }
+
+    // ------------------------------------------------------------------ 安裝 APK（含本程式升級）
+
+    private void showApkList() {
+        if (selectionMode) exitSelection(false);
+        hideDetail();
+        apkOverlay.setVisibility(View.VISIBLE);
+        scanApks();
+    }
+
+    private void hideApkList() {
+        apkOverlay.setVisibility(View.GONE);
+        focusGrid();
+    }
+
+    private void scanApks() {
+        apkFiles.clear();
+        apkFiles.addAll(ApkFinder.scan(this));
+        tvApkEmpty.setVisibility(apkFiles.isEmpty() ? View.VISIBLE : View.GONE);
+        apkGrid.setAdapter(new ApkAdapter());
+        if (apkFiles.isEmpty()) {
+            btnApkRescan.requestFocus();
+        } else {
+            apkGrid.requestFocus();
+            apkGrid.setSelection(0);
+        }
+    }
+
+    private void installApk(ApkFinder.ApkFile f) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(ApkProvider.uriFor(f.file),
+                    "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            toast(getString(R.string.install_failed, t.getClass().getSimpleName()));
+        }
+    }
+
+    private class ApkAdapter extends android.widget.BaseAdapter {
+        @Override
+        public int getCount() {
+            return apkFiles.size();
+        }
+
+        @Override
+        public Object getItem(int position) {
+            return apkFiles.get(position);
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            final ApkFinder.ApkFile apk = apkFiles.get(position);
+            LinearLayout row = new LinearLayout(MainActivity.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setFocusable(true);
+            row.setClickable(true);
+            row.setBackground(Shapes.buttonSelector(MainActivity.this, theme));
+            row.setPadding(d(16), d(9), d(16), d(9));
+            row.setLayoutParams(new android.widget.AbsListView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, d(58)));
+
+            TextView name = new TextView(MainActivity.this);
+            name.setText(apk.file.getName());
+            name.setTextSize(13.5f * f);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            name.setTextColor(theme.textPrimary);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            name.setLayoutParams(nlp);
+            row.addView(name);
+
+            TextView meta = new TextView(MainActivity.this);
+            meta.setText(Ui.readableSize(apk.size) + " · " + Ui.date(apk.time));
+            meta.setTextSize(11f * f);
+            meta.setTextColor(theme.textDim);
+            row.addView(meta);
+
+            row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    ((LinearLayout) v).getChildAt(0).setSelected(false);
+                    ((TextView) ((LinearLayout) v).getChildAt(0)).setTextColor(
+                            hasFocus ? 0xFF14161B : theme.textPrimary);
+                    ((TextView) ((LinearLayout) v).getChildAt(1)).setTextColor(
+                            hasFocus ? 0xFF14161B : theme.textDim);
+                }
+            });
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    installApk(apk);
+                }
+            });
+            return row;
+        }
+    }
+
+    // ------------------------------------------------------------------ 詳情面板
+
+    private void buildDetailPlaceholder() {
+        detailPanel.removeAllViews();
+        TextView t = new TextView(this);
+        t.setText(R.string.detail_hint);
+        t.setTextSize(13.5f * f);
+        t.setTextColor(theme.textDim);
+        t.setLineSpacing(d(6), 1f);
+        detailPanel.addView(t);
+    }
+
+    /** v5：詳情改成中央浮層，卡片直接建在 detailCard 裡。 */
+    private void showDetail(final AppEntry e) {
+        if (e == null) return;
+        detailEntry = e;
+        if (e.pkg.equals(currentDetailPkg) && detailPanel.getChildCount() > 0) {
+            detailOverlay.setVisibility(View.VISIBLE);
+            if (firstDetailBtn != null) firstDetailBtn.requestFocus();
+            return;
+        }
+        currentDetailPkg = e.pkg;
+        firstDetailBtn = null;
+        detailPanel.removeAllViews();
+
+        // 標頭：圖示 + 名稱 + 包名
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView icon = new ImageView(this);
+        int isz = d(58);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(isz, isz);
+        ilp.rightMargin = d(10);
+        icon.setLayoutParams(ilp);
+        icons.load(e.info, icon);
+        head.addView(icon);
+
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(this);
+        title.setText(e.label);
+        title.setTextSize(16.5f * f);
+        title.setTextColor(theme.textPrimary);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        titles.addView(title);
+
+        TextView pkg = new TextView(this);
+        pkg.setText(e.pkg);
+        pkg.setTextSize(10.5f * f);
+        pkg.setTextColor(theme.textDim);
+        pkg.setSingleLine(true);
+        pkg.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        pkg.setPadding(0, d(3), 0, 0);
+        titles.addView(pkg);
+
+        head.addView(titles);
+        detailPanel.addView(head);
+
+        // 統計小卡 2×2
+        addStatRow("版本", e.versionLabel(), "大小", Ui.readableSize(e.size));
+        addStatRow("安裝", Ui.date(e.installTime), "類型", e.system ? "系統" : "第三方");
+        if (e.disabled) addStatRow("狀態", "已停用", "說明", "需系統權限");
+
+        divider();
+
+        // 兩欄按鈕
+        addButtonRow(
+                new Btn(getString(R.string.action_open), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        open(e);
+                    }
+                }),
+                new Btn(getString(R.string.action_backup), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        List<AppEntry> one = new ArrayList<AppEntry>();
+                        one.add(e);
+                        startBackup(one);
+                    }
+                })
+        );
+        addButtonRow(
+                new Btn(getString(R.string.action_stop), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        forceStop(e);
+                    }
+                }),
+                new Btn(getString(R.string.action_perm), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        List<String> lines = repo.permissionLines(e.pkg);
+                        StringBuilder sb = new StringBuilder();
+                        for (int i = 0; i < lines.size(); i++) {
+                            if (i > 0) sb.append('\n');
+                            sb.append(lines.get(i));
+                        }
+                        showInfo("權限 · " + e.label, sb.toString(), INFO_FROM_DETAIL);
+                    }
+                })
+        );
+        addButtonRow(
+                new Btn(getString(R.string.action_info), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        try {
+                            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + e.pkg));
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(i);
+                        } catch (Throwable t) {
+                            toast("此設備不支援系統應用資訊頁");
+                        }
+                    }
+                }),
+                new Btn(getString(R.string.action_uninstall), 1, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        hideDetail();
+                        pendingUninstall = new ArrayList<String>();
+                        pendingUninstall.add(e.pkg);
+                        uninstallActive = true;
+                        startNextUninstall();
+                    }
+                })
+        );
+
+        final boolean fav = favs.contains(e.pkg);
+        addButtonRow(
+                new Btn(getString(fav ? R.string.action_unfav : R.string.action_fav), 0,
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                if (favs.contains(e.pkg)) favs.remove(e.pkg);
+                                else favs.add(e.pkg);
+                                saveFavs();
+                                appAdapter.setFavs(favs);
+                                applyCategory();
+                                hideDetail();
+                                focusGridAt(e.pkg);
+                            }
+                        }),
+                new Btn(getString(R.string.close), 0, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        hideDetail();
+                    }
+                })
+        );
+
+        detailOverlay.setVisibility(View.VISIBLE);
+        if (firstDetailBtn != null) firstDetailBtn.requestFocus();
+    }
+
+    private void hideDetail() {
+        detailOverlay.setVisibility(View.GONE);
+        currentDetailPkg = null;   // 下次開啟要重新建，避免顯示舊資料（例如卸載／改收藏後）
+    }
+
+    private void divider() {
+        View line = new View(this);
+        line.setBackgroundColor(theme.divider);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, d(0.7f)));
+        lp.topMargin = d(12);
+        lp.bottomMargin = d(12);
+        line.setLayoutParams(lp);
+        detailPanel.addView(line);
+    }
+
+    private void addStatRow(String k1, String v1, String k2, String v2) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = d(8);
+        row.setLayoutParams(rlp);
+
+        row.addView(makeStat(k1, v1, true));
+        row.addView(makeStat(k2, v2, false));
+        detailPanel.addView(row);
+    }
+
+    private View makeStat(String key, String value, boolean leftCell) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setBackground(Shapes.statCell(this, theme));
+        cell.setPadding(d(9), d(7), d(9), d(7));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (leftCell) lp.rightMargin = d(4);
+        else lp.leftMargin = d(4);
+        cell.setLayoutParams(lp);
+
+        TextView k = new TextView(this);
+        k.setText(key);
+        k.setTextSize(10f * f);
+        k.setTextColor(theme.textDim);
+        cell.addView(k);
+
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(12.5f * f);
+        v.setTextColor(theme.textSecondary);
+        v.setSingleLine(true);
+        v.setEllipsize(TextUtils.TruncateAt.END);
+        v.setPadding(0, d(2), 0, 0);
+        cell.addView(v);
+        return cell;
+    }
+
+    private static class Btn {
+        final String text;
+        final int kind;
+        final View.OnClickListener click;
+
+        Btn(String text, int kind, View.OnClickListener click) {
+            this.text = text;
+            this.kind = kind;
+            this.click = click;
+        }
+    }
+
+    private void addButtonRow(Btn a, Btn b) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = d(6);
+        row.setLayoutParams(rlp);
+        row.addView(makeButton(a, true));
+        row.addView(makeButton(b, false));
+        detailPanel.addView(row);
+    }
+
+    private View makeButton(Btn spec, boolean left) {
+        TextView b = new TextView(this);
+        b.setText(spec.text);
+        b.setTextSize(12.5f * f);
+        b.setGravity(Gravity.CENTER);
+        b.setFocusable(true);
+        b.setBackground(spec.kind == 1 ? Shapes.dangerButtonSelector(this, theme)
+                : Shapes.buttonSelector(this, theme));
+        b.setTextColor(theme.textPrimary);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, d(38), 1f);
+        if (left) lp.rightMargin = d(3);
+        else lp.leftMargin = d(3);
+        b.setLayoutParams(lp);
+
+        b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        b.setOnClickListener(spec.click);
+        if (firstDetailBtn == null) firstDetailBtn = b;
+        return b;
+    }
+
+    // ------------------------------------------------------------------ 搜尋
+
+    private void buildSearch() {
+        searchInput.setTextSize(19f * f);
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                renderSearch(s == null ? "" : s.toString().trim());
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) { }
+        });
+
+        btnSearch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSearch();
+            }
+        });
+        btnSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSettings();
+            }
+        });
+        btnClean.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                cleanBackground();
+            }
+        });
+        btnInstall.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showApkList();
+            }
+        });
+        btnApkRescan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                scanApks();
+            }
+        });
+        btnApkBack.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideApkList();
+            }
+        });
+    }
+
+    private void showSearch() {
+        if (selectionMode) exitSelection(false);
+        searchOverlay.setVisibility(View.VISIBLE);
+        searchInput.setText("");
+        renderSearch("");
+        searchInput.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(searchInput, InputMethodManager.SHOW_FORCED);
+    }
+
+    private void hideSearch() {
+        searchOverlay.setVisibility(View.GONE);
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
+        btnSearch.requestFocus();
+    }
+
+    private void renderSearch(String q) {
+        String key = q == null ? "" : q.toLowerCase();
+        List<AppEntry> result = new ArrayList<AppEntry>();
+        for (int i = 0; i < allApps.size(); i++) {
+            AppEntry e = allApps.get(i);
+            if (key.length() == 0
+                    || e.label.toLowerCase().contains(key)
+                    || e.pkg.toLowerCase().contains(key)) {
+                result.add(e);
+            }
+        }
+        sortApps(result);
+        searchAdapter.setData(result);
+        icons.prefetch(result, 12);
+        tvSearchEmpty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    // ------------------------------------------------------------------ 設定
+
+    private void openSettings() {
+        if (selectionMode) exitSelection(false);
+        settingsOverlay.setVisibility(View.VISIBLE);
+        buildSettings();
+    }
+
+    private void closeSettings() {
+        settingsOverlay.setVisibility(View.GONE);
+        btnSettings.requestFocus();
+    }
+
+    private void buildSettings() {
+        settingsBox.removeAllViews();
+        firstSettingsChip = null;
+
+        TextView head = new TextView(this);
+        head.setText(R.string.settings);
+        head.setTextSize(21f * f);
+        head.setTextColor(theme.textPrimary);
+        head.setPadding(0, 0, 0, d(6));
+        settingsBox.addView(head);
+
+        addSection(R.string.sec_look);
+        addOptionRow(getString(R.string.settings_theme), Theme.NAMES,
+                Theme.loadIndex(this), new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        Theme.saveIndex(MainActivity.this, index);
+                        recreate();
+                    }
+                });
+        addOptionRow(getString(R.string.settings_cols),
+                new String[]{getString(R.string.cols_auto), getString(R.string.cols_5),
+                        getString(R.string.cols_6), getString(R.string.cols_7)},
+                colsMode, new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        colsMode = index;
+                        prefs.edit().putInt(KEY_COLS, index).apply();
+                        applyScale();
+                        appGrid.requestLayout();
+                        appGrid.invalidateViews();
+                        buildSettings();
+                    }
+                });
+        addOptionRow(getString(R.string.settings_sub),
+                new String[]{getString(R.string.off), getString(R.string.on)},
+                showSize ? 1 : 0, new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        showSize = index == 1;
+                        prefs.edit().putBoolean(KEY_SUB, showSize).apply();
+                        appAdapter.setShowSize(showSize);
+                        buildSettings();
+                    }
+                });
+        addOptionRow(getString(R.string.settings_anim),
+                new String[]{getString(R.string.off), getString(R.string.on)},
+                animOn ? 1 : 0, new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        animOn = index == 1;
+                        prefs.edit().putBoolean(KEY_ANIM, animOn).apply();
+                        appAdapter.setAnimate(animOn);
+                        buildSettings();
+                    }
+                });
+
+        addSection(R.string.sec_behavior);
+        addOptionRow(getString(R.string.settings_sort),
+                new String[]{getString(R.string.sort_name), getString(R.string.sort_size),
+                        getString(R.string.sort_time)},
+                sortMode, new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        sortMode = index;
+                        prefs.edit().putInt(KEY_SORT, index).apply();
+                        buildSettings();
+                        applyCategory();
+                    }
+                });
+        addOptionRow(getString(R.string.settings_start),
+                new String[]{getString(R.string.start_all), getString(R.string.start_third),
+                        getString(R.string.start_recent)},
+                startCat, new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        startCat = index;
+                        prefs.edit().putInt(KEY_START, index).apply();
+                        buildSettings();
+                    }
+                });
+
+        addSection(R.string.sec_about);
+        TextView about = new TextView(this);
+        about.setText(getString(R.string.settings_about));
+        about.setTextSize(14f * f);
+        about.setGravity(Gravity.CENTER);
+        about.setFocusable(true);
+        about.setBackground(Shapes.buttonSelector(this, theme));
+        about.setTextColor(theme.textPrimary);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(42));
+        about.setLayoutParams(alp);
+        about.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        about.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showAbout();
+            }
+        });
+        settingsBox.addView(about);
+
+        TextView hint = new TextView(this);
+        hint.setText(R.string.settings_hint);
+        hint.setTextSize(11.5f * f);
+        hint.setTextColor(theme.textDim);
+        hint.setPadding(0, d(12), 0, 0);
+        settingsBox.addView(hint);
+
+        if (firstSettingsChip != null) firstSettingsChip.requestFocus();
+    }
+
+    private void addSection(int titleRes) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = d(12);
+        rlp.bottomMargin = d(6);
+        row.setLayoutParams(rlp);
+
+        TextView t = new TextView(this);
+        t.setText(titleRes);
+        t.setTextSize(13f * f);
+        t.setTextColor(theme.accent);
+        row.addView(t);
+
+        View line = new View(this);
+        line.setBackgroundColor(theme.divider);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, Math.max(1, d(0.7f)), 1f);
+        llp.leftMargin = d(10);
+        line.setLayoutParams(llp);
+        row.addView(line);
+
+        settingsBox.addView(row);
+    }
+
+    private interface OptionCallback {
+        void onPick(int index);
+    }
+
+    private void addOptionRow(String label, String[] options, int selected,
+                              final OptionCallback callback) {
+        TextView l = new TextView(this);
+        l.setText(label);
+        l.setTextSize(12.5f * f);
+        l.setTextColor(theme.textDim);
+        l.setPadding(0, 0, 0, d(6));
+        settingsBox.addView(l);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = d(6);
+        row.setLayoutParams(rlp);
+
+        for (int i = 0; i < options.length; i++) {
+            final int index = i;
+            TextView chip = new TextView(this);
+            chip.setText(options[i]);
+            chip.setTextSize(13.5f * f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setFocusable(true);
+            chip.setPadding(d(18), d(9), d(18), d(9));
+            chip.setTextColor(index == selected ? theme.accent : theme.textSecondary);
+            chip.setBackground(index == selected ? Shapes.chipSelected(this, theme)
+                    : Shapes.chipSelector(this, theme));
+
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = d(8);
+            chip.setLayoutParams(clp);
+
+            chip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    if (hasFocus) ((TextView) v).setTextColor(theme.accent);
+                }
+            });
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    callback.onPick(index);
+                }
+            });
+
+            row.addView(chip);
+            if (firstSettingsChip == null) firstSettingsChip = chip;
+        }
+
+        settingsBox.addView(row);
+    }
+
+    private void showAbout() {
+        String ver = "4.0";
+        int code = 4;
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            ver = pi.versionName;
+            code = pi.versionCode;
+        } catch (Throwable ignored) { }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("版本 ").append(ver).append("（").append(code).append("）\n\n");
+        sb.append("· 無廣告、無統計上報、無積分任務\n");
+        sb.append("· 無付款／打賞連結，無遠端更新檢查\n");
+        sb.append("· 連 INTERNET 權限都沒有申請，不會有任何網路請求\n");
+        sb.append("· 只用系統公開 API，不需要 root、不需要 ADB\n\n");
+        sb.append("v4 相對 v3：\n");
+        sb.append("· 分類欄移到頂部 tab，卡片放大（icon 60dp）\n");
+        sb.append("· 詳情頁改成分段小卡 + 兩欄按鈕，一眼看完\n");
+        sb.append("· 設定頁分「外觀／行為／關於」，新增卡片大小、聚焦動效、啟動分類\n");
+        sb.append("· 掃描應用由 3×N 次 IPC 降到固定 3 次（大應用列表快很多）\n");
+        sb.append("· 修：詳情被重新整理搶回第一個、離開多選後焦點消失、圖示預取塞住主線程\n\n");
+        sb.append("v4.1 修正：\n");
+        sb.append("· 勾選態改用程式換背景（GridView 會把 setSelected 清掉，之前勾了會彈回）\n");
+        sb.append("· 勾選文字改強調色，不再黑底黑字\n");
+        sb.append("· OK 鍵自己分辨短按／長按 550ms，不再兩個動作打架\n");
+        sb.append("· 多選時最底一行按「下」可到動作列，動作列按「上」回網格\n");
+        sb.append("· 從應用返回不再跳回第一格\n\n");
+        sb.append("v5：\n");
+        sb.append("· 詳情改成中央浮層，網格拿回 304dp 全寬（同類 App 與 Google TV 的做法）\n");
+        sb.append("· 卡片按 OK 先看詳情再決定開啟，不會再誤觸直接開 App\n");
+        sb.append("· 新增「安裝 APK」：掃描下載資料夾與 USB 隨身碟，可直接升級本程式\n");
+        sb.append("· 新增收藏（★，永遠排最前）、品牌列顯示儲存空間\n");
+        sb.append("· 修：批次卸載中途按 BACK 會繼續彈安裝器、搜尋層點結果看不到詳情\n\n");
+        sb.append("這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。");
+        showInfo(getString(R.string.about_title), sb.toString(), INFO_FROM_SETTINGS);
+    }
+
+    // ------------------------------------------------------------------ 通用文字層
+
+    private void showInfo(String title, String body, int from) {
+        infoFrom = from;
+        tvInfoTitle.setText(title);
+        tvInfoText.setText(body);
+        infoOverlay.setVisibility(View.VISIBLE);
+        btnInfoClose.requestFocus();
+    }
+
+    private void hideInfo() {
+        infoOverlay.setVisibility(View.GONE);
+        if (infoFrom == INFO_FROM_DETAIL && detailOverlay.getVisibility() == View.VISIBLE) {
+            if (firstDetailBtn != null) firstDetailBtn.requestFocus();
+            return;
+        }
+        if (infoFrom == INFO_FROM_SETTINGS
+                && settingsOverlay.getVisibility() == View.VISIBLE
+                && firstSettingsChip != null) {
+            firstSettingsChip.requestFocus();
+            return;
+        }
+        if (settingsOverlay.getVisibility() == View.VISIBLE && firstSettingsChip != null) {
+            firstSettingsChip.requestFocus();
+            return;
+        }
+        if (searchOverlay.getVisibility() == View.VISIBLE) {
+            searchInput.requestFocus();
+            return;
+        }
+        focusGrid();
+    }
+
+    // ------------------------------------------------------------------ 按鍵
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        boolean up = event.getAction() == KeyEvent.ACTION_UP;
+        int code = event.getKeyCode();
+
+        if (up && code == KeyEvent.KEYCODE_BACK) {
+            if (infoOverlay.getVisibility() == View.VISIBLE) {
+                hideInfo();
+                return true;
+            }
+            if (detailOverlay.getVisibility() == View.VISIBLE) {
+                hideDetail();
+                focusGridAt(lastFocusPkg);
+                return true;
+            }
+            if (apkOverlay.getVisibility() == View.VISIBLE) {
+                hideApkList();
+                return true;
+            }
+            if (settingsOverlay.getVisibility() == View.VISIBLE) {
+                closeSettings();
+                return true;
+            }
+            if (searchOverlay.getVisibility() == View.VISIBLE) {
+                hideSearch();
+                return true;
+            }
+            if (uninstallActive) {
+                cancelUninstallQueue();
+                return true;
+            }
+            if (selectionMode) {
+                exitSelection(true);
+                return true;
+            }
+        }
+
+        boolean overlayOpen = searchOverlay.getVisibility() == View.VISIBLE
+                || settingsOverlay.getVisibility() == View.VISIBLE
+                || infoOverlay.getVisibility() == View.VISIBLE;
+        if (up && !overlayOpen) {
+            switch (code) {
+                case KeyEvent.KEYCODE_1: selectCategory(0); return true;
+                case KeyEvent.KEYCODE_2: selectCategory(1); return true;
+                case KeyEvent.KEYCODE_3: selectCategory(2); return true;
+                case KeyEvent.KEYCODE_4: selectCategory(3); return true;
+                case KeyEvent.KEYCODE_5: selectCategory(4); return true;
+                case KeyEvent.KEYCODE_MENU: openSettings(); return true;
+                default: break;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void toast(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+}
+
+
+
+

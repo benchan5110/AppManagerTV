@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">應用管家</string>
+    <string name="title">應用管家</string>
+    <string name="search">搜尋</string>
+    <string name="settings">設定</string>
+    <string name="clean">清理</string>
+    <string name="search_hint">輸入應用名稱或包名</string>
+
+    <string name="cat_all">全部應用</string>
+    <string name="cat_recent">最近使用</string>
+    <string name="cat_system">系統應用</string>
+    <string name="cat_third">第三方應用</string>
+    <string name="cat_disabled">已停用</string>
+
+    <string name="action_open">開啟</string>
+    <string name="action_uninstall">卸載</string>
+    <string name="action_info">系統資訊</string>
+    <string name="action_backup">匯出 APK</string>
+    <string name="action_stop">強制停止</string>
+    <string name="action_perm">權限清單</string>
+
+    <string name="empty">沒有符合條件的應用</string>
+    <string name="count_fmt">%1$d 個應用</string>
+    <string name="no_launcher">此應用沒有可用的啟動入口</string>
+
+    <string name="sec_look">外觀</string>
+    <string name="sec_behavior">行為</string>
+    <string name="sec_about">關於</string>
+    <string name="settings_theme">主題配色</string>
+    <string name="settings_cols">每行卡片數</string>
+    <string name="settings_sort">排序方式</string>
+    <string name="settings_sub">卡片顯示大小</string>
+    <string name="settings_anim">聚焦動效</string>
+    <string name="settings_start">啟動時分類</string>
+    <string name="settings_hint">方向鍵切換 · OK 確認 · BACK 關閉</string>
+    <string name="settings_about">關於本版本</string>
+
+    <string name="cols_auto">自動</string>
+    <string name="cols_5">5 列</string>
+    <string name="cols_6">6 列</string>
+    <string name="cols_7">7 列</string>
+    <string name="sort_name">名稱</string>
+    <string name="sort_size">大小</string>
+    <string name="sort_time">安裝時間</string>
+    <string name="on">開</string>
+    <string name="off">關</string>
+    <string name="start_all">全部</string>
+    <string name="start_third">第三方</string>
+    <string name="start_recent">最近</string>
+
+    <string name="sel_none">已選 0 個</string>
+    <string name="sel_fmt">已選 %1$d 個</string>
+    <string name="sel_all">全選</string>
+    <string name="sel_backup">匯出</string>
+    <string name="sel_uninstall">卸載</string>
+    <string name="sel_cancel">取消</string>
+
+    <string name="backup_title">匯出 APK</string>
+    <string name="backup_running">正在匯出…</string>
+    <string name="backup_done">匯出完成\n成功 %1$d 個，失敗 %2$d 個\n位置：%3$s</string>
+    <string name="close">關閉</string>
+    <string name="about_title">關於</string>
+    <string name="detail_hint">用 D-pad 選擇應用\n\nOK 開啟 · 長按多選\nMENU 開設定</string>
+
+    <!-- v5 -->
+    <string name="install_apk">安裝</string>
+    <string name="install_title">安裝 APK</string>
+    <string name="install_hint">掃描「下載」資料夾與 USB 隨身碟裡的 APK，選中即用系統安裝器安裝。\n升級本程式也可以走這裡：選新版本的 APK 直接覆蓋安裝。</string>
+    <string name="install_empty">找不到 APK 檔\n\n把 APK 放進「下載」資料夾或插上 USB 隨身碟再回來</string>
+    <string name="install_rescan">重新掃描</string>
+    <string name="install_failed">無法開啟安裝器：%1$s</string>
+    <string name="action_fav">收藏</string>
+    <string name="action_unfav">取消收藏</string>
+    <string name="detail_version">版本 %1$s</string>
+    <string name="detail_more">系統設定</string>
+    <string name="detail_stat_size">大小</string>
+    <string name="detail_stat_install">安裝日期</string>
+    <string name="detail_stat_type">類型</string>
+    <string name="detail_stat_state">狀態</string>
+    <string name="state_on">正常</string>
+    <string name="state_off">已停用</string>
+    <string name="type_system">系統</string>
+    <string name="type_user">第三方</string>
+    <string name="count_storage">%1$d 個應用 · 已用 %2$s / %3$s</string>
+    <string name="uninstall_done">卸載流程完成</string>
+    <string name="uninstall_cancel">已取消卸載</string>
+</resources>
