@@ -3,8 +3,10 @@ package com.doubao.tvappmanager;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -30,6 +32,10 @@ public class ApkProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        // 只讀；收到寫入模式一律拒絕
+        if (mode != null && (mode.contains("w") || mode.contains("t"))) {
+            throw new FileNotFoundException("read only");
+        }
         String path = uri.getPath();
         if (path == null) throw new FileNotFoundException("no path");
         if (path.startsWith("/")) path = path.substring(1);
@@ -46,10 +52,42 @@ public class ApkProvider extends ContentProvider {
         return "application/vnd.android.package-archive";
     }
 
+    /**
+     * v6.2：之前 query 直接回 null。部分安裝器（尤其第三方 ROM 的 package installer）
+     * 會先問 DISPLAY_NAME / SIZE 才開檔，拿到 null 就報「無法開啟檔案」。
+     * 現在按 OpenableColumns 回一個只有一列的光標。
+     */
     @Override
     public Cursor query(Uri uri, String[] projection, String selection,
                         String[] selectionArgs, String sortOrder) {
-        return null;
+        File f = fileOf(uri);
+        if (f == null || !f.isFile()) return null;
+        String[] cols;
+        if (projection == null || projection.length == 0) {
+            cols = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
+        } else {
+            cols = projection;
+        }
+        MatrixCursor c = new MatrixCursor(cols, 1);
+        Object[] row = new Object[cols.length];
+        for (int i = 0; i < cols.length; i++) {
+            if (OpenableColumns.DISPLAY_NAME.equals(cols[i])) row[i] = f.getName();
+            else if (OpenableColumns.SIZE.equals(cols[i])) row[i] = f.length();
+            else row[i] = null;
+        }
+        c.addRow(row);
+        return c;
+    }
+
+    private static File fileOf(Uri uri) {
+        try {
+            String path = uri.getPath();
+            if (path == null) return null;
+            if (path.startsWith("/")) path = path.substring(1);
+            return new File(path);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     @Override

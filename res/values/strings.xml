@@ -119,4 +119,13 @@
     <string name="update_installing">下載完成，正在開啟安裝器…</string>
     <string name="update_dl_failed">下載失敗：%1$s</string>
     <string name="update_source">更新來源：github.com/benchan5110/AppManagerTV</string>
+
+    <!-- v6.2 修正配套 -->
+    <string name="install_grant_read">允許讀取檔案</string>
+    <string name="install_grant_failed">無法申請權限：%1$s</string>
+    <string name="install_grant_denied">沒有讀取權限，掃描會找不到 APK。仍可用「手動選擇」挑檔。</string>
+    <string name="install_no_read">系統未允許讀取儲存空間，所以掃不到「下載」資料夾裡的 APK。\n\n按「允許讀取檔案」授權後會自動重掃；或者直接用「手動選擇」挑 APK，不需要任何權限。</string>
+    <string name="install_unknown_toast">請先允許本程式安裝應用，已為你打開設定頁</string>
+    <string name="clean_running">正在清理背景行程…</string>
+    <string name="clean_done">已清理 %1$d 個應用的背景行程</string>
 </resources>

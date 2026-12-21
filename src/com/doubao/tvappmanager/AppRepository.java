@@ -114,8 +114,10 @@ public class AppRepository {
     /** 一次查詢拿到所有有 LAUNCHER 或 LEANBACK 入口的包名（含已停用的）。 */
     private Set<String> queryLaunchable() {
         Set<String> set = new HashSet<String>();
-        int flags = android.os.Build.VERSION.SDK_INT >= 24
-                ? PackageManager.MATCH_DISABLED_COMPONENTS : 0;
+        // v6.2：舊版 API<24 傳 0，已停用的應用不會出現，「已停用」分類在 Android 5/6/7.0 永遠空白。
+        // MATCH_DISABLED_COMPONENTS 的實際數值就是 0x220（GET_DISABLED_COMPONENTS | GET_DISABLED_UNTIL_USED），
+        // 這兩個底層 flag 由 API 1／18 起就存在，所以直接寫數值在舊機一樣有效。
+        int flags = 0x00000220;
         addFromIntent(set, new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER), flags);
         addFromIntent(set, new Intent(Intent.ACTION_MAIN)

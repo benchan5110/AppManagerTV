@@ -250,8 +250,10 @@
         <LinearLayout
             android:id="@+id/apkCard"
             android:layout_width="900dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_gravity="center"
+            android:layout_marginBottom="34dp"
+            android:layout_marginTop="34dp"
             android:orientation="vertical"
             android:paddingBottom="24dp"
             android:paddingLeft="28dp"
@@ -287,11 +289,13 @@
             <GridView
                 android:id="@+id/apkGrid"
                 android:layout_width="match_parent"
-                android:layout_height="360dp"
+                android:layout_height="0dp"
                 android:layout_marginTop="14dp"
+                android:layout_weight="1"
                 android:cacheColorHint="@android:color/transparent"
                 android:horizontalSpacing="10dp"
                 android:listSelector="@android:color/transparent"
+                android:minHeight="120dp"
                 android:numColumns="1"
                 android:scrollbars="none"
                 android:verticalSpacing="8dp" />
@@ -428,8 +432,10 @@
         <ScrollView
             android:id="@+id/settingsScroll"
             android:layout_width="820dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_gravity="center"
+            android:layout_marginBottom="40dp"
+            android:layout_marginTop="40dp"
             android:focusable="false"
             android:scrollbars="none">
 

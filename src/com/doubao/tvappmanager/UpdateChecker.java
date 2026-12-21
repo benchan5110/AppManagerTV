@@ -87,11 +87,20 @@ public final class UpdateChecker {
         }
     }
 
-    /** 下載 APK 到 target，回傳實際位元數。 */
-    public static long download(String url, File target, Progress p) throws Exception {
+    /**
+     * 下載 APK 到 target，回傳實際位元數。
+     *
+     * v6.2 修兩個實機一定會遇到的問題：
+     *  1) GitHub 的資產會 302 到 objects.githubusercontent.com，那個 response 沒有 Content-Length，
+     *     getContentLength() 回 -1 → 進度條永遠停在 0%。現在用 release 記錄的檔案大小當後備總長。
+     *  2) 連線中途斷掉會留下半個檔案，舊版照樣當成 APK 交安裝器 → 系統報「剖析套件時發生問題」。
+     *     現在下載完先比對位元數，不符就刪檔並報錯。
+     */
+    public static long download(String url, File target, long expectSize, Progress p) throws Exception {
         HttpURLConnection c = null;
         InputStream in = null;
         FileOutputStream out = null;
+        boolean ok = false;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(10000);
@@ -100,7 +109,9 @@ public final class UpdateChecker {
             c.setRequestProperty("User-Agent", "AppManagerTV-Android");
             int code = c.getResponseCode();
             if (code != 200) throw new Exception("下載失敗 HTTP " + code);
-            long total = c.getContentLength();   // minSdk 21：getContentLengthLong() 要 API 24
+            // minSdk 21：getContentLengthLong() 要 API 24；跟隨轉址後可能拿不到長度
+            long total = c.getContentLength();
+            if (total <= 0) total = expectSize;
 
             in = c.getInputStream();
             out = new FileOutputStream(target);
@@ -113,6 +124,7 @@ public final class UpdateChecker {
                 done += n;
                 if (p != null && total > 0) {
                     int pct = (int) (done * 100 / total);
+                    if (pct > 100) pct = 100;
                     if (pct != lastPct) {
                         lastPct = pct;
                         p.onProgress(pct);
@@ -120,11 +132,41 @@ public final class UpdateChecker {
                 }
             }
             out.flush();
+
+            if (done <= 0) throw new Exception("下載內容為空");
+            if (expectSize > 0 && done != expectSize) {
+                throw new Exception("下載不完整（" + done + " / " + expectSize + " bytes）");
+            }
+            ok = true;
             return done;
         } finally {
             try { if (in != null) in.close(); } catch (Throwable ignored) { }
             try { if (out != null) out.close(); } catch (Throwable ignored) { }
             if (c != null) c.disconnect();
+            if (!ok) {
+                try { if (target.exists()) target.delete(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    /** 檢查檔案是不是一個真的 APK（ZIP 開頭必須是 PK\x03\x04）。 */
+    public static boolean looksLikeApk(File f) {
+        if (f == null || !f.exists() || f.length() < 1024) return false;
+        java.io.FileInputStream in = null;
+        try {
+            in = new java.io.FileInputStream(f);
+            byte[] head = new byte[4];
+            int read = 0;
+            while (read < 4) {
+                int r = in.read(head, read, 4 - read);
+                if (r <= 0) break;
+                read += r;
+            }
+            return read == 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) { }
         }
     }
 

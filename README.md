@@ -11,7 +11,7 @@
 - **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整個 APK 250 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v6.1（versionCode 8）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v6.2（versionCode 9）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -21,7 +21,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v6.1.apk`（約 250 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v6.2.apk`（約 250 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -64,6 +64,26 @@
 
 想自己 fork 一份用？改 `UpdateChecker.java` 頂部的 `OWNER` / `REPO` 兩個常數，再把下面「建置」跑一次就得。
 
+## v6.2 修了什麼
+
+一輪純 BUG 修復，沒有新功能，全部是「在實機上一定會撞到」的問題：
+
+| 症狀 | 原因 | 修法 |
+| --- | --- | --- |
+| 安裝層裡每個 APK 都被標「此檔不是有效的 APK」 | Android 11+ 分區儲存下，MediaStore 給的 DATA 路徑**讀得到路徑、讀不到內容**，`getPackageArchiveInfo(path)` 一律回 null | 路徑讀不到就改用 `content://` 複製到 cache 再解析（上限 48 MB）；仍解析不到就**留空不亂講** |
+| Android 10~12 掃不到「下載」夾的 APK | `READ_EXTERNAL_STORAGE` 只寫在 manifest，**整個 App 從未申請過**，MediaStore 查詢靜默回空 | 安裝層按鈕改成雙用途：需要時顯示「允許讀取檔案」並發起權限請求，授權後自動重掃 |
+| 更新下載斷線後仍彈安裝器，系統報「剖析套件時發生問題」 | 舊版只看檔案長度 > 0 就當成功 | 下載完比對位元數（對不上就刪檔報錯），再檢查 ZIP magic `PK\x03\x04` |
+| 更新進度條永遠 0% | GitHub 資產會 302 到 CDN，那個 response 沒有 `Content-Length`，`getContentLength()` 回 -1 | 拿不到長度時用 release 記錄的檔案大小當總量 |
+| 960×540 的電視上，安裝層底部按鈕被切出畫面 | 面板 `wrap_content` + 清單固定 360dp，總高超過 540dp | 面板改 `match_parent` 加邊距，清單高度改 `0dp + weight`，隨螢幕伸縮 |
+| 設定頁 chip 掃過一輪全部變成強調色 | 焦點監聽只設「聚焦→強調色」，**離開時沒有還原** | 失焦時按「是否為已選項」還原顏色 |
+| Android 5／6／7.0 的「已停用」分類永遠空白 | `MATCH_DISABLED_COMPONENTS` 是 API 24 常數，舊機傳 0 就查不到停用元件 | 直接傳底層 flag 數值 `0x220`（API 1／18 起就存在） |
+| 沒網絡時開設定頁見到紅字「檢查失敗」 | 開機自動檢查失敗也寫進狀態列 | 自動檢查失敗靜默回到待機，只有**手動**按檢查才報錯 |
+| 未允許「安裝未知應用」時，說明層卡在畫面上 | 先彈說明層再跳設定頁，回來時那層還在 | 改為 toast 提示 + 直接跳設定，授權完成回前台**自動續裝** |
+| 部分安裝器打不開我們給的 APK | `ApkProvider.query()` 直接回 `null`，安裝器問不到檔名／大小 | 實作 `OpenableColumns` 查詢，並拒絕任何寫入模式 |
+| 「清理」按下去畫面停一兩秒 | 100+ 個應用逐個 IPC 全在主線程 | 搬到背景執行緒，完成才 toast |
+
+另外兩處一致性修正：搜尋結果現在跟主畫面一樣會顯示應用大小；「關於」頁的版本號 fallback 改成真實版本（之前寫死 `4.0`）。
+
 ## 權限（9 條，逐條可解釋）
 
 | 權限 | 用途 | 可否拒 |
@@ -103,6 +123,7 @@ getApplicationEnabledSetting），100 個應用就 300 次，電視 CPU 弱會�
 
 | 版本 | 重點 |
 | --- | --- |
+| **v6.2** | 修 9 個 BUG：APK 版本誤判、Android 10~12 讀取權限、更新下載校驗、安裝層在 540dp 電視被切、chip 顏色、舊機「已停用」空白 |
 | **v6.1** | 內建線上更新（查 GitHub Releases、一鍵下載覆蓋安裝），首次引入 `INTERNET` |
 | **v6.0** | 修 Android 11+ 安裝通道失效；三入口並存（MediaStore／File 掃描／手動選擇）、APK 版本關係標註、應用大小排行 |
 | **v5.0** | 詳情改中央浮層、網格全寬 5/6/7 列、安裝 APK 層、收藏 |
@@ -214,7 +235,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v6.1.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v6.2.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：

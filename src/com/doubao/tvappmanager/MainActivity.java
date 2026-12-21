@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_LEGACY_STORAGE = 1001;
     private static final int REQ_PICK_APK = 1002;
+    private static final int REQ_READ_STORAGE = 1003;
 
     private static final int INFO_FROM_MAIN = 0;
     private static final int INFO_FROM_SETTINGS = 1;
@@ -144,6 +145,8 @@ public class MainActivity extends Activity {
     private boolean uninstallActive;
     /** 正在等系統卸載對話框回應的包名，用來判斷用戶是否按了「取消」。 */
     private String uninstallCurrent;
+    /** 因為「未知來源」被擋下的安裝，回前台且已授權時自動續跑。 */
+    private Uri pendingInstallUri;
 
     // v5：中央詳情浮層 + 安裝 APK 層
     private FrameLayout detailOverlay;
@@ -211,6 +214,7 @@ public class MainActivity extends Activity {
         appAdapter.setFavs(favs);
         searchAdapter = new AppAdapter(this, theme, icons, f);
         searchAdapter.setAnimate(false);
+        searchAdapter.setShowSize(showSize);   // v6.2：之前搜尋結果永遠不顯示大小，跟主畫面不一致
         searchAdapter.setFavs(favs);
 
         appAdapter.setListener(new AppAdapter.Listener() {
@@ -288,6 +292,19 @@ public class MainActivity extends Activity {
         if (apkOverlay != null && apkOverlay.getVisibility() == View.VISIBLE) {
             updateGrantButton();
             scanApks();
+        }
+        // 從「安裝未知應用」設定頁回來：已授權就自動接著裝，不用再按一次
+        if (pendingInstallUri != null) {
+            final Uri again = pendingInstallUri;
+            pendingInstallUri = null;
+            if (canInstallApk()) {
+                ui.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        installUri(again);
+                    }
+                }, 350);
+            }
         }
         if (uninstallActive && pendingUninstall != null) {
             // v6：先看剛才那一個是否真的卸掉了。仍是安裝狀態 = 用戶在系統對話框按了取消，
@@ -369,7 +386,8 @@ public class MainActivity extends Activity {
         btnApkGrant.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                gotoAllFilesSettings();
+                if (Build.VERSION.SDK_INT >= 30 && !hasAllFiles()) gotoAllFilesSettings();
+                else requestReadStorage();
             }
         });
         btnApkPick.setOnClickListener(new View.OnClickListener() {
@@ -866,6 +884,14 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
+        if (req == REQ_READ_STORAGE) {
+            boolean granted = results != null && results.length > 0
+                    && results[0] == PackageManager.PERMISSION_GRANTED;
+            updateGrantButton();
+            if (granted) scanApks();
+            else toast(getString(R.string.install_grant_denied));
+            return;
+        }
         if (req != REQ_LEGACY_STORAGE) return;
         boolean granted = results != null && results.length > 0
                 && results[0] == PackageManager.PERMISSION_GRANTED;
@@ -897,8 +923,21 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ 清理
 
     private void cleanBackground() {
-        int n = repo.cleanBackground(allApps);
-        toast("已清理 " + n + " 個應用的背景行程");
+        // v6.2：100 幾個應用逐個 IPC 會在主線程卡住一兩秒（弱 CPU 的電視特別明顯），搬到背景做
+        final List<AppEntry> snapshot = new ArrayList<AppEntry>(allApps);
+        toast(getString(R.string.clean_running));
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final int n = repo.cleanBackground(snapshot);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        toast(getString(R.string.clean_done, n));
+                    }
+                });
+            }
+        }).start();
     }
 
     private void forceStop(final AppEntry e) {
@@ -955,6 +994,7 @@ public class MainActivity extends Activity {
     private void hideApkList() {
         apkOverlay.setVisibility(View.GONE);
         scanGen++;              // 作廢還在跑的掃描
+        btnApkRescan.setEnabled(true);
         focusGrid();
     }
 
@@ -971,9 +1011,44 @@ public class MainActivity extends Activity {
     }
 
     private void updateGrantButton() {
-        boolean need = Build.VERSION.SDK_INT >= 30 && !hasAllFiles();
-        btnApkGrant.setVisibility(need ? View.VISIBLE : View.GONE);
+        boolean needAllFiles = Build.VERSION.SDK_INT >= 30 && !hasAllFiles();
+        boolean needRead = !needAllFiles && needsReadStorage() && !hasReadStorage();
+        if (needAllFiles) {
+            btnApkGrant.setText(R.string.install_grant);
+            btnApkGrant.setVisibility(View.VISIBLE);
+        } else if (needRead) {
+            btnApkGrant.setText(R.string.install_grant_read);
+            btnApkGrant.setVisibility(View.VISIBLE);
+        } else {
+            btnApkGrant.setVisibility(View.GONE);
+        }
         btnApkPick.setVisibility(View.VISIBLE);
+    }
+
+    /** Android 10~12 要讀 MediaStore 的 .apk 索引，必須有 READ_EXTERNAL_STORAGE。 */
+    private boolean needsReadStorage() {
+        return Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 32;
+    }
+
+    private boolean hasReadStorage() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        if (Build.VERSION.SDK_INT > 32) return true;   // 33 起這個權限已無效，改走「所有檔案存取」
+        try {
+            return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                    == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void requestReadStorage() {
+        if (!needsReadStorage() || hasReadStorage()) return;
+        try {
+            requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE},
+                    REQ_READ_STORAGE);
+        } catch (Throwable t) {
+            toast(getString(R.string.install_grant_failed, t.getClass().getSimpleName()));
+        }
     }
 
     private void gotoAllFilesSettings() {
@@ -1028,8 +1103,8 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 final List<ApkFinder.ApkFile> found = ApkFinder.scan(MainActivity.this);
-                final List<String> notes = new ArrayList<String>();
-                for (int i = 0; i < found.size(); i++) notes.add(versionNote(found.get(i)));
+                // v6.2：清單先顯示，版本備註逐個補上。之前是全部算完才顯示，
+                // 而內容 URI 可能要複製整份 APK 才解析得到，電視上會白等十幾秒。
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
@@ -1038,16 +1113,18 @@ public class MainActivity extends Activity {
                         tvApkHint.setText(R.string.install_hint);
                         apkFiles.clear();
                         apkFiles.addAll(found);
-                        for (int i = 0; i < found.size() && i < notes.size(); i++) {
-                            apkNotes.put(found.get(i).path + "|" + found.get(i).name, notes.get(i));
-                        }
+                        apkNotes.clear();
                         apkGrid.setAdapter(new ApkAdapter());
                         boolean empty = apkFiles.isEmpty();
                         tvApkEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
                         if (empty) {
                             boolean noGrant = Build.VERSION.SDK_INT >= 30 && !hasAllFiles();
-                            tvApkEmpty.setText(noGrant ? R.string.install_no_grant : R.string.install_empty);
-                            if (btnApkPick.getVisibility() == View.VISIBLE) btnApkPick.requestFocus();
+                            boolean noRead = needsReadStorage() && !hasReadStorage();
+                            if (noGrant) tvApkEmpty.setText(R.string.install_no_grant);
+                            else if (noRead) tvApkEmpty.setText(R.string.install_no_read);
+                            else tvApkEmpty.setText(R.string.install_empty);
+                            if (btnApkGrant.getVisibility() == View.VISIBLE) btnApkGrant.requestFocus();
+                            else if (btnApkPick.getVisibility() == View.VISIBLE) btnApkPick.requestFocus();
                             else btnApkRescan.requestFocus();
                         } else {
                             apkGrid.requestFocus();
@@ -1055,16 +1132,49 @@ public class MainActivity extends Activity {
                         }
                     }
                 });
+
+                // 只為前 10 個算版本關係：再多就要複製太多檔案，不值得
+                int noteLimit = Math.min(found.size(), 10);
+                for (int i = 0; i < noteLimit; i++) {
+                    if (gen != scanGen) return;
+                    final ApkFinder.ApkFile f = found.get(i);
+                    final String note = versionNote(f);
+                    if (note == null || note.length() == 0) continue;
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (gen != scanGen) return;
+                            apkNotes.put(f.path + "|" + f.name, note);
+                            apkGrid.invalidateViews();
+                        }
+                    });
+                }
             }
         }).start();
     }
 
-    /** 讀 APK 的 packageInfo，跟已安裝版本比，回一句人話。 */
+    /**
+     * 讀 APK 的 packageInfo，跟已安裝版本比，回一句人話。
+     *
+     * v6.2：Android 11 起 MediaStore 給的 DATA 路徑通常「讀得到路徑、讀不到內容」，
+     * 舊版直接 getPackageArchiveInfo(path) 會回 null，於是每一個 APK 都被標成
+     * 「此檔不是有效的 APK」——明明是好的檔案。現在讀不到就改用 content:// 複製一份到
+     * cache 再解析（上限 48 MB），仍然解析不到就留空，不誤導。
+     */
     private String versionNote(ApkFinder.ApkFile a) {
-        if (a.path == null || a.path.length() == 0) return "";
+        boolean readable = false;
         try {
-            PackageInfo pi = getPackageManager().getPackageArchiveInfo(a.path, 0);
-            if (pi == null) return getString(R.string.install_bad_apk);
+            readable = a.path != null && a.path.length() > 0 && new File(a.path).canRead();
+        } catch (Throwable ignored) { }
+        PackageInfo pi = null;
+        try {
+            if (readable) pi = getPackageManager().getPackageArchiveInfo(a.path, 0);
+            else pi = archiveInfoViaUri(a);
+        } catch (Throwable ignored) { }
+        if (pi == null) {
+            return readable ? getString(R.string.install_bad_apk) : "";
+        }
+        try {
             String nv = pi.versionName != null ? pi.versionName : String.valueOf(pi.versionCode);
             PackageInfo cur = null;
             try {
@@ -1077,6 +1187,38 @@ public class MainActivity extends Activity {
             return getString(R.string.install_ver_down, cv, nv);
         } catch (Throwable t) {
             return "";
+        }
+    }
+
+    /** 內容 URI 的 APK：先複製到 cache 才能用 PackageManager 解析。 */
+    private PackageInfo archiveInfoViaUri(ApkFinder.ApkFile a) {
+        if (a == null || a.uri == null) return null;
+        final long cap = 48L * 1024 * 1024;   // 超過就不為了顯示版本去搬檔（電視寫入很慢）
+        if (a.size > 0 && a.size > cap) return null;
+        File tmp = new File(getCacheDir(), "scan_" + Math.abs(
+                (a.path + "|" + a.name).hashCode()) + ".apk");
+        java.io.InputStream in = null;
+        java.io.FileOutputStream out = null;
+        try {
+            in = getContentResolver().openInputStream(a.uri);
+            if (in == null) return null;
+            out = new java.io.FileOutputStream(tmp);
+            byte[] buf = new byte[65536];
+            int n;
+            long total = 0;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                total += n;
+                if (total > cap) return null;
+            }
+            out.flush();
+            return getPackageManager().getPackageArchiveInfo(tmp.getAbsolutePath(), 0);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) { }
+            try { if (out != null) out.close(); } catch (Throwable ignored) { }
+            try { tmp.delete(); } catch (Throwable ignored) { }
         }
     }
 
@@ -1107,11 +1249,14 @@ public class MainActivity extends Activity {
     private void installUri(Uri uri) {
         if (uri == null) return;
         if (!canInstallApk()) {
-            showInfo(getString(R.string.install_title),
-                    getString(R.string.install_unknown_source), INFO_FROM_MAIN);
+            // v6.2：舊版先彈一個說明層再跳設定頁，使用者回來時那個層還掛在畫面上；
+            // 現在只提示一句、直接跳設定，授權完回到 App 會自動續裝。
+            pendingInstallUri = uri;
+            toast(getString(R.string.install_unknown_toast));
             gotoToggleUnknownSource();
             return;
         }
+        pendingInstallUri = null;
         try {
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(uri, "application/vnd.android.package-archive");
@@ -1608,6 +1753,7 @@ public class MainActivity extends Activity {
                         showSize = index == 1;
                         prefs.edit().putBoolean(KEY_SUB, showSize).apply();
                         appAdapter.setShowSize(showSize);
+                        searchAdapter.setShowSize(showSize);
                         buildSettings();
                     }
                 });
@@ -1822,7 +1968,10 @@ public class MainActivity extends Activity {
             chip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
-                    if (hasFocus) ((TextView) v).setTextColor(theme.accent);
+                    // v6.2：離開焦點要還原顏色，否則掃過一輪之後所有 chip 都變成強調色，
+                    // 看起來像全部都被選中了
+                    ((TextView) v).setTextColor(hasFocus || index == selected
+                            ? theme.accent : theme.textSecondary);
                 }
             });
             chip.setOnClickListener(new View.OnClickListener() {
@@ -1897,8 +2046,15 @@ public class MainActivity extends Activity {
                     @Override
                     public void run() {
                         if (fe != null) {
-                            updState = UPD_ERROR;
-                            updError = fe;
+                            if (!userInitiated) {
+                                // 開機自動檢查失敗（沒網絡、被牆、限流）不該在設定頁留紅字，
+                                // 使用者根本沒主動要求檢查，靜靜回到待機就好
+                                updState = UPD_IDLE;
+                                updError = "";
+                            } else {
+                                updState = UPD_ERROR;
+                                updError = fe;
+                            }
                             renderUpdateRow();
                             if (userInitiated) toast(getString(R.string.update_failed, fe));
                             return;
@@ -1925,10 +2081,9 @@ public class MainActivity extends Activity {
         if (updInfo == null) return;
         if (updState == UPD_DOWNLOADING) return;
         if (!canInstallApk()) {
-            showInfo(getString(R.string.sec_update),
-                    getString(R.string.install_unknown_source), INFO_FROM_SETTINGS);
+            toast(getString(R.string.install_unknown_toast));
             gotoToggleUnknownSource();
-            return;
+            return;                 // 狀態維持 UPD_FOUND，授權後回來再按一次即可
         }
         updState = UPD_DOWNLOADING;
         updPct = 0;
@@ -1937,12 +2092,13 @@ public class MainActivity extends Activity {
         final File target = new File(getCacheDir(), "update.apk");
         if (target.exists()) target.delete();
         final String url = updInfo.apkUrl;
+        final long expectSize = updInfo.apkSize;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 String err = null;
                 try {
-                    UpdateChecker.download(url, target, new UpdateChecker.Progress() {
+                    UpdateChecker.download(url, target, expectSize, new UpdateChecker.Progress() {
                         @Override
                         public void onProgress(final int percent) {
                             ui.post(new Runnable() {
@@ -1962,13 +2118,24 @@ public class MainActivity extends Activity {
                     @Override
                     public void run() {
                         if (fe != null || !target.exists() || target.length() == 0) {
+                            if (target.exists()) target.delete();
                             updState = UPD_ERROR;
                             updError = fe == null ? "檔案為空" : fe;
                             renderUpdateRow();
                             toast(getString(R.string.update_dl_failed, updError));
                             return;
                         }
-                        updState = UPD_IDLE;
+                        // v6.2：下載完整才交安裝器，順便確認它是真的 ZIP/APK
+                        if (!UpdateChecker.looksLikeApk(target)) {
+                            target.delete();
+                            updState = UPD_ERROR;
+                            updError = "檔案不是有效的 APK";
+                            renderUpdateRow();
+                            toast(getString(R.string.update_dl_failed, updError));
+                            return;
+                        }
+                        // 留在 FOUND：使用者在系統安裝器按取消時，回來仍然可以直接再裝一次
+                        updState = UPD_FOUND;
                         renderUpdateRow();
                         toast(getString(R.string.update_installing));
                         installUri(ApkProvider.uriFor(target));
@@ -2020,11 +2187,11 @@ public class MainActivity extends Activity {
     }
 
     private void showAbout() {
-        String ver = "4.0";
-        int code = 4;
+        String ver = curVersion.length() > 0 ? curVersion : "?";
+        int code = 0;
         try {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            ver = pi.versionName;
+            if (pi.versionName != null) ver = pi.versionName;
             code = pi.versionCode;
         } catch (Throwable ignored) { }
 
@@ -2064,6 +2231,16 @@ public class MainActivity extends Activity {
         sb.append("· 新：內建線上更新，直接查 github.com/benchan5110/AppManagerTV 的 Releases\n");
         sb.append("· 有新版本可一鍵下載並交系統安裝器，不用再手動搬 APK\n");
         sb.append("· 啟動時自動檢查（可在設定關閉）；版本號逐段比對，6.10 不會誤判比 6.9 舊\n\n");
+        sb.append("v6.2 修正：\n");
+        sb.append("· 修：Android 11+ 每個 APK 都被誤標成「不是有效的 APK」（路徑讀不到內容）\n");
+        sb.append("· 修：Android 10~12 從來沒申請讀取權限，MediaStore 掃描等於白做\n");
+        sb.append("· 修：更新下載斷線留下半個檔案照樣交安裝器，系統報剖析失敗\n");
+        sb.append("· 修：更新進度條永遠 0%（跟隨轉址後拿不到檔案大小）\n");
+        sb.append("· 修：安裝層在 960×540 的電視上按鈕被切出畫面\n");
+        sb.append("· 修：設定頁 chip 掃過之後全部變成強調色，像全被選中\n");
+        sb.append("· 修：Android 7 以前的「已停用」分類永遠空白\n");
+        sb.append("· 修：自動檢查失敗會在設定頁留紅字（現在只有手動檢查才報錯）\n");
+        sb.append("· 修：未允許安裝未知應用時，說明層卡在畫面上；現在授權完會自動續裝\n\n");
         sb.append("這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。");
         showInfo(getString(R.string.about_title), sb.toString(), INFO_FROM_SETTINGS);
     }
