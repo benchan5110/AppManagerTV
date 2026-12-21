@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     private static final String KEY_FAVS = "favs";
 
     private static final int REQ_LEGACY_STORAGE = 1001;
+    private static final int REQ_PICK_APK = 1002;
 
     private static final int INFO_FROM_MAIN = 0;
     private static final int INFO_FROM_SETTINGS = 1;
@@ -132,6 +133,8 @@ public class MainActivity extends Activity {
     private ArrayList<String> pendingUninstall;
     private List<AppEntry> pendingBackup;
     private boolean uninstallActive;
+    /** 正在等系統卸載對話框回應的包名，用來判斷用戶是否按了「取消」。 */
+    private String uninstallCurrent;
 
     // v5：中央詳情浮層 + 安裝 APK 層
     private FrameLayout detailOverlay;
@@ -145,9 +148,14 @@ public class MainActivity extends Activity {
     private TextView tvApkEmpty;
     private TextView btnApkRescan;
     private TextView btnApkBack;
+    private TextView btnApkGrant;
+    private TextView btnApkPick;
     private View firstDetailBtn;
     private AppEntry detailEntry;
     private final List<ApkFinder.ApkFile> apkFiles = new ArrayList<ApkFinder.ApkFile>();
+    private final java.util.Map<String, String> apkNotes =
+            new java.util.HashMap<String, String>();
+    private int scanGen = 0;
     private final Set<String> favs = new HashSet<String>();
 
     // ------------------------------------------------------------------ 生命週期
@@ -179,6 +187,7 @@ public class MainActivity extends Activity {
         appAdapter.setFavs(favs);
         searchAdapter = new AppAdapter(this, theme, icons, f);
         searchAdapter.setAnimate(false);
+        searchAdapter.setFavs(favs);
 
         appAdapter.setListener(new AppAdapter.Listener() {
             @Override
@@ -243,13 +252,35 @@ public class MainActivity extends Activity {
             refocusAfterLoad = true;
             reload();
         }
+        // 從「所有檔案存取」設定頁回來：按鈕狀態要更新，並自動重掃一次
+        if (apkOverlay != null && apkOverlay.getVisibility() == View.VISIBLE) {
+            updateGrantButton();
+            scanApks();
+        }
         if (uninstallActive && pendingUninstall != null) {
+            // v6：先看剛才那一個是否真的卸掉了。仍是安裝狀態 = 用戶在系統對話框按了取消，
+            // 這時整條佇列要停，不能再一個接一個彈下去。
+            final String waited = uninstallCurrent;
             ui.postDelayed(new Runnable() {
                 @Override
                 public void run() {
+                    if (!uninstallActive) return;
+                    if (waited != null && isInstalled(waited)) {
+                        cancelUninstallQueue();
+                        return;
+                    }
                     startNextUninstall();
                 }
             }, 700);
+        }
+    }
+
+    private boolean isInstalled(String pkg) {
+        try {
+            getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -301,6 +332,32 @@ public class MainActivity extends Activity {
         tvApkEmpty = (TextView) findViewById(R.id.tvApkEmpty);
         btnApkRescan = (TextView) findViewById(R.id.btnApkRescan);
         btnApkBack = (TextView) findViewById(R.id.btnApkBack);
+        btnApkGrant = (TextView) findViewById(R.id.btnApkGrant);
+        btnApkPick = (TextView) findViewById(R.id.btnApkPick);
+        btnApkGrant.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                gotoAllFilesSettings();
+            }
+        });
+        btnApkPick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickApk();
+            }
+        });
+        btnApkRescan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                scanApks();
+            }
+        });
+        btnApkBack.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideApkList();
+            }
+        });
         detailPanel = detailCard;
     }
 
@@ -326,6 +383,8 @@ public class MainActivity extends Activity {
         tvApkEmpty.setTextColor(theme.textDim);
         styleButton(btnApkRescan);
         styleButton(btnApkBack);
+        styleButton(btnApkGrant);
+        styleButton(btnApkPick);
         settingsBox.setBackground(Shapes.panelBg(this, theme));
         infoBox.setBackground(Shapes.panelBg(this, theme));
 
@@ -731,11 +790,13 @@ public class MainActivity extends Activity {
         if (pendingUninstall.isEmpty()) {
             pendingUninstall = null;
             uninstallActive = false;
+            uninstallCurrent = null;
             toast(getString(R.string.uninstall_done));
             reload();
             return;
         }
         String pkg = pendingUninstall.remove(0);
+        uninstallCurrent = pkg;
         try {
             Intent i = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -749,6 +810,7 @@ public class MainActivity extends Activity {
         if (pendingUninstall == null) return;
         pendingUninstall = null;
         uninstallActive = false;
+        uninstallCurrent = null;
         toast(getString(R.string.uninstall_cancel));
     }
 
@@ -854,32 +916,173 @@ public class MainActivity extends Activity {
         if (selectionMode) exitSelection(false);
         hideDetail();
         apkOverlay.setVisibility(View.VISIBLE);
+        updateGrantButton();
         scanApks();
     }
 
     private void hideApkList() {
         apkOverlay.setVisibility(View.GONE);
+        scanGen++;              // 作廢還在跑的掃描
         focusGrid();
     }
 
-    private void scanApks() {
-        apkFiles.clear();
-        apkFiles.addAll(ApkFinder.scan(this));
-        tvApkEmpty.setVisibility(apkFiles.isEmpty() ? View.VISIBLE : View.GONE);
-        apkGrid.setAdapter(new ApkAdapter());
-        if (apkFiles.isEmpty()) {
-            btnApkRescan.requestFocus();
-        } else {
-            apkGrid.requestFocus();
-            apkGrid.setSelection(0);
+    /** Android 11 起，沒有「所有檔案存取」就掃不到「下載」資料夾。 */
+    private boolean hasAllFiles() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                return android.os.Environment.isExternalStorageManager();
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void updateGrantButton() {
+        boolean need = Build.VERSION.SDK_INT >= 30 && !hasAllFiles();
+        btnApkGrant.setVisibility(need ? View.VISIBLE : View.GONE);
+        btnApkPick.setVisibility(View.VISIBLE);
+    }
+
+    private void gotoAllFilesSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            try {
+                Intent i2 = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+                i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i2);
+            } catch (Throwable t2) {
+                toast("此設備沒有「所有檔案存取」設定頁");
+            }
         }
     }
 
+    /** 手動選 APK：走系統文件選擇器，不需要任何儲存權限，USB 也選得到。 */
+    private void pickApk() {
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES,
+                    new String[]{"application/vnd.android.package-archive", "application/octet-stream"});
+            startActivityForResult(i, REQ_PICK_APK);
+        } catch (Throwable t) {
+            toast(getString(R.string.install_pick_failed, t.getClass().getSimpleName()));
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_PICK_APK) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        installUri(data.getData());
+    }
+
+    private void scanApks() {
+        final int gen = ++scanGen;
+        apkFiles.clear();
+        apkNotes.clear();
+        apkGrid.setAdapter(new ApkAdapter());
+        tvApkEmpty.setVisibility(View.GONE);
+        tvApkHint.setText(R.string.install_scanning);
+        btnApkRescan.setEnabled(false);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<ApkFinder.ApkFile> found = ApkFinder.scan(MainActivity.this);
+                final List<String> notes = new ArrayList<String>();
+                for (int i = 0; i < found.size(); i++) notes.add(versionNote(found.get(i)));
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gen != scanGen) return;
+                        btnApkRescan.setEnabled(true);
+                        tvApkHint.setText(R.string.install_hint);
+                        apkFiles.clear();
+                        apkFiles.addAll(found);
+                        for (int i = 0; i < found.size() && i < notes.size(); i++) {
+                            apkNotes.put(found.get(i).path + "|" + found.get(i).name, notes.get(i));
+                        }
+                        apkGrid.setAdapter(new ApkAdapter());
+                        boolean empty = apkFiles.isEmpty();
+                        tvApkEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+                        if (empty) {
+                            boolean noGrant = Build.VERSION.SDK_INT >= 30 && !hasAllFiles();
+                            tvApkEmpty.setText(noGrant ? R.string.install_no_grant : R.string.install_empty);
+                            if (btnApkPick.getVisibility() == View.VISIBLE) btnApkPick.requestFocus();
+                            else btnApkRescan.requestFocus();
+                        } else {
+                            apkGrid.requestFocus();
+                            apkGrid.setSelection(0);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** 讀 APK 的 packageInfo，跟已安裝版本比，回一句人話。 */
+    private String versionNote(ApkFinder.ApkFile a) {
+        if (a.path == null || a.path.length() == 0) return "";
+        try {
+            PackageInfo pi = getPackageManager().getPackageArchiveInfo(a.path, 0);
+            if (pi == null) return getString(R.string.install_bad_apk);
+            String nv = pi.versionName != null ? pi.versionName : String.valueOf(pi.versionCode);
+            PackageInfo cur = null;
+            try {
+                cur = getPackageManager().getPackageInfo(pi.packageName, 0);
+            } catch (Throwable ignored) { }
+            if (cur == null) return getString(R.string.install_ver_new) + " · " + nv;
+            String cv = cur.versionName != null ? cur.versionName : String.valueOf(cur.versionCode);
+            if (pi.versionCode > cur.versionCode) return getString(R.string.install_ver_up, cv, nv);
+            if (pi.versionCode == cur.versionCode) return getString(R.string.install_ver_same, cv);
+            return getString(R.string.install_ver_down, cv, nv);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private boolean canInstallApk() {
+        if (Build.VERSION.SDK_INT < 26) return true;
+        try {
+            return getPackageManager().canRequestPackageInstalls();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private void gotoToggleUnknownSource() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        try {
+            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable ignored) { }
+    }
+
     private void installApk(ApkFinder.ApkFile f) {
+        if (f == null) return;
+        installUri(f.uri != null ? f.uri : ApkProvider.uriFor(f.file));
+    }
+
+    private void installUri(Uri uri) {
+        if (uri == null) return;
+        if (!canInstallApk()) {
+            showInfo(getString(R.string.install_title),
+                    getString(R.string.install_unknown_source), INFO_FROM_MAIN);
+            gotoToggleUnknownSource();
+            return;
+        }
         try {
             Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(ApkProvider.uriFor(f.file),
-                    "application/vnd.android.package-archive");
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Throwable t) {
@@ -906,41 +1109,63 @@ public class MainActivity extends Activity {
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
             final ApkFinder.ApkFile apk = apkFiles.get(position);
+            String note = apkNotes.get(apk.path + "|" + apk.name);
+
             LinearLayout row = new LinearLayout(MainActivity.this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setOrientation(LinearLayout.VERTICAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setFocusable(true);
             row.setClickable(true);
             row.setBackground(Shapes.buttonSelector(MainActivity.this, theme));
-            row.setPadding(d(16), d(9), d(16), d(9));
+            row.setPadding(d(16), d(6), d(16), d(6));
             row.setLayoutParams(new android.widget.AbsListView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, d(58)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, d(note != null && note.length() > 0 ? 70 : 54)));
+
+            LinearLayout top = new LinearLayout(MainActivity.this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView name = new TextView(MainActivity.this);
-            name.setText(apk.file.getName());
+            name.setText(apk.name);
             name.setTextSize(13.5f * f);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             name.setTextColor(theme.textPrimary);
-            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            name.setLayoutParams(nlp);
-            row.addView(name);
+            name.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            top.addView(name);
 
             TextView meta = new TextView(MainActivity.this);
             meta.setText(Ui.readableSize(apk.size) + " · " + Ui.date(apk.time));
             meta.setTextSize(11f * f);
             meta.setTextColor(theme.textDim);
-            row.addView(meta);
+            top.addView(meta);
+            row.addView(top);
+
+            final TextView sub;
+            if (note != null && note.length() > 0) {
+                sub = new TextView(MainActivity.this);
+                sub.setText(note);
+                sub.setTextSize(10.5f * f);
+                sub.setSingleLine(true);
+                sub.setEllipsize(TextUtils.TruncateAt.END);
+                sub.setTextColor(theme.accent);
+                sub.setPadding(0, d(2), 0, 0);
+                row.addView(sub);
+            } else {
+                sub = null;
+            }
 
             row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
-                    ((LinearLayout) v).getChildAt(0).setSelected(false);
-                    ((TextView) ((LinearLayout) v).getChildAt(0)).setTextColor(
+                    LinearLayout r = (LinearLayout) v;
+                    LinearLayout t = (LinearLayout) r.getChildAt(0);
+                    ((TextView) t.getChildAt(0)).setTextColor(
                             hasFocus ? 0xFF14161B : theme.textPrimary);
-                    ((TextView) ((LinearLayout) v).getChildAt(1)).setTextColor(
+                    ((TextView) t.getChildAt(1)).setTextColor(
                             hasFocus ? 0xFF14161B : theme.textDim);
+                    if (sub != null) sub.setTextColor(hasFocus ? 0xFF14161B : theme.accent);
                 }
             });
             row.setOnClickListener(new View.OnClickListener() {
@@ -1093,6 +1318,7 @@ public class MainActivity extends Activity {
                                 else favs.add(e.pkg);
                                 saveFavs();
                                 appAdapter.setFavs(favs);
+                                searchAdapter.setFavs(favs);
                                 applyCategory();
                                 hideDetail();
                                 focusGridAt(e.pkg);
@@ -1259,18 +1485,6 @@ public class MainActivity extends Activity {
                 showApkList();
             }
         });
-        btnApkRescan.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                scanApks();
-            }
-        });
-        btnApkBack.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hideApkList();
-            }
-        });
     }
 
     private void showSearch() {
@@ -1403,6 +1617,29 @@ public class MainActivity extends Activity {
                 });
 
         addSection(R.string.sec_about);
+        TextView rank = new TextView(this);
+        rank.setText(getString(R.string.action_rank));
+        rank.setTextSize(14f * f);
+        rank.setGravity(Gravity.CENTER);
+        rank.setFocusable(true);
+        rank.setBackground(Shapes.buttonSelector(this, theme));
+        rank.setTextColor(theme.textPrimary);
+        rank.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(42)));
+        rank.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        rank.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showRank();
+            }
+        });
+        settingsBox.addView(rank);
+
         TextView about = new TextView(this);
         about.setText(getString(R.string.settings_about));
         about.setTextSize(14f * f);
@@ -1520,6 +1757,41 @@ public class MainActivity extends Activity {
         settingsBox.addView(row);
     }
 
+    /** v6：應用大小排行，用方塊字元畫橫條，不用額外 View。 */
+    private void showRank() {
+        List<AppEntry> list = new ArrayList<AppEntry>();
+        for (int i = 0; i < allApps.size(); i++) {
+            AppEntry e = allApps.get(i);
+            if (e.size > 0) list.add(e);
+        }
+        Collections.sort(list, new Comparator<AppEntry>() {
+            @Override
+            public int compare(AppEntry a, AppEntry b) {
+                return Long.compare(b.size, a.size);
+            }
+        });
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(getString(R.string.rank_hint)).append("\n\n");
+        long max = list.isEmpty() ? 1 : list.get(0).size;
+        int top = Math.min(15, list.size());
+        for (int i = 0; i < top; i++) {
+            AppEntry e = list.get(i);
+            int cells = (int) Math.max(1, Math.round(e.size * 16.0 / max));
+            StringBuilder bar = new StringBuilder();
+            for (int c = 0; c < 16; c++) bar.append(c < cells ? '\u2588' : '\u2591');
+            String label = e.label == null ? e.pkg : e.label;
+            if (label.length() > 12) label = label.substring(0, 12);
+            sb.append(String.format("%2d. %-12s %s %s\n",
+                    i + 1, label, bar.toString(), Ui.readableSize(e.size)));
+        }
+        long total = 0;
+        for (int i = 0; i < list.size(); i++) total += list.get(i).size;
+        sb.append("\n合計 ").append(list.size()).append(" 個應用 · ")
+                .append(Ui.readableSize(total));
+        showInfo(getString(R.string.rank_title), sb.toString(), INFO_FROM_SETTINGS);
+    }
+
     private void showAbout() {
         String ver = "4.0";
         int code = 4;
@@ -1553,6 +1825,14 @@ public class MainActivity extends Activity {
         sb.append("· 新增「安裝 APK」：掃描下載資料夾與 USB 隨身碟，可直接升級本程式\n");
         sb.append("· 新增收藏（★，永遠排最前）、品牌列顯示儲存空間\n");
         sb.append("· 修：批次卸載中途按 BACK 會繼續彈安裝器、搜尋層點結果看不到詳情\n\n");
+        sb.append("v6：\n");
+        sb.append("· 修：Android 11 起掃不到「下載」資料夾（分區儲存），安裝／升級通道變死路\n");
+        sb.append("· 安裝層加 MediaStore 查詢、手動選檔、所有檔案存取授權三個入口\n");
+        sb.append("· 修：批次卸載在系統對話框按「取消」後，仍然一個接一個彈下一個\n");
+        sb.append("· 修：詳情／安裝層開著時按數字鍵會偷偷切換分類\n");
+        sb.append("· 修：搜尋結果不顯示收藏星號\n");
+        sb.append("· 新：APK 列表直接顯示「由 5.0 升到 6.0」／新安裝／降版\n");
+        sb.append("· 新：設定 → 應用大小排行（前 15 名橫條圖）\n\n");
         sb.append("這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。");
         showInfo(getString(R.string.about_title), sb.toString(), INFO_FROM_SETTINGS);
     }
@@ -1585,6 +1865,11 @@ public class MainActivity extends Activity {
         }
         if (searchOverlay.getVisibility() == View.VISIBLE) {
             searchInput.requestFocus();
+            return;
+        }
+        if (apkOverlay.getVisibility() == View.VISIBLE) {
+            if (apkFiles.isEmpty()) btnApkPick.requestFocus();
+            else apkGrid.requestFocus();
             return;
         }
         focusGrid();
@@ -1631,7 +1916,9 @@ public class MainActivity extends Activity {
 
         boolean overlayOpen = searchOverlay.getVisibility() == View.VISIBLE
                 || settingsOverlay.getVisibility() == View.VISIBLE
-                || infoOverlay.getVisibility() == View.VISIBLE;
+                || infoOverlay.getVisibility() == View.VISIBLE
+                || detailOverlay.getVisibility() == View.VISIBLE
+                || apkOverlay.getVisibility() == View.VISIBLE;
         if (up && !overlayOpen) {
             switch (code) {
                 case KeyEvent.KEYCODE_1: selectCategory(0); return true;

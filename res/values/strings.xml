@@ -85,4 +85,22 @@
     <string name="count_storage">%1$d 個應用 · 已用 %2$s / %3$s</string>
     <string name="uninstall_done">卸載流程完成</string>
     <string name="uninstall_cancel">已取消卸載</string>
+
+    <!-- v6 -->
+    <string name="install_pick">手動選擇</string>
+    <string name="install_grant">開啟檔案權限</string>
+    <string name="install_scanning">正在掃描…</string>
+    <string name="install_no_grant">Android 11 起，掃描「下載」資料夾需要「所有檔案存取」權限。\n\n按「開啟檔案權限」到系統設定允許，或者直接用「手動選擇」挑 APK。\n\n用「手動選擇」不需要任何權限，USB 隨身碟裡的檔也選得到。</string>
+    <string name="install_pick_failed">選檔失敗：%1$s</string>
+    <string name="install_unknown_source">系統還未允許本程式安裝應用。\n\n請在接下來打開的頁面把「允許來自此來源的應用」打開，然後回來再按一次。</string>
+    <string name="install_pick_title">選擇 APK</string>
+    <string name="install_ver_new">新安裝</string>
+    <string name="install_ver_up">由 %1$s 升到 %2$s</string>
+    <string name="install_ver_same">已安裝同版本 %1$s（重裝）</string>
+    <string name="install_ver_down">降版：已裝 %1$s，此檔 %2$s</string>
+    <string name="install_bad_apk">此檔不是有效的 APK</string>
+    <string name="action_rank">應用大小排行</string>
+    <string name="rank_title">應用大小排行</string>
+    <string name="rank_hint">依 APK 實際佔用排序，前 15 名。\n長條越長代表越大。</string>
+    <string name="uninstall_skipped">已跳過取消的那一個，繼續卸載其餘</string>
 </resources>

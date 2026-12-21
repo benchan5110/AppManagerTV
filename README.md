@@ -6,11 +6,11 @@
 但代碼完全獨立：純 Android Framework、零第三方依賴、零網路權限。
 
 - 包名：`com.doubao.tvappmanager`
-- 版本：5.0（versionCode 6）
+- 版本：6.0（versionCode 7）
 - minSdk 21 / targetSdk 34（compileSdk 34）
 - 入口：LAUNCHER + LEANBACK_LAUNCHER（電視桌面直接出現）
 - 簽名：v1 + v2 + v3 全簽（Android 5 到 15 都能直接點擊安裝）
-- 下載：[Releases](https://github.com/benchan5110/AppManagerTV/releases) 內的 `appmanager-tv-v5.0.apk`
+- 下載：[Releases](https://github.com/benchan5110/AppManagerTV/releases) 內的 `appmanager-tv-v6.0.apk`
 
 ![主界面](docs/v5-main.png)
 
@@ -37,6 +37,8 @@ REQUEST_DELETE_PACKAGES            發起卸載
 REQUEST_INSTALL_PACKAGES           以系統安裝器開啟 APK
 KILL_BACKGROUND_PROCESSES          強制停止／一鍵清理
 WRITE_EXTERNAL_STORAGE (maxSdk 28) Android 9 及以下匯出 APK 用
+READ_EXTERNAL_STORAGE (maxSdk 32)   Android 10~12 用 MediaStore 找 APK
+MANAGE_EXTERNAL_STORAGE             Android 11+ 掃「下載」資料夾（用戶自己在設定頁開）
 ```
 
 ## v4.1（修正選擇應用／按應用）
@@ -50,6 +52,43 @@ WRITE_EXTERNAL_STORAGE (maxSdk 28) Android 9 及以下匯出 APK 用
 | 開啟應用後返回，列表跳回第一格 | 每次 `onResume` 重載後沒有還原位置 | 記 `lastFocusPkg`，重載後 `setSelection()` 回原位並把焦點交回 |
 | 勾選後遙控器像沒反應 | `notifyDataSetChanged()` 可能讓焦點掉出網格 | `keepGridFocus()`：焦點不見就補回同一格 |
 
+## v6（修 Android 11+ 的致命 BUG + 大更新）
+
+### 最關鍵的一修：安裝／升級通道在 Android 11+ 是死的
+
+v5 的「安裝 APK」用 `File.listFiles()` 直接掃 `/sdcard/Download`。由 Android 11（API 30）起，
+`targetSdk 30+` 的應用受分區儲存限制，這行會回空陣列或只見到自己建的檔——
+也就是說在 2021 年之後的電視上，整個「本機升級」功能其實一個 APK 都找不到，
+而且失敗得無聲無息（畫面只顯示「找不到 APK」）。
+
+v6 改成三個入口並存：
+
+| 入口 | 原理 | 需要權限 |
+| --- | --- | --- |
+| MediaStore 查詢 | `MediaStore.Files` 用 `DISPLAY_NAME LIKE '%.apk'` 查系統索引，拿到 `content://` URI 直接交安裝器 | Android 10~12 需 `READ_EXTERNAL_STORAGE` |
+| File 掃描 | 傳統目錄走訪，USB 隨身碟／AppBackup 靠這條 | Android 11+ 需「所有檔案存取」 |
+| 手動選擇 | `ACTION_OPEN_DOCUMENT` 系統文件選擇器，拿回 URI 直接安裝 | **完全不需要權限** |
+
+安裝層多了兩顆按鈕：「開啟檔案權限」（跳 `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`）
+同「手動選擇」。三者結果按路徑合併去重，並把掃描搬到背景執行緒——
+之前 120 個檔的 I/O 全在主線程，弱 CPU 的電視會卡住一兩秒。
+
+### 其他修正
+
+| 症狀 | 原因 | 修法 |
+| --- | --- | --- |
+| 批次卸載時在系統對話框按「取消」，之後仍然一個接一個彈下一個 | `onResume` 只判斷佇列非空就續跑，沒檢查這一個是否真的卸掉了 | 記 `uninstallCurrent`，回前台先 `getPackageInfo` 檢查；仍在 = 用戶取消 → `cancelUninstallQueue()` |
+| 詳情／安裝浮層開著時按 1~5 會偷偷切換背景分類 | `anyOverlayOpen`／`overlayOpen` 沒納入 v5 新增的兩個浮層 | 加進判斷，MENU 也一併擋 |
+| 搜尋結果看不到收藏星號 | `searchAdapter` 從沒 `setFavs()` | 建立時與切換收藏時都同步 |
+| 從「所有檔案存取」設定頁回來，畫面狀態沒更新 | `onResume` 沒處理 | 安裝層開著就更新授權按鈕並自動重掃 |
+| 系統未允許「安裝未知應用」時，按 APK 只彈一句錯誤 | 沒檢查 `canRequestPackageInstalls()` | 先檢查，未允許就說明並直接跳到該設定頁 |
+
+### 新功能
+
+- **APK 列表直接標版本關係**：每個 APK 讀 `getPackageArchiveInfo()` 與已安裝版本比對，
+  顯示「由 5.0 升到 6.0」／「新安裝 · 6.0」／「已安裝同版本（重裝）」／「降版：已裝 6.0，此檔 5.0」。
+  升級前一眼看出會不會降版，不用先裝了才後悔。
+- **應用大小排行**：設定 → 關於 → 「應用大小排行」，前 15 名用方塊字元畫橫條 + 合計佔用。
 ## v5（UI 大改 + 安裝／升級 + 收藏）
 
 **參考對象**：原 App「應用管家 TV 版」本身用中央彈出詳情卡（icon／名稱／版本 + 圖示按鈕），
@@ -185,4 +224,6 @@ pwsh -NoProfile -File .\build.ps1
 - 匯出只會拿到 base.apk；用 split APK 的應用（部分商店版）匯出後未必能單獨安裝。
 - 批次卸載是逐個呼叫系統卸載對話框（Android 不允許第三方靜默卸載）。
 - 停用／啟用應用需要系統簽名權限，第三方做不到，所以「已停用」只列出、不提供切換。
+
+
 

@@ -303,6 +303,34 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/btnApkGrant"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/install_grant"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btnApkPick"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/install_pick"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
                     android:id="@+id/btnApkRescan"
                     android:layout_width="0dp"
                     android:layout_height="46dp"
