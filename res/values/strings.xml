@@ -103,4 +103,20 @@
     <string name="rank_title">應用大小排行</string>
     <string name="rank_hint">依 APK 實際佔用排序，前 15 名。\n長條越長代表越大。</string>
     <string name="uninstall_skipped">已跳過取消的那一個，繼續卸載其餘</string>
+
+    <!-- v6.1 線上更新 -->
+    <string name="sec_update">更新</string>
+    <string name="update_current">目前版本 %1$s</string>
+    <string name="update_check">檢查更新</string>
+    <string name="update_checking">檢查中…</string>
+    <string name="update_latest">已是最新版本（%1$s）</string>
+    <string name="update_found">發現新版本 %1$s</string>
+    <string name="update_download">下載並安裝 %1$s</string>
+    <string name="update_downloading">下載中 %1$d%%</string>
+    <string name="update_failed">檢查失敗：%1$s</string>
+    <string name="update_auto">啟動時自動檢查</string>
+    <string name="update_new_toast">發現新版本 %1$s · 設定 → 更新</string>
+    <string name="update_installing">下載完成，正在開啟安裝器…</string>
+    <string name="update_dl_failed">下載失敗：%1$s</string>
+    <string name="update_source">更新來源：github.com/benchan5110/AppManagerTV</string>
 </resources>

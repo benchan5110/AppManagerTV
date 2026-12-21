@@ -3,14 +3,14 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 
 從零重寫的電視應用管理器，操作邏輯參考 `com.tv.appmanager`（第三方「我的應用」），
-但代碼完全獨立：純 Android Framework、零第三方依賴、零網路權限。
+但代碼完全獨立：純 Android Framework、零第三方依賴。v6.1 起唯一會連網的地方是查本 repo 的 GitHub Releases（可關閉），其餘功能全部離線。
 
 - 包名：`com.doubao.tvappmanager`
-- 版本：6.0（versionCode 7）
+- 版本：6.1（versionCode 8）
 - minSdk 21 / targetSdk 34（compileSdk 34）
 - 入口：LAUNCHER + LEANBACK_LAUNCHER（電視桌面直接出現）
 - 簽名：v1 + v2 + v3 全簽（Android 5 到 15 都能直接點擊安裝）
-- 下載：[Releases](https://github.com/benchan5110/AppManagerTV/releases) 內的 `appmanager-tv-v6.0.apk`
+- 下載：[Releases](https://github.com/benchan5110/AppManagerTV/releases) 內的 `appmanager-tv-v6.1.apk`
 
 ![主界面](docs/v5-main.png)
 
@@ -24,9 +24,9 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 廣告 | 無 |
-| 統計上報 | 無（連 `INTERNET` 權限都沒有申請） |
+| 統計上報 | 無（沒有接入任何統計 SDK） |
 | 付款／打賞連結 | 無 |
-| 遠端更新檢查 | 無（不連任何伺服器） |
+| 遠端更新檢查 | v6.1 起有，只查 `api.github.com` 上本 repo 的 Releases |
 | 積分任務 | 無 |
 
 `aapt2 dump permissions` 只會看到 5 個權限，全部是本機功能所需：
@@ -52,6 +52,22 @@ MANAGE_EXTERNAL_STORAGE             Android 11+ 掃「下載」資料夾（用�
 | 開啟應用後返回，列表跳回第一格 | 每次 `onResume` 重載後沒有還原位置 | 記 `lastFocusPkg`，重載後 `setSelection()` 回原位並把焦點交回 |
 | 勾選後遙控器像沒反應 | `notifyDataSetChanged()` 可能讓焦點掉出網格 | `keepGridFocus()`：焦點不見就補回同一格 |
 
+## v6.1（內建線上更新）
+
+App 自己查 `github.com/benchan5110/AppManagerTV` 的 Releases，有新版本就在設定頁一鍵下載並安裝，
+不用再手動搬 APK 去電視。
+
+- `UpdateChecker.java`：`HttpURLConnection` 打 `GET /repos/benchan5110/AppManagerTV/releases/latest`，
+  用 `org.json`（Framework 內建，不是第三方）解 `tag_name` 與 `assets[]`，揀 `.apk` 資產。
+- 版本比較逐段比數字，不是字典序——否則 `6.10` 會被判成比 `6.9` 舊。
+- 下載到 `getCacheDir()/update.apk`，帶百分比進度，完成後交 `ApkProvider` + 系統安裝器。
+- 設定 → 更新：狀態文字（目前版本／發現新版本／下載中 %／失敗原因）＋一顆動作鍵，
+  同一顆鍵會按狀態切換「檢查更新」→「下載並安裝」。
+- 啟動 1.5 秒後自動檢查（設定可關）；發現新版本只彈一次 toast，不會打斷操作。
+
+權限變化：多了 `INTERNET` 與 `ACCESS_NETWORK_STATE`。這是整個專案第一次申請網路權限，
+但只用於 `api.github.com` 這一個網域，沒有廣告、統計、remote config 任何其他連線。
+不想它連網就把「啟動時自動檢查」關掉（手動按檢查才會連）。
 ## v6（修 Android 11+ 的致命 BUG + 大更新）
 
 ### 最關鍵的一修：安裝／升級通道在 Android 11+ 是死的
@@ -106,7 +122,7 @@ Google TV「應用程式」頁則是左網格 + 右詳情（Open／Force stop／
 
 **「安裝 APK」＝本機升級通道**：把新版本 APK 放進電視的下載資料夾或 USB 隨身碟，
 在這層點它 → 系統安裝器 → 覆蓋安裝、版本更新、資料保留。全程不聯網，
-所以 APK 仍然只有 5 個權限、沒有 `INTERNET`。
+v6.1 起多了 `INTERNET`（僅用於檢查更新與下載 Release 的 APK）。
 
 **v5 修的 BUG**
 
@@ -224,6 +240,7 @@ pwsh -NoProfile -File .\build.ps1
 - 匯出只會拿到 base.apk；用 split APK 的應用（部分商店版）匯出後未必能單獨安裝。
 - 批次卸載是逐個呼叫系統卸載對話框（Android 不允許第三方靜默卸載）。
 - 停用／啟用應用需要系統簽名權限，第三方做不到，所以「已停用」只列出、不提供切換。
+
 
 
 

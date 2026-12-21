@@ -30,6 +30,7 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -64,6 +65,14 @@ public class MainActivity extends Activity {
     private static final String KEY_ANIM = "anim_on";
     private static final String KEY_START = "start_cat";
     private static final String KEY_FAVS = "favs";
+    private static final String KEY_AUTO_UPDATE = "auto_update";
+
+    private static final int UPD_IDLE = 0;
+    private static final int UPD_CHECKING = 1;
+    private static final int UPD_LATEST = 2;
+    private static final int UPD_FOUND = 3;
+    private static final int UPD_DOWNLOADING = 4;
+    private static final int UPD_ERROR = 5;
 
     private static final int REQ_LEGACY_STORAGE = 1001;
     private static final int REQ_PICK_APK = 1002;
@@ -156,6 +165,16 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, String> apkNotes =
             new java.util.HashMap<String, String>();
     private int scanGen = 0;
+
+    // v6.1 線上更新
+    private boolean autoUpdate = true;
+    private String curVersion = "";
+    private int updState = UPD_IDLE;
+    private UpdateChecker.Info updInfo;
+    private String updError = "";
+    private int updPct = 0;
+    private TextView tvUpdateStatus;
+    private TextView btnUpdateAction;
     private final Set<String> favs = new HashSet<String>();
 
     // ------------------------------------------------------------------ 生命週期
@@ -171,6 +190,11 @@ public class MainActivity extends Activity {
         showSize = prefs.getBoolean(KEY_SUB, false);
         animOn = prefs.getBoolean(KEY_ANIM, true);
         startCat = prefs.getInt(KEY_START, 0);
+        autoUpdate = prefs.getBoolean(KEY_AUTO_UPDATE, true);
+        try {
+            PackageInfo self = getPackageManager().getPackageInfo(getPackageName(), 0);
+            curVersion = self.versionName != null ? self.versionName : String.valueOf(self.versionCode);
+        } catch (Throwable ignored) { }
         currentCat = startCatToCat(startCat);
         icons = new IconLoader(repo.pm());
         loadFavs();
@@ -243,6 +267,14 @@ public class MainActivity extends Activity {
         refreshSelectionUi();
         tvCount.setText("");
         reload();
+        if (autoUpdate) {
+            ui.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    checkUpdate(false);
+                }
+            }, 1500);
+        }
     }
 
     @Override
@@ -1616,6 +1648,56 @@ public class MainActivity extends Activity {
                     }
                 });
 
+        addSection(R.string.sec_update);
+        tvUpdateStatus = new TextView(this);
+        tvUpdateStatus.setTextSize(12.5f * f);
+        tvUpdateStatus.setTextColor(theme.textDim);
+        tvUpdateStatus.setLineSpacing(d(3), 1f);
+        tvUpdateStatus.setPadding(d(2), d(4), d(2), d(6));
+        settingsBox.addView(tvUpdateStatus);
+
+        btnUpdateAction = new TextView(this);
+        btnUpdateAction.setTextSize(14f * f);
+        btnUpdateAction.setGravity(Gravity.CENTER);
+        btnUpdateAction.setFocusable(true);
+        btnUpdateAction.setBackground(Shapes.buttonSelector(this, theme));
+        btnUpdateAction.setTextColor(theme.textPrimary);
+        btnUpdateAction.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(42)));
+        btnUpdateAction.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        btnUpdateAction.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (updState == UPD_FOUND) downloadAndInstall();
+                else checkUpdate(true);
+            }
+        });
+        settingsBox.addView(btnUpdateAction);
+        renderUpdateRow();
+
+        addOptionRow(getString(R.string.update_auto),
+                new String[]{getString(R.string.off), getString(R.string.on)},
+                autoUpdate ? 1 : 0, new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        autoUpdate = index == 1;
+                        prefs.edit().putBoolean(KEY_AUTO_UPDATE, autoUpdate).apply();
+                        buildSettings();
+                    }
+                });
+
+        TextView srcHint = new TextView(this);
+        srcHint.setText(R.string.update_source);
+        srcHint.setTextSize(10.5f * f);
+        srcHint.setTextColor(theme.textDim);
+        srcHint.setPadding(d(2), d(6), d(2), 0);
+        settingsBox.addView(srcHint);
+
         addSection(R.string.sec_about);
         TextView rank = new TextView(this);
         rank.setText(getString(R.string.action_rank));
@@ -1792,6 +1874,151 @@ public class MainActivity extends Activity {
         showInfo(getString(R.string.rank_title), sb.toString(), INFO_FROM_SETTINGS);
     }
 
+    // ------------------------------------------------------------------ 線上更新（GitHub Releases）
+
+    private void checkUpdate(final boolean userInitiated) {
+        if (updState == UPD_CHECKING || updState == UPD_DOWNLOADING) return;
+        updState = UPD_CHECKING;
+        updError = "";
+        renderUpdateRow();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                UpdateChecker.Info info = null;
+                String err = null;
+                try {
+                    info = UpdateChecker.fetchLatest();
+                } catch (Throwable t) {
+                    err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                }
+                final UpdateChecker.Info fi = info;
+                final String fe = err;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (fe != null) {
+                            updState = UPD_ERROR;
+                            updError = fe;
+                            renderUpdateRow();
+                            if (userInitiated) toast(getString(R.string.update_failed, fe));
+                            return;
+                        }
+                        updInfo = fi;
+                        if (fi != null && UpdateChecker.compareVersion(fi.version, curVersion) > 0) {
+                            updState = UPD_FOUND;
+                            renderUpdateRow();
+                            if (!userInitiated) {
+                                toast(getString(R.string.update_new_toast, fi.version));
+                            }
+                        } else {
+                            updState = UPD_LATEST;
+                            renderUpdateRow();
+                            if (userInitiated) toast(getString(R.string.update_latest, curVersion));
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void downloadAndInstall() {
+        if (updInfo == null) return;
+        if (updState == UPD_DOWNLOADING) return;
+        if (!canInstallApk()) {
+            showInfo(getString(R.string.sec_update),
+                    getString(R.string.install_unknown_source), INFO_FROM_SETTINGS);
+            gotoToggleUnknownSource();
+            return;
+        }
+        updState = UPD_DOWNLOADING;
+        updPct = 0;
+        renderUpdateRow();
+
+        final File target = new File(getCacheDir(), "update.apk");
+        if (target.exists()) target.delete();
+        final String url = updInfo.apkUrl;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String err = null;
+                try {
+                    UpdateChecker.download(url, target, new UpdateChecker.Progress() {
+                        @Override
+                        public void onProgress(final int percent) {
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    updPct = percent;
+                                    renderUpdateRow();
+                                }
+                            });
+                        }
+                    });
+                } catch (Throwable t) {
+                    err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                }
+                final String fe = err;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (fe != null || !target.exists() || target.length() == 0) {
+                            updState = UPD_ERROR;
+                            updError = fe == null ? "檔案為空" : fe;
+                            renderUpdateRow();
+                            toast(getString(R.string.update_dl_failed, updError));
+                            return;
+                        }
+                        updState = UPD_IDLE;
+                        renderUpdateRow();
+                        toast(getString(R.string.update_installing));
+                        installUri(ApkProvider.uriFor(target));
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void renderUpdateRow() {
+        if (tvUpdateStatus == null || btnUpdateAction == null) return;
+        String status;
+        String action;
+        boolean enabled = true;
+        switch (updState) {
+            case UPD_CHECKING:
+                status = getString(R.string.update_checking);
+                action = getString(R.string.update_checking);
+                enabled = false;
+                break;
+            case UPD_LATEST:
+                status = getString(R.string.update_latest, curVersion);
+                action = getString(R.string.update_check);
+                break;
+            case UPD_FOUND:
+                status = getString(R.string.update_found, updInfo == null ? "" : updInfo.version);
+                action = getString(R.string.update_download, updInfo == null ? "" : updInfo.version);
+                break;
+            case UPD_DOWNLOADING:
+                status = getString(R.string.update_downloading, updPct);
+                action = getString(R.string.update_downloading, updPct);
+                enabled = false;
+                break;
+            case UPD_ERROR:
+                status = getString(R.string.update_failed, updError);
+                action = getString(R.string.update_check);
+                break;
+            default:
+                status = getString(R.string.update_current, curVersion);
+                action = getString(R.string.update_check);
+                break;
+        }
+        tvUpdateStatus.setText(status);
+        tvUpdateStatus.setTextColor(updState == UPD_FOUND ? theme.accent
+                : (updState == UPD_ERROR ? theme.dangerTint : theme.textDim));
+        btnUpdateAction.setText(action);
+        btnUpdateAction.setEnabled(enabled);
+        btnUpdateAction.setAlpha(enabled ? 1f : 0.45f);
+    }
+
     private void showAbout() {
         String ver = "4.0";
         int code = 4;
@@ -1804,8 +2031,8 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         sb.append("版本 ").append(ver).append("（").append(code).append("）\n\n");
         sb.append("· 無廣告、無統計上報、無積分任務\n");
-        sb.append("· 無付款／打賞連結，無遠端更新檢查\n");
-        sb.append("· 連 INTERNET 權限都沒有申請，不會有任何網路請求\n");
+        sb.append("· 無付款／打賞連結\n");
+        sb.append("· 唯一會連網的地方是「設定 → 更新」查 GitHub Releases，可以關閉自動檢查\n");
         sb.append("· 只用系統公開 API，不需要 root、不需要 ADB\n\n");
         sb.append("v4 相對 v3：\n");
         sb.append("· 分類欄移到頂部 tab，卡片放大（icon 60dp）\n");
@@ -1833,6 +2060,10 @@ public class MainActivity extends Activity {
         sb.append("· 修：搜尋結果不顯示收藏星號\n");
         sb.append("· 新：APK 列表直接顯示「由 5.0 升到 6.0」／新安裝／降版\n");
         sb.append("· 新：設定 → 應用大小排行（前 15 名橫條圖）\n\n");
+        sb.append("v6.1：\n");
+        sb.append("· 新：內建線上更新，直接查 github.com/benchan5110/AppManagerTV 的 Releases\n");
+        sb.append("· 有新版本可一鍵下載並交系統安裝器，不用再手動搬 APK\n");
+        sb.append("· 啟動時自動檢查（可在設定關閉）；版本號逐段比對，6.10 不會誤判比 6.9 舊\n\n");
         sb.append("這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。");
         showInfo(getString(R.string.about_title), sb.toString(), INFO_FROM_SETTINGS);
     }
