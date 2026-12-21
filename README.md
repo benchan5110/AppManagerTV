@@ -11,7 +11,7 @@
 - **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 394 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v7.3（versionCode 13）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v7.4（versionCode 14）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -27,7 +27,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.3.apk`（約 394 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.4.apk`（約 394 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -72,7 +72,7 @@
 `createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
 所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
-（English，202 條一一對應），換語言不需要重新編譯資源。
+（English，213 條一一對應），換語言不需要重新編譯資源。
 
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
@@ -153,6 +153,47 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 
 想自己 fork 一份用？改 `Updater.java` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
 
+## v7.4 安全更新（安全更新通道）
+
+你上次在電視拍到的那句 **`There was a problem parsing the package.`** 是系統安裝器講的，
+它永遠不會告訴你是哪一環壞 —— 可能是下載殘缺、可能是包名不符、可能是簽名跟機上那版不是同一把 key、
+也可能只是這部電視的 Android 版本低過 `minSdk 21`。所以 v7.4 的思路是：
+**把所有能事先問清楚的事，全部搬回 App 內先問，問完才准交出去。**
+
+### 安裝前的六關（`SafeInstall.preflight`）
+
+| # | 關卡 | 怎樣驗 | 不過時顯示 |
+| --- | --- | --- | --- |
+| 1 | ZIP 結構 | `ZipFile` 列完中央目錄（截斷必拋 IOException），並要求有 `AndroidManifest.xml` 與 `classes.dex` | `APK 檔案不完整（原因）` |
+| 2 | 系統真解析 | `getPackageArchiveInfo(path, GET_SIGNATURES)` 拿到 `PackageInfo` | `APK 解析失敗` |
+| 3 | 包名 | 必須等於 `com.doubao.tvappmanager` | `APK 包名不符（x）` |
+| 4 | 版本 | `versionCode` 必須大於現時 | `不比目前新（code x ≤ y）` |
+| 5 | **簽名** | APK 簽證書 SHA-256 必須與**已安裝這一份**完全相同 | `簽名不符，已拒絕安裝（前 12 位對比）` |
+| 6 | 空間 | `StatFs(filesDir)` 可用 ≥ apk ×2 + 4 MB | `儲存空間不足（free < need）` |
+
+第 5 關是這一版真正的重點：它同時擋住「檔案被換過」與系統那句
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE`，而且**在交出去之前**就講清楚，不會再讓電視彈一句廢話。
+
+### 交付安裝改成三段式
+
+1. `PackageInstaller` session（v7.1 起的主路，成功有 `STATUS_*` 回報）
+2. 失敗 → `ACTION_INSTALL_PACKAGE` + `setDataAndType(... package-archive)` 帶 content Uri
+3. 再失敗 → 提示「已存到 `Downloads/AppManagerTV`，請用電視檔案管理器手動裝」
+
+第 3 段是新的保底：**下載好的 APK 一律另存一份到公共 `Downloads/AppManagerTV/`**。
+API 29 起走 `MediaStore.Downloads`（不需要任何儲存權限），之前的版本用公共目錄 + 已有的
+`WRITE_EXTERNAL_STORAGE (maxSdk 28)`。所以就算三條安裝路都死，檔案仍然在你手裡。
+
+### UI
+
+- 設定 → 更新：「安全更新」開／關（預設**開**），下面一行講清楚它做什麼
+- 更新面板：多一行 `安全更新：開 · 安裝檔另存 Downloads/AppManagerTV`；
+  校驗通過後再顯示 `簽名 2270b7a9a301… 與已安裝版本一致`，讓你自己核對是不是同一把 key
+
+![更新面板](docs/update.png)
+
+字串 202 → 213 條，中英一一對應。
+
 ## v7.3 修了什麼（更新鏈路加固）
 
 這一輪沒有新增大功能，全部圍繞一件事：**令更新這條路不再有「明明做了但畫面不知道」的死角**。
@@ -228,7 +269,7 @@ Configuration；設定頁最上方多了「語言」段，選完 `recreate()` �
 
 原本散落在 `MainActivity`、`AppRepository`、更新模組的中文字串（行首提示、讀取中、
 備份計數、強制停止、詳情 2×2 統計、權限清單、關於頁 changelog、各種錯誤訊息…）
-全部改成資源字串，中英各 202 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
+全部改成資源字串，中英各 213 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
 （`KIND_HTTP` / `KIND_RATE` / `KIND_404` / `KIND_NOVER` / `KIND_NOAPK` / `KIND_EMPTY` / `KIND_PARTIAL`），
 畫面文字才在 UI 執行緒翻成當前語言。
 
@@ -315,10 +356,11 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 
 | 版本 | 重點 |
 | --- | --- |
+| **v7.4** | 安全更新：安裝前六關（ZIP／解析／包名／版本／**簽名**／空間）全過才交手；APK 另存 `Downloads/AppManagerTV`；交付改 session → `ACTION_INSTALL_PACKAGE` → 手動提示 |
 | **v7.3** | 更新鏈路加固：下載顯示速度／剩餘時間、更新暫存一覽與清除；修 5 個 BUG（面板不擋數字鍵與 MENU、無 onDestroy 導致回呼碰已關畫面、狀態卡在「已交安裝器」、交安裝器後可重覆下載） |
 | **v7.2** | 依電視解像度自動校正介面密度（4K 不再變螞蟻、細盒子不再被切）、設定頁新增「畫面縮放」並顯示電視回報的 px 與目前 dp |
 | **v7.1** | 線上更新模組重寫（filesDir + 續傳 + 位元數／sha256／解析三重校驗、PackageInstaller session 安裝、失敗有原因）、全新更新面板（版本對比／Release 說明／進度／取消） |
-| **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 202 條）、換新圖示與電視橫幅 |
+| **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 213 條）、換新圖示與電視橫幅 |
 | **v6.2** | 修 9 個 BUG：APK 版本誤判、Android 10~12 讀取權限、更新下載校驗、安裝層在 540dp 電視被切、chip 顏色、舊機「已停用」空白 |
 | **v6.1** | 內建線上更新（查 GitHub Releases、一鍵下載覆蓋安裝），首次引入 `INTERNET` |
 | **v6.0** | 修 Android 11+ 安裝通道失效；三入口並存（MediaStore／File 掃描／手動選擇）、APK 版本關係標註、應用大小排行 |
@@ -405,8 +447,8 @@ AndroidManifest.xml
 build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、主題、繁體中文字串（202 條）
-res/values-en/strings.xml     # English 字串（202 條，與中文一一對應）
+res/values/*                  # 顏色、主題、繁體中文字串（213 條）
+res/values-en/strings.xml     # English 字串（213 條，與中文一一對應）
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
@@ -436,7 +478,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v7.3.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v7.4.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -450,10 +492,10 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 
 ```bash
 # 先改 AndroidManifest.xml 的 versionCode / versionName
-git commit -am "v7.3: ..."
+git commit -am "v7.4: ..."
 git push
-git tag -a v7.3 -m "v7.3"
-git push origin v7.3
+git tag -a v7.4 -m "v7.4"
+git push origin v7.4
 ```
 
 ## 已知限制
@@ -469,6 +511,9 @@ git push origin v7.3
 - 停用／啟用應用需要系統簽名權限，第三方做不到，所以「已停用」只列出、不提供切換
 - 更新檢查受 GitHub 未登入 API 限制：**每 IP 每小時 60 次**。v7.1 起查詢結果快取 5 分鐘，
   被限流或斷網時退回 24 小時內的舊資料，所以多數情況不會再見到紅字；真的撞上等一小時即恢復
+- **v7.4 的簽名校驗未在「舊版用另一把 key 簽」的情況下上機測過**：正常升級到 v7.4 之後，之後每一版都用同一把
+  debug keystore，所以第 5 關一定過；如果哪天你換了簽名（或裝了別人的同包名版本），把「安全更新」關掉也救不了
+  ，只能先卸載舊版 —— 這是 Android 的簽名一致性規則，不是這個 App 的限制
 - **v7.3 的下載速度／剩餘時間與暫存清理亦未上機驗過**：速度是 250ms 取樣的平滑值，剩 N 秒 只是線性估算
   （實際會因網絡抖動而偏）；暫存清理靠 ilesDir 的兩個檔案大小加總，若系統把 ilesDir 遷到 adoptable storage，
   數字會顯示該儲存空間的用量，屬正常

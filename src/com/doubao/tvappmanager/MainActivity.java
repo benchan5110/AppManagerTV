@@ -75,6 +75,8 @@ public class MainActivity extends Activity {
     private static final String KEY_START = "start_cat";
     private static final String KEY_FAVS = "favs";
     private static final String KEY_AUTO_UPDATE = "auto_update";
+    /** v7.4：安全更新開關（預設開）——安裝前五關校驗，並另存一份到 Downloads。 */
+    private static final String KEY_SAFE_UPDATE = "safe_update";
     /** v7.0：改完語言要 recreate()，用這個旗標把設定頁重新打開，不讓使用者自己再點一次。 */
     private static final String KEY_REOPEN_SETTINGS = "reopen_settings";
 
@@ -209,11 +211,16 @@ public class MainActivity extends Activity {
     private long updEtaSec = 0;
     private long updLastTick = 0;
     private long updLastBytes = 0;
+    /** v7.4：安全更新（安裝前五關校驗 + 另存 Downloads 保底）。 */
+    private boolean safeUpdate = true;
+    /** v7.4：上一次校驗通過的簽名指紋，顯示在面板上讓用戶自己核對。 */
+    private String updSignerSha = "";
 
     // v7.1：更新面板（版本對比 + Release 說明 + 進度 + 四顆鍵）
     private FrameLayout updOverlay;
     private LinearLayout updCard;
     private TextView tvUpdMeta;
+    private TextView tvUpdSafe;
     private TextView tvUpdState;
     private TextView tvUpdNotes;
     private TextView btnUpdMain;
@@ -248,6 +255,7 @@ public class MainActivity extends Activity {
         animOn = prefs.getBoolean(KEY_ANIM, true);
         startCat = prefs.getInt(KEY_START, 0);
         autoUpdate = prefs.getBoolean(KEY_AUTO_UPDATE, true);
+        safeUpdate = prefs.getBoolean(KEY_SAFE_UPDATE, true);
         try {
             PackageInfo self = getPackageManager().getPackageInfo(getPackageName(), 0);
             curVersion = self.versionName != null ? self.versionName : String.valueOf(self.versionCode);
@@ -526,6 +534,7 @@ public class MainActivity extends Activity {
         updOverlay = (FrameLayout) findViewById(R.id.updOverlay);
         updCard = (LinearLayout) findViewById(R.id.updCard);
         tvUpdMeta = (TextView) findViewById(R.id.tvUpdMeta);
+        tvUpdSafe = (TextView) findViewById(R.id.tvUpdSafe);
         tvUpdState = (TextView) findViewById(R.id.tvUpdState);
         tvUpdNotes = (TextView) findViewById(R.id.tvUpdNotes);
         pbUpd = (ProgressBar) findViewById(R.id.pbUpd);
@@ -2093,6 +2102,25 @@ public class MainActivity extends Activity {
         });
         settingsBox.addView(btnUpdCacheClear);
 
+        // v7.4：安全更新開關（預設開）。開＝安裝前五關校驗 + 另存 Downloads；關＝舊行為。
+        addOptionRow(getString(R.string.upd_safe_title),
+                new String[]{getString(R.string.off), getString(R.string.on)},
+                safeUpdate ? 1 : 0, new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        safeUpdate = index == 1;
+                        prefs.edit().putBoolean(KEY_SAFE_UPDATE, safeUpdate).apply();
+                        buildSettings();
+                    }
+                });
+
+        TextView safeHint = new TextView(this);
+        safeHint.setText(R.string.upd_safe_hint);
+        safeHint.setTextSize(10.5f * f);
+        safeHint.setTextColor(theme.textDim);
+        safeHint.setPadding(d(2), d(2), d(2), d(8));
+        settingsBox.addView(safeHint);
+
         addOptionRow(getString(R.string.update_auto),
                 new String[]{getString(R.string.off), getString(R.string.on)},
                 autoUpdate ? 1 : 0, new OptionCallback() {
@@ -2420,6 +2448,16 @@ private void checkUpdate(final boolean userInitiated) {
             tvUpdMeta.setText(getString(R.string.upd_meta_same, curVersion));
         }
 
+        // v7.4：安全更新狀態 + 校驗通過後的簽名指紋（讓用戶自己核對是不是同一把 key）
+        if (tvUpdSafe != null) {
+            String line = getString(R.string.upd_safe_row,
+                    getString(safeUpdate ? R.string.on : R.string.off));
+            if (safeUpdate && updSignerSha.length() >= 12) {
+                line += "\n" + getString(R.string.upd_sig_ok, updSignerSha.substring(0, 12) + "…");
+            }
+            tvUpdSafe.setText(line);
+        }
+
         // 狀態行
         String status;
         if (updStatusOverride != null) {
@@ -2572,6 +2610,7 @@ private void checkUpdate(final boolean userInitiated) {
         updEtaSec = 0;
         updLastTick = 0;
         updLastBytes = 0;
+        updSignerSha = "";
         renderUpdateUi();
 
         final Updater.Release rel = updInfo;
@@ -2657,38 +2696,20 @@ private void checkUpdate(final boolean userInitiated) {
     }
 
     /**
-     * 下載完的三重校驗：ZIP 標頭 → PackageManager 真解析 → 包名與 versionCode。
-     * 任何一關不過就刪檔，並講清楚是哪一關，不會再把壞檔丟給系統安裝器。
+     * v7.4 安全更新：下載完先過 {@link SafeInstall#preflight} 五關
+     * （ZIP 結構 → 系統解析 → 包名 → 版本 → 簽名 → 空間），
+     * 全部通過才交付安裝，並另存一份到公共 Downloads 保底。
+     * 任何一關不過都刪檔並講清楚是哪一關 —— 不會再把壞檔丟給系統換一句 parse error。
      */
-    private void verifyAndInstall(File apk) {
-        updStatusOverride = getString(R.string.upd_state_verifying);
+    private void verifyAndInstall(final File apk) {
+        updStatusOverride = getString(R.string.upd_safe_checking);
         updState = UPD_INSTALLING;
         renderUpdateUi();
 
-        String err = null;
-        PackageInfo pi = null;
-        try {
-            Updater.checkZip(apk);
-        } catch (Throwable t) {
-            err = updateErrorText(t);
-        }
-        if (err == null) {
-            try {
-                pi = getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
-            } catch (Throwable t) {
-                pi = null;
-            }
-            if (pi == null) err = getString(R.string.upd_err_parse);
-        }
-        if (err == null && pi != null) {
-            if (!Updater.PKG.equals(pi.packageName)) {
-                err = getString(R.string.upd_err_pkg, pi.packageName);
-            } else if (pi.versionCode <= curCode) {
-                err = getString(R.string.upd_err_oldver, pi.versionCode, curCode);
-            }
-        }
-        if (err != null) {
+        final SafeInstall.Result r = SafeInstall.preflight(this, apk, curCode);
+        if (!r.ok()) {
             try { if (apk.exists()) apk.delete(); } catch (Throwable ignored) { }
+            String err = safeErrorText(r);
             updState = UPD_ERROR;
             updError = err;
             updStatusOverride = null;
@@ -2696,20 +2717,107 @@ private void checkUpdate(final boolean userInitiated) {
             toast(getString(R.string.update_dl_failed, err));
             return;
         }
+        updSignerSha = r.signerSha;
+        toast(getString(R.string.upd_verify_ok, r.versionName, r.versionCode,
+                Ui.readableSize(r.bytes)));
 
-        String verName = pi.versionName == null ? String.valueOf(pi.versionCode) : pi.versionName;
-        toast(getString(R.string.upd_verify_ok, verName, pi.versionCode, Ui.readableSize(apk.length())));
-
-        boolean handed = installBySession(apk);
-        if (!handed) {
-            // session 個別 ROM 會拒（例如被停用的 PackageInstaller），退回舊的 ACTION_VIEW 路線
-            installUri(ApkProvider.uriFor(apk));
-            updStatusOverride = getString(R.string.upd_install_start);
-        } else {
-            updStatusOverride = getString(R.string.upd_state_installing, apk.getName());
+        if (!safeUpdate) {
+            // 安全更新關掉：照舊直接交安裝器（session 失敗時才臨時導出一份）
+            handToInstaller(apk, null);
+            return;
         }
-        updState = UPD_INSTALLING;
+
+        // 另存到 Downloads/AppManagerTV：API 29 起走 MediaStore，不用任何儲存權限。
+        // 400 KB 的複製放在背景執行緒，避免主線程卡一下。
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final Uri exported = SafeInstall.exportToDownloads(MainActivity.this, apk,
+                        "应用管家TV_v" + r.versionName + ".apk");
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        handToInstaller(apk, exported);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /**
+     * 逐級交付安裝：PackageInstaller session → ACTION_INSTALL_PACKAGE + content Uri →
+     * 兩條都失敗就只告訴用戶檔案在哪裡（Downloads/AppManagerTV），叫他用檔案管理器手動裝。
+     */
+    private void handToInstaller(File apk, Uri exported) {
+        if (installBySession(apk)) {
+            updState = UPD_INSTALLING;
+            updStatusOverride = getString(R.string.upd_state_installing, apk.getName());
+            renderUpdateUi();
+            return;
+        }
+        Uri target = exported;
+        if (target == null) {
+            // 安全更新關掉時 session 又失敗：臨時導出一份（400 KB，同步做可接受）
+            target = SafeInstall.exportToDownloads(this, apk,
+                    "应用管家TV_v" + (updInfo == null ? "new" : updInfo.version) + ".apk");
+        }
+        if (target == null) target = ApkProvider.uriFor(apk);
+        if (installPackageUri(target)) {
+            updState = UPD_INSTALLING;
+            updStatusOverride = getString(R.string.upd_install_start);
+            renderUpdateUi();
+            return;
+        }
+        updState = UPD_ERROR;
+        updError = getString(R.string.upd_manual_hint);
+        updStatusOverride = null;
         renderUpdateUi();
+        toast(updError);
+    }
+
+    /** 用 ACTION_INSTALL_PACKAGE（帶 MIME）交一個 content Uri 給系統安裝器。 */
+    private boolean installPackageUri(Uri uri) {
+        if (uri == null) return false;
+        if (!canInstallApk()) {
+            pendingInstallUri = uri;
+            toast(getString(R.string.install_unknown_toast));
+            gotoToggleUnknownSource();
+            return true;
+        }
+        pendingInstallUri = null;
+        try {
+            Intent i = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            i.putExtra(Intent.EXTRA_RETURN_RESULT, false);
+            startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** v7.4：把校驗結果碼翻成人話。 */
+    private String safeErrorText(SafeInstall.Result r) {
+        switch (r.code) {
+            case SafeInstall.E_SDK:
+                return getString(R.string.upd_err_sdk, r.detail);
+            case SafeInstall.E_ZIP:
+                return getString(R.string.upd_err_zipbroken, r.detail);
+            case SafeInstall.E_DEX:
+                return getString(R.string.upd_err_dex, r.detail);
+            case SafeInstall.E_PKG:
+                return getString(R.string.upd_err_pkg, r.detail);
+            case SafeInstall.E_OLD:
+                return getString(R.string.upd_err_oldver, r.versionCode, curCode);
+            case SafeInstall.E_SIG:
+                return getString(R.string.upd_err_sig, r.detail);
+            case SafeInstall.E_SPACE:
+                return getString(R.string.upd_err_space, r.detail);
+            default:
+                return getString(R.string.upd_err_parse);
+        }
     }
 
     /**

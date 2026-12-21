@@ -539,6 +539,15 @@
                 android:textSize="13.5sp" />
 
             <TextView
+                android:id="@+id/tvUpdSafe"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="#FF6D7683"
+                android:textSize="11.5sp" />
+
+            <TextView
                 android:id="@+id/tvUpdState"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
