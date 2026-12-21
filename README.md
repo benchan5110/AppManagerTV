@@ -12,7 +12,7 @@
 - **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 422 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v8.0（versionCode 15）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v8.1（versionCode 16）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -28,7 +28,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v8.0.apk`（約 422 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v8.1.apk`（約 422 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -74,7 +74,7 @@
 `createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
 所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
-（English，247 條一一對應），換語言不需要重新編譯資源。
+（English，248 條一一對應），換語言不需要重新編譯資源。
 
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
@@ -155,6 +155,20 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 
 想自己 fork 一份用？改 `Updater.java` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
 
+## v8.1 修了什麼（更新流程）
+
+電視上撞到的情況：面板寫住「目前 8.0（已是最新）」，但「下載並安裝」仍然是可按的淺色正常鍵；
+一按就真的落載同一個 `versionCode 15`，落到機前被安裝前檢查擋住，畫面彈紅字
+`失敗：下載到的版本不比目前新（code 15 ≤ 15）` —— 明明乜都唔需要做，卻好似壞了。
+
+| 症狀 | 原因 | 修法 |
+| --- | --- | --- |
+| 已是最新仍可按下載 | `renderUpdateUi` 的 `canDownload` 只排除「檢查中／已交安裝器」，沒有排除「已是最新」 | 新增 `alreadyLatest()`（狀態為最新，或伺服器版本逐段比對 ≤ 目前），主鍵改顯示「已是最新」並鎖住 |
+| 按下去照樣落載 | `onUpdMain` → `startDownload` 沒有任何版本閘 | 兩處都先問 `alreadyLatest()`，中了就只 toast「已是最新版本」，不發任何請求 |
+| 同版本落到機被判成錯誤 | `preflight` 回 `E_OLD` 就一律走紅字錯誤分支 | `E_OLD` 改為收成 `UPD_LATEST`：刪走 `update.apk` 與 `.part`、清掉覆寫文字、更新暫存數字，靜靜回到「已是最新」 |
+
+其餘流程（Release 查詢、續傳下載、位元數＋SHA-256＋解析三重校驗、簽名比對、三段式交付）完全冇改。
+字串 247 → 248 條（新增 `upd_btn_latest`）。
 ## v8.0 超級大改版（儲存、資訊、備份）
 
 這一版一次加四個新功能，全部係「電視上用得到但原本睇唔到」的東西，而且照舊零依賴、唔加權限。
@@ -422,6 +436,7 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 
 | 版本 | 重點 |
 | --- | --- |
+| **v8.1** | 修更新流程：已是最新時主鍵鎖住並顯示「已是最新」；同版本落到機上亦收成「已是最新」，不再彈紅字 |
 | **v8.0** | 超級大改版：儲存空間環圖（總量／應用／可用＋前 8 大）、進階應用資訊（安裝來源／SDK／簽名／ABI／UID）、應用清單出 CSV、設定備份與還原；設定頁新增「資料」段，字串 247 條 |
 | **v7.4** | 安全更新：安裝前六關（ZIP／解析／包名／版本／**簽名**／空間）全過才交手；APK 另存 `Downloads/AppManagerTV`；交付改 session → `ACTION_INSTALL_PACKAGE` → 手動提示 |
 | **v7.3** | 更新鏈路加固：下載顯示速度／剩餘時間、更新暫存一覽與清除；修 5 個 BUG（面板不擋數字鍵與 MENU、無 onDestroy 導致回呼碰已關畫面、狀態卡在「已交安裝器」、交安裝器後可重覆下載） |
@@ -514,8 +529,8 @@ AndroidManifest.xml
 build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、主題、繁體中文字串（247 條）
-res/values-en/strings.xml     # English 字串（247 條，與中文一一對應）
+res/values/*                  # 顏色、主題、繁體中文字串（248 條）
+res/values-en/strings.xml     # English 字串（248 條，與中文一一對應）
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
@@ -549,7 +564,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v8.0.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v8.1.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -563,10 +578,10 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 
 ```bash
 # 先改 AndroidManifest.xml 的 versionCode / versionName
-git commit -am "v8.0: ..."
+git commit -am "v8.1: ..."
 git push
-git tag -a v8.0 -m "v8.0"
-git push origin v8.0
+git tag -a v8.1 -m "v8.1"
+git push origin v8.1
 ```
 
 ## 已知限制

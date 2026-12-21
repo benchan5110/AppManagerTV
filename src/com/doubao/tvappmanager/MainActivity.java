@@ -2614,11 +2614,16 @@ private void checkUpdate(final boolean userInitiated) {
         // 三顆鍵的狀態
         boolean downloading = updState == UPD_DOWNLOADING;
         // v7.3：已交給安裝器之後不能再按下載，否則會把同一版重新下載一次
-        boolean canDownload = updInfo != null && updInfo.hasApk()
+        // v8.1：已是最新時亦鎖住主鍵（以前會照落載，落到同一個 code 被 preflight 擋）
+        boolean latest = alreadyLatest();
+        boolean canDownload = updInfo != null && updInfo.hasApk() && !latest
                 && updState != UPD_CHECKING && updState != UPD_INSTALLING;
         if (downloading) {
             btnUpdMain.setText(R.string.upd_btn_cancel);
             setEnabled(btnUpdMain, true);
+        } else if (latest) {
+            btnUpdMain.setText(R.string.upd_btn_latest);
+            setEnabled(btnUpdMain, false);
         } else {
             btnUpdMain.setText(R.string.upd_btn_download);
             setEnabled(btnUpdMain, canDownload);
@@ -2685,12 +2690,36 @@ private void checkUpdate(final boolean userInitiated) {
             checkUpdate(true);
             return;
         }
+        if (alreadyLatest()) {
+            // v8.1：已經最新就不要再落載 —— 以前會落到同一個 code，然後被 preflight 擋住彈紅字
+            updState = UPD_LATEST;
+            updStatusOverride = null;
+            renderUpdateUi();
+            toast(getString(R.string.update_latest, curVersion));
+            return;
+        }
         startDownload();
+    }
+
+    /** v8.1：伺服器版本不比目前新（含狀態已判定為最新）。 */
+    private boolean alreadyLatest() {
+        if (updState == UPD_LATEST) return true;
+        if (updInfo == null || updInfo.version == null || updInfo.version.length() == 0) return false;
+        if (curVersion.length() == 0) return false;
+        return Updater.compareVersion(updInfo.version, curVersion) <= 0;
     }
 
     private void startDownload() {
         if (updInfo == null || !updInfo.hasApk()) return;
         if (updState == UPD_DOWNLOADING) return;
+        // v8.1：再擋一次，避免舊狀態（面板開著期間偷偷查到最新）仍然落載
+        if (alreadyLatest()) {
+            updState = UPD_LATEST;
+            updStatusOverride = null;
+            renderUpdateUi();
+            toast(getString(R.string.update_latest, curVersion));
+            return;
+        }
         if (!canInstallApk()) {
             toast(getString(R.string.install_unknown_toast));
             gotoToggleUnknownSource();
@@ -2806,6 +2835,18 @@ private void checkUpdate(final boolean userInitiated) {
         final SafeInstall.Result r = SafeInstall.preflight(this, apk, curCode);
         if (!r.ok()) {
             try { if (apk.exists()) apk.delete(); } catch (Throwable ignored) { }
+            try { new File(getFilesDir(), Updater.TARGET + ".part").delete(); } catch (Throwable ignored) { }
+            if (r.code == SafeInstall.E_OLD) {
+                // v8.1：落到的版本同機上相同 —— 這不是錯誤，就當「已是最新」，
+                // 綠色收尾，不要再用紅字罵人（電視上就是撞這句）
+                updState = UPD_LATEST;
+                updError = "";
+                updStatusOverride = null;
+                renderUpdateUi();
+                if (tvUpdCache != null) tvUpdCache.setText(cacheInfoText());
+                toast(getString(R.string.update_latest, curVersion));
+                return;
+            }
             String err = safeErrorText(r);
             updState = UPD_ERROR;
             updError = err;
