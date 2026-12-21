@@ -28,6 +28,13 @@
     <string name="sec_behavior">行為</string>
     <string name="sec_about">關於</string>
     <string name="settings_theme">主題配色</string>
+    <string name="settings_scale">畫面縮放</string>
+    <string name="scale_auto">自動</string>
+    <string name="scale_small">偏小</string>
+    <string name="scale_normal">標準</string>
+    <string name="scale_large">偏大</string>
+    <string name="scale_off">關閉</string>
+    <string name="scale_info">電視回報 %1$d×%2$d px · %3$d dpi\n目前介面約 %4$d×%5$d dp</string>
     <string name="settings_cols">每行卡片數</string>
     <string name="settings_sort">排序方式</string>
     <string name="settings_sub">卡片顯示大小</string>
@@ -214,5 +221,5 @@
     <string name="upd_fail_incompatible">與這部機不相容（minSdk 或 ABI 不符）</string>
     <string name="upd_open_release_failed">找不到瀏覽器開啟連結</string>
 
-    <string name="about_body">版本 %1$s（%2$d）\n\n· 無廣告、無統計上報、無積分任務\n· 無付款／打賞連結\n· 唯一會連網的地方是「設定 → 更新」查 GitHub Releases，可以關閉自動檢查\n· 只用系統公開 API，不需要 root、不需要 ADB\n\nv7.1（本次）：\n· 重寫線上更新：檔案存 filesDir、斷線可續傳、位元數＋SHA-256＋「真的解析得開」三重校驗\n· 安裝改走 PackageInstaller session，失敗會講清楚原因（簽名衝突／空間不足／檔案損壞）\n· 新增更新面板：目前→最新版本對比、這一版改了什麼、下載進度、可取消、可重試\n· 修：舊版把壞檔照樣交安裝器，系統只回一句「剖析套件時發生問題」，完全查不到原因\n\nv7.0：\n· 新：介面語言可切換（跟隨系統／繁體中文／English），全介面翻譯完成\n· 新：換了新的應用圖示與電視橫幅\n· 修：所有寫死在程式裡的文案搬進資源檔，翻譯才會完整\n· 修：更新失敗原因改用代碼，英文介面不會再夾中文\n\nv6.2 修正：\n· 修：Android 11+ 每個 APK 都被誤標成「不是有效的 APK」（路徑讀不到內容）\n· 修：Android 10~12 從來沒申請讀取權限，MediaStore 掃描等於白做\n· 修：更新下載斷線留下半個檔案照樣交安裝器，系統報剖析失敗\n· 修：更新進度條永遠 0%%（跟隨轉址後拿不到檔案大小）\n· 修：安裝層在 960×540 的電視上按鈕被切出畫面\n· 修：設定頁 chip 掃過之後全部變成強調色，像全被選中\n· 修：Android 7 以前的「已停用」分類永遠空白\n· 修：未允許安裝未知應用時，說明層卡在畫面上；現在授權完會自動續裝\n\nv6.1：內建線上更新（查本專案 Releases，可關閉自動檢查）\nv6：修 Android 11 分區儲存掃不到「下載」資料夾；安裝層三入口；應用大小排行\nv5：詳情改中央浮層、網格全寬；安裝 APK 層；收藏\nv4／4.1：頂部 tab、卡片放大、設定分三段；修勾選態與焦點問題\n\n這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。</string>
+    <string name="about_body">版本 %1$s（%2$d）\n\n· 無廣告、無統計上報、無積分任務\n· 無付款／打賞連結\n· 唯一會連網的地方是「設定 → 更新」查 GitHub Releases，可以關閉自動檢查\n· 只用系統公開 API，不需要 root、不需要 ADB\n\nv7.2（本次）：\n· 新：依電視解像度自動校正介面密度——4K 電視上 UI 不再細到看不清，細盒子也不再按鈕被切走\n· 新：設定 → 外觀 → 畫面縮放（自動／偏小／標準／偏大／關閉），並顯示電視回報的像素與目前 dp\n· 修：xml 固定 dp 與程式算出的 dp 本來用兩把不同的尺，現在統一由同一密度換算\n\nv7.1：\n· 重寫線上更新：檔案存 filesDir、斷線可續傳、位元數＋SHA-256＋「真的解析得開」三重校驗\n· 安裝改走 PackageInstaller session，失敗會講清楚原因（簽名衝突／空間不足／檔案損壞）\n· 新增更新面板：目前→最新版本對比、這一版改了什麼、下載進度、可取消、可重試\n· 修：舊版把壞檔照樣交安裝器，系統只回一句「剖析套件時發生問題」，完全查不到原因\n\nv7.0：\n· 新：介面語言可切換（跟隨系統／繁體中文／English），全介面翻譯完成\n· 新：換了新的應用圖示與電視橫幅\n· 修：所有寫死在程式裡的文案搬進資源檔，翻譯才會完整\n· 修：更新失敗原因改用代碼，英文介面不會再夾中文\n\nv6.2 修正：\n· 修：Android 11+ 每個 APK 都被誤標成「不是有效的 APK」（路徑讀不到內容）\n· 修：Android 10~12 從來沒申請讀取權限，MediaStore 掃描等於白做\n· 修：更新下載斷線留下半個檔案照樣交安裝器，系統報剖析失敗\n· 修：更新進度條永遠 0%%（跟隨轉址後拿不到檔案大小）\n· 修：安裝層在 960×540 的電視上按鈕被切出畫面\n· 修：設定頁 chip 掃過之後全部變成強調色，像全被選中\n· 修：Android 7 以前的「已停用」分類永遠空白\n· 修：未允許安裝未知應用時，說明層卡在畫面上；現在授權完會自動續裝\n\nv6.1：內建線上更新（查本專案 Releases，可關閉自動檢查）\nv6：修 Android 11 分區儲存掃不到「下載」資料夾；安裝層三入口；應用大小排行\nv5：詳情改中央浮層、網格全寬；安裝 APK 層；收藏\nv4／4.1：頂部 tab、卡片放大、設定分三段；修勾選態與焦點問題\n\n這是重新實作的獨立版本，不是原作者 APK 的反編譯改版。</string>
 </resources>

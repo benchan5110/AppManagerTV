@@ -216,10 +216,14 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ 生命週期
 
-    /** v7.0：介面語言覆寫要在 setContentView 之前生效，所以在這裡包 Context。 */
+    /**
+     * v7.0：介面語言覆寫要在 setContentView 之前生效，所以在這裡包 Context。
+     * v7.2：再加一層密度覆寫——先換語言，再依電視解像度校正邏輯寬度，
+     * 這樣 xml 裡的固定 dp 與程式裡算出來的 dp 才會用同一把尺。
+     */
     @Override
     protected void attachBaseContext(Context base) {
-        super.attachBaseContext(Lang.wrap(base));
+        super.attachBaseContext(UiScale.wrap(Lang.wrap(base)));
     }
 
     @Override
@@ -582,6 +586,19 @@ public class MainActivity extends Activity {
         if (s < 0.85f) s = 0.85f;
         if (s > 1.35f) s = 1.35f;
         f = s;
+    }
+
+    /** v7.2：設定頁顯示電視回報的解像度，以及實際生效的邏輯尺寸。 */
+    private String scaleInfoText() {
+        int[] r = UiScale.real(this);
+        int effW = UiScale.effectiveWidthDp(this);
+        Configuration cfg = getResources().getConfiguration();
+        int effH = cfg.screenHeightDp > 0 ? cfg.screenHeightDp : effW * 9 / 16;
+        try {
+            return getString(R.string.scale_info, r[0], r[1], r[2], effW, effH);
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     private int d(float dp) {
@@ -1865,6 +1882,31 @@ public class MainActivity extends Activity {
                         recreate();
                     }
                 });
+
+        // v7.2：依電視解像度自動調介面密度（4K 電視上不再變螞蟻）
+        addOptionRow(getString(R.string.settings_scale),
+                new String[]{getString(R.string.scale_auto), getString(R.string.scale_small),
+                        getString(R.string.scale_normal), getString(R.string.scale_large),
+                        getString(R.string.scale_off)},
+                UiScale.index(this), new OptionCallback() {
+                    @Override
+                    public void onPick(int index) {
+                        if (UiScale.index(MainActivity.this) == index) return;
+                        UiScale.save(MainActivity.this, index);
+                        // 密度是在 attachBaseContext 決定的，只能整個 Activity 重建
+                        prefs.edit().putBoolean(KEY_REOPEN_SETTINGS, true).apply();
+                        recreate();
+                    }
+                });
+
+        TextView scaleInfo = new TextView(this);
+        scaleInfo.setText(scaleInfoText());
+        scaleInfo.setTextSize(10.5f * f);
+        scaleInfo.setTextColor(theme.textDim);
+        scaleInfo.setLineSpacing(d(2), 1f);
+        scaleInfo.setPadding(d(2), d(2), d(2), d(4));
+        settingsBox.addView(scaleInfo);
+
         addOptionRow(getString(R.string.settings_cols),
                 new String[]{getString(R.string.cols_auto), getString(R.string.cols_5),
                         getString(R.string.cols_6), getString(R.string.cols_7)},

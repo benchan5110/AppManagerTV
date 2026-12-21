@@ -11,7 +11,7 @@
 - **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 394 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v7.1（versionCode 11）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v7.2（versionCode 12）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -27,7 +27,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.1.apk`（約 394 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v7.2.apk`（約 394 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 ## 安裝（三種方式，都不需要電腦）
@@ -51,7 +51,7 @@
 | 匯出 APK | 單個或批次，寫到 `Download/AppBackup`，檔名 `名稱_包名.apk` |
 | 安裝 APK | 掃下載夾／USB／AppBackup 或手動選擇，標明「升級／新裝／同版本／降版」 |
 | 管理 | 開啟、系統資訊、強制停止、一鍵清背景、權限清單、卸載、收藏 |
-| 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
+| 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
 | 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載、三重校驗後交系統安裝（可關自動檢查） |
 
@@ -72,11 +72,45 @@
 `createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
 所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
-（English，148 條一一對應），換語言不需要重新編譯資源。
+（English，191 條一一對應），換語言不需要重新編譯資源。
 
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
 
+## 依電視解像度自適應（v7.2 起）
+
+同一個 APK，落到不同電視上介面大小可以差一倍——因為 Android 交出來的「邏輯寬度」不一致：
+1920×1080 面板可能回報 320dpi（＝960dp 寬），也可能回報 240dpi（＝1280dp 寬），
+4K 面板甚至可能回報 1920dp 寬。v7.2 起會在啟動時量一次，然後把密度改寫成合適值。
+
+設定 → **外觀 → 畫面縮放**：
+
+| 選項 | 目標邏輯寬 | 說明 |
+| --- | --- | --- |
+| 自動（預設） | 940~1120dp 之間就唔插手；超出就拉到 1000dp | 4K 電視會由 1920dp 收到 1000dp（介面放大近一倍）；撞到超細邏輯寬的盒子會拉到 940dp，按鈕不再被切 |
+| 偏小 | 1100dp | 想要一屏睇多幾行、字細一點 |
+| 標準 | 1000dp | 固定用標準密度 |
+| 偏大 | 940dp | 字最大（已經是版面能承受的下限，再細就會切走 900dp 設定面板） |
+| 關閉 | — | 完全用電視回報的密度（等於 v7.1 行為） |
+
+設定頁會直接顯示電視回報的數字，例如
+`電視回報 3840×2160 px · 320 dpi → 介面約 1000×563 dp`，出問題時一眼看到實際值。
+
+實作（`UiScale.java`，約 150 行）：
+
+```java
+新dpi = 真實像素寬 × 160 ÷ 目標邏輯寬
+cfg.densityDpi = 新dpi;
+cfg.screenWidthDp / screenHeightDp / smallestScreenWidthDp = 按新密度重算;
+return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過 setContentView
+```
+
+關鍵是**同時**改 `screenWidthDp` 等三個欄位：系統只認 `densityDpi`，不會幫你重算這三個值，
+漏了就會出現「xml 用新密度、程式用舊 dp」的分裂。改完之後 xml 的 `860dp` 面板與程式算的 dp
+終於用同一把尺，`f = widthDp / 960` 那層補償也自然回到 1 附近。
+
+> 這改的是 **App 自己看到的密度**，不是電視的 HDMI 輸出解像度——App 無權改系統顯示模式，
+> 要 4K/1080p 輸出仍然要去電視設定。這樣做的好處是：不論電視輸出什麼，介面比例都一致。
 ## 內建線上更新（v6.1 起，v7.1 重寫）
 
 不用再手動搬 APK 去電視。設定 → 更新 → 開更新面板：
@@ -163,7 +197,7 @@ Configuration；設定頁最上方多了「語言」段，選完 `recreate()` �
 
 原本散落在 `MainActivity`、`AppRepository`、更新模組的中文字串（行首提示、讀取中、
 備份計數、強制停止、詳情 2×2 統計、權限清單、關於頁 changelog、各種錯誤訊息…）
-全部改成資源字串，中英各 148 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
+全部改成資源字串，中英各 191 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
 （`KIND_HTTP` / `KIND_RATE` / `KIND_404` / `KIND_NOVER` / `KIND_NOAPK` / `KIND_EMPTY` / `KIND_PARTIAL`），
 畫面文字才在 UI 執行緒翻成當前語言。
 
@@ -233,8 +267,14 @@ getApplicationEnabledSetting），100 個應用就 300 次，電視 CPU 弱會�
 **圖示非同步 + 世代號。** 獨立單線程 prefetch，延遲 220ms 啟動，`LruCache(160)`；
 快速切分類時舊批次靠世代號自動作廢，不會搶正在顯示的圖示。
 
-**密度自適應。** 電視 dp 寬差異極大（960dp 到 4K 的 1920dp），列數按
-`f = clamp(widthDp / 960, 0.85, 1.35)` 換算，避免小屏擠爆、大屏空曠。
+**密度自適應（v7.2 重做）。** 電視的「邏輯寬度」不受控：同樣 1920×1080 面板，
+有的回報 320dpi（960dp 寬），有的回報 240dpi（1280dp 寬），4K 機甚至可能回報 1920dp 寬。
+v7.1 之前只用 `f = clamp(widthDp / 960, 0.85, 1.35)` 去乘程式裡算的 dp，
+但 xml 裡寫死的 `860dp`／`900dp` 不受影響，結果兩把尺不一致——4K 電視上面板只佔畫面一半、字細到看不清。
+v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java`）：
+`新dpi = 真實像素寬 × 160 ÷ 目標邏輯寬`，同時重填 `screenWidthDp / screenHeightDp / smallestScreenWidthDp`，
+讓 xml 與程式用同一把尺。目標邏輯寬落在 940~1120dp（版面最寬的固定元素是 900dp 設定面板，
+低過 940dp 就會被切），本來就在區間內就完全不插手。
 
 **零依賴的代价。** 沒有 RecyclerView / AppCompat / Material，全部自己用
 `GridView` + `Shapes.java` 生成 drawable。好處是 250 KB、啟動快、無供應鏈風險；
@@ -244,8 +284,9 @@ getApplicationEnabledSetting），100 個應用就 300 次，電視 CPU 弱會�
 
 | 版本 | 重點 |
 | --- | --- |
+| **v7.2** | 依電視解像度自動校正介面密度（4K 不再變螞蟻、細盒子不再被切）、設定頁新增「畫面縮放」並顯示電視回報的 px 與目前 dp |
 | **v7.1** | 線上更新模組重寫（filesDir + 續傳 + 位元數／sha256／解析三重校驗、PackageInstaller session 安裝、失敗有原因）、全新更新面板（版本對比／Release 說明／進度／取消） |
-| **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 148 條）、換新圖示與電視橫幅 |
+| **v7.0** | 介面語言切換（繁中／English／跟隨系統）、全體文案搬出 Java（中英各 191 條）、換新圖示與電視橫幅 |
 | **v6.2** | 修 9 個 BUG：APK 版本誤判、Android 10~12 讀取權限、更新下載校驗、安裝層在 540dp 電視被切、chip 顏色、舊機「已停用」空白 |
 | **v6.1** | 內建線上更新（查 GitHub Releases、一鍵下載覆蓋安裝），首次引入 `INTERNET` |
 | **v6.0** | 修 Android 11+ 安裝通道失效；三入口並存（MediaStore／File 掃描／手動選擇）、APK 版本關係標註、應用大小排行 |
@@ -332,8 +373,8 @@ AndroidManifest.xml
 build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、主題、繁體中文字串（148 條）
-res/values-en/strings.xml     # English 字串（148 條，與中文一一對應）
+res/values/*                  # 顏色、主題、繁體中文字串（191 條）
+res/values-en/strings.xml     # English 字串（191 條，與中文一一對應）
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
@@ -352,6 +393,7 @@ src/com/doubao/tvappmanager/
   Updater.java        查 Releases（含快取／markdown 清理）、續傳下載、三重校驗（v7.1 取代 UpdateChecker）
   InstallReceiver.java  PackageInstaller 成敗回報 → 可翻譯的 toast（v7.1 新增）
   Lang.java           介面語言覆寫（AUTO／ZH／EN + Configuration 包裝，v7.0 新增）
+  UiScale.java        依電視真實解像度改寫 Resources 密度（v7.2 新增）
   App.java            Application，attachBaseContext 套語言（v7.0 新增）
 ```
 
@@ -362,7 +404,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v7.1.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v7.2.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -376,10 +418,10 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 
 ```bash
 # 先改 AndroidManifest.xml 的 versionCode / versionName
-git commit -am "v7.1: ..."
+git commit -am "v7.2: ..."
 git push
-git tag -a v7.1 -m "v7.1"
-git push origin v7.1
+git tag -a v7.2 -m "v7.2"
+git push origin v7.2
 ```
 
 ## 已知限制
@@ -397,6 +439,9 @@ git push origin v7.1
   被限流或斷網時退回 24 小時內的舊資料，所以多數情況不會再見到紅字；真的撞上等一小時即恢復
 - `PackageInstaller` session 這條路未上機驗證：理論上 API 21+ 全支援，但個別 TV 廠商精簡過的
   安裝器可能拒收，程式已在失敗時自動退回舊的 `ACTION_VIEW` 路線
+- **密度覆寫（v7.2）只在程式層面驗過**：`densityDpi` 改寫靠 `createConfigurationContext`，
+  理論上 API 17+ 全部支援，但個別廠商 ROM 可能忽略 `screenWidthDp` 覆寫，出現「字大了但版面沒跟著」。
+  若真的遇到，設定 → 外觀 → 畫面縮放 選「關閉」即時回到舊行為，唔會令 App 用不到
 - `debug.keystore` 是公開的，只適合自用與側載；上架商店前必須換私鑰（換了就不能覆蓋升級，要先卸載）
 
 ## 與原版 App 的關係
