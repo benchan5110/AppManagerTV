@@ -345,6 +345,14 @@ public final class PushCenter {
 
         String sub = path.length() > base.length() ? path.substring(base.length()) : "/";
 
+        // v9.4：手機頁查「電視那邊裝成未」。取安裝日誌最後幾行，失敗原因直接顯示在手機上，
+        // 不用回頭看電視螢幕那一閃即逝的 toast。
+        if ("GET".equals(method) && "/status".equals(sub)) {
+            String tail = InstallLog.tail(ctx, 8);
+            sendJson(out, 200, "{\"ok\":true,\"log\":\"" + jsonEscape(tail) + "\"}");
+            return;
+        }
+
         if ("GET".equals(method) || "HEAD".equals(method)) {
             byte[] b = page("推送中心", "把檔案推上電視", uploadForm()).getBytes("UTF-8");
             send(out, 200, "text/html; charset=utf-8", b);
@@ -448,6 +456,8 @@ public final class PushCenter {
 
         final File ff = dst;
         final boolean fapk = apk;
+        InstallLog.add(ctx, "recv", fname + " · " + got + " B"
+                + (chunked ? " (chunked)" : " (len=" + len + ")"));
         main.post(new Runnable() {
             @Override
             public void run() {
@@ -731,10 +741,13 @@ public final class PushCenter {
                 + "<progress id=p value=0 max=100 style='display:none'></progress>"
                 + "<p class=hint id=h>手機要同電視同一個 Wi-Fi。上傳完電視會自動彈安裝器。</p>"
                 + "</div><div class=card id=log></div>"
+                + "<div class=card><p class=hint style='margin:0 0 8px'>電視那邊的安裝狀態（自動更新）</p>"
+                + "<pre id=st style='white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.5;margin:0;opacity:.85'></pre></div>"
                 + "<script>"
+                + "var B=location.pathname.replace(/\\/$/,'');"
                 + "var f=document.getElementById('f'),go=document.getElementById('go'),"
                 + "pk=document.getElementById('pick'),h=document.getElementById('h'),"
-                + "pr=document.getElementById('p'),lg=document.getElementById('log');"
+                + "pr=document.getElementById('p'),lg=document.getElementById('log'),st=document.getElementById('st');"
                 + "f.onchange=function(){if(f.files.length){pk.textContent='已揀 '+f.files.length+' 個檔案';"
                 + "go.disabled=false;}else{pk.textContent='點一下揀 APK／圖片';go.disabled=true;}};"
                 + "function add(t,c){var d=document.createElement('div');d.className='item '+c;d.textContent=t;"
@@ -747,14 +760,20 @@ public final class PushCenter {
                 + "if(t==='no-length')return '手機冇報檔案大小，請換用 Chrome／Safari 再試';"
                 + "if(x.status===403)return '連結已失效，請在電視上重新掃碼';"
                 + "return 'HTTP '+x.status;}"
+                + "function poll(){var r=new XMLHttpRequest();r.open('GET',B+'/status');"
+                + "r.onload=function(){try{var j=JSON.parse(r.responseText);"
+                + "if(j&&typeof j.log==='string'&&j.log){st.textContent=j.log;}}catch(e){}};"
+                + "try{r.send();}catch(e){}}"
+                + "poll();setInterval(poll,2500);"
                 + "go.onclick=function(){var fs=Array.prototype.slice.call(f.files);go.disabled=true;pr.style.display='block';"
                 + "var i=0;(function next(){if(i>=fs.length){go.disabled=false;h.textContent='全部完成。可以再揀檔。';pr.style.display='none';return;}"
-                + "var file=fs[i++];var x=new XMLHttpRequest();x.open('POST',location.pathname.replace(/\\/$/,'')+'/up');"
+                + "var file=fs[i++];var x=new XMLHttpRequest();x.open('POST',B+'/up');"
                 + "x.setRequestHeader('X-File-Name',encodeURIComponent(file.name));"
                 + "x.setRequestHeader('Content-Type','application/octet-stream');"
                 + "x.upload.onprogress=function(e){if(e.lengthComputable){var pc=Math.round(e.loaded*100/e.total);"
                 + "pr.value=pc;h.textContent=file.name+' · '+pc+'%';}};"
-                + "x.onload=function(){var ok=x.status===200;add((ok?'✓ ':'✗ ')+file.name+(ok?'  已送到電視':'  '+why(x)),ok?'ok':'bad');next();};"
+                + "x.onload=function(){var ok=x.status===200;add((ok?'✓ ':'✗ ')+file.name+(ok?'  已送到電視':'  '+why(x)),ok?'ok':'bad');"
+                + "if(ok)setTimeout(poll,700);next();};"
                 + "x.onerror=function(){if(!file._r){file._r=1;add('… '+file.name+'  連線中斷，自動重試一次','dim');i--;setTimeout(next,800);return;}"
                 + "add('✗ '+file.name+'  連線中斷（重試後仍失敗，請確認電視仍在推送頁、手機同一個 Wi-Fi）','bad');next();};"
                 + "x.send(file);})()};"

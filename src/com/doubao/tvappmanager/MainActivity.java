@@ -1514,9 +1514,17 @@ public class MainActivity extends Activity {
             if (installBySession(file, pkg)) return;
         }
 
+        // session 都開唔成（少數 ROM 封了）才退回系統安裝器。
+        // v9.4：API 29 起改交公共 Downloads（MediaProvider）那份，唔用自己的 provider
+        // —— 我們一退到背景就有機會被電視殺掉，安裝器讀唔到 fd 就報 parse error。
+        Uri fallback = uri;
+        if (file != null && Build.VERSION.SDK_INT >= 29) {
+            Uri pub = SafeInstall.exportToDownloads(this, file, file.getName());
+            if (pub != null) fallback = pub;
+        }
         try {
             Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.setDataAndType(fallback, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Throwable t) {
@@ -3087,6 +3095,7 @@ private void checkUpdate(final boolean userInitiated) {
         PackageInstaller.Session session = null;
         InputStream in = null;
         OutputStream out = null;
+        int id = -1;
         try {
             PackageInstaller installer = getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params =
@@ -3094,20 +3103,36 @@ private void checkUpdate(final boolean userInitiated) {
             // v9.2：裝第三方的 APK 時用該 APK 自己的包名（系統靠它判斷覆蓋／降版），
             // 只有裝自己才用 Updater.PKG。
             if (pkgName != null && pkgName.length() > 0) params.setAppPackageName(pkgName);
-            int id = installer.createSession(params);
+            id = installer.createSession(params);
             InstallLog.add(this, "session", "createSession id=" + id + " · pkg=" + pkgName
                     + " · " + apk.getName() + " · " + apk.length() + " B");
             session = installer.openSession(id);
             in = new FileInputStream(apk);
             out = session.openWrite("base.apk", 0, apk.length());
             byte[] buf = new byte[64 * 1024];
+            long total = 0;
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            session.fsync(out);
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                total += n;
+            }
+            // v9.4 關鍵修正：openWrite 拿到的是管道／socket 一類的 fd，對它 fsync 會拋
+            // IOException(EINVAL)。v9.2 把 fsync 放在這個 try 裡，一拋就整個 session 作廢、
+            // 退回舊的 ACTION_VIEW，於是又見到安裝器那句 "problem parsing the package"。
+            // fsync 只是「早點落盤」，失敗不算數，這裡吞掉。
+            try { out.flush(); } catch (Throwable ignored) { }
+            try { session.fsync(out); } catch (Throwable fsyncIgnored) {
+                InstallLog.add(this, "session", "fsync 略過（" + fsyncIgnored.getMessage() + "）");
+            }
             out.close();
             out = null;
             in.close();
             in = null;
+            if (total != apk.length()) {
+                InstallLog.add(this, "session", "寫入 " + total + " B ≠ 檔案 " + apk.length() + " B，放棄");
+                abandon(installer, session);
+                return false;
+            }
 
             Intent status = new Intent(this, InstallReceiver.class);
             status.setAction(InstallReceiver.ACTION);
@@ -3120,16 +3145,28 @@ private void checkUpdate(final boolean userInitiated) {
             session.commit(pending.getIntentSender());
             session.close();
             session = null;
-            InstallLog.add(this, "session", "commit 已交系統");
+            InstallLog.add(this, "session", "commit 已交系統 " + total + " B");
             return true;
+        } catch (SecurityException se) {
+            // 未開「安裝未知來源」時，createSession / commit 會拋這個
+            InstallLog.add(this, "session", "SecurityException：" + se.getMessage());
+            abandon(null, session);
+            return false;
         } catch (Throwable t) {
             InstallLog.add(this, "session", "開 session 失敗：" + t.getClass().getSimpleName()
                     + (t.getMessage() == null ? "" : (" · " + t.getMessage())));
             try { if (in != null) in.close(); } catch (Throwable ignored) { }
             try { if (out != null) out.close(); } catch (Throwable ignored) { }
-            try { if (session != null) session.close(); } catch (Throwable ignored) { }
+            abandon(null, session);
             return false;
         }
+    }
+
+    /** 放棄一個 session（不留殘骸，免得佔住安裝器的名額）。 */
+    private static void abandon(PackageInstaller installer, PackageInstaller.Session session) {
+        if (session == null) return;
+        try { session.abandon(); } catch (Throwable ignored) { }
+        try { session.close(); } catch (Throwable ignored) { }
     }
 
     private void openReleasePage() {
@@ -3796,8 +3833,8 @@ private void checkUpdate(final boolean userInitiated) {
                 return;
             }
         }
-        // 另存一份到 Downloads/AppManagerTV，方便日後重裝
-        SafeInstall.exportToDownloads(this, f, name);
+        // 另存一份到 Downloads/AppManagerTV，方便日後重裝，也是安裝器的最後備援
+        Uri pub = SafeInstall.exportToDownloads(this, f, name);
 
         // v9.3：先在自己的外部目錄留一份副本再裝。部分電視把 cacheDir 的檔案當成
         // 「可能隨時被清」，交去安裝器時只抄到一部分；用外部目錄那份最穩。
@@ -3814,8 +3851,8 @@ private void checkUpdate(final boolean userInitiated) {
             return;
         }
         if (!installBySession(copy, r.pkgName)) {
-            // session 都開不成（少數 ROM 封了）才退回系統安裝器
-            installUri(ApkProvider.uriFor(copy));
+            // session 都開不成（少數 ROM 封了）才退回系統安裝器；優先用公共 Downloads 那份
+            installUri(pub != null ? pub : ApkProvider.uriFor(copy));
         }
     }
 

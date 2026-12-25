@@ -37,6 +37,39 @@ public final class InstallLog {
         } catch (Throwable ignored) { }
     }
 
+    /** 讀最後 {@code lines} 行（給手機頁的「電視安裝狀態」用）。沒有日誌回空字串。 */
+    public static String tail(Context ctx, int lines) {
+        try {
+            File f = file(ctx);
+            if (!f.isFile() || f.length() == 0) return "";
+            byte[] all = new byte[(int) Math.min(f.length(), MAX_CHARS)];
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            try {
+                in.skip(Math.max(0, f.length() - all.length));
+                int off = 0;
+                int n;
+                while (off < all.length && (n = in.read(all, off, all.length - off)) > 0) off += n;
+                if (off < all.length) {
+                    byte[] cut = new byte[off];
+                    System.arraycopy(all, 0, cut, 0, off);
+                    all = cut;
+                }
+            } finally {
+                in.close();
+            }
+            String s = new String(all, "UTF-8");
+            int from = s.length();
+            for (int i = 0; i < lines; i++) {
+                int p = s.lastIndexOf('\n', from - 2);
+                if (p < 0) { from = 0; break; }
+                from = p + 1;
+            }
+            return s.substring(Math.max(0, from));
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     public static void add(Context ctx, String tag, String text) {
         if (ctx == null) return;
         String line = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new Date())
