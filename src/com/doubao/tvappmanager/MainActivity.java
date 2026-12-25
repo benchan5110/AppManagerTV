@@ -3095,6 +3095,8 @@ private void checkUpdate(final boolean userInitiated) {
             // 只有裝自己才用 Updater.PKG。
             if (pkgName != null && pkgName.length() > 0) params.setAppPackageName(pkgName);
             int id = installer.createSession(params);
+            InstallLog.add(this, "session", "createSession id=" + id + " · pkg=" + pkgName
+                    + " · " + apk.getName() + " · " + apk.length() + " B");
             session = installer.openSession(id);
             in = new FileInputStream(apk);
             out = session.openWrite("base.apk", 0, apk.length());
@@ -3118,8 +3120,11 @@ private void checkUpdate(final boolean userInitiated) {
             session.commit(pending.getIntentSender());
             session.close();
             session = null;
+            InstallLog.add(this, "session", "commit 已交系統");
             return true;
         } catch (Throwable t) {
+            InstallLog.add(this, "session", "開 session 失敗：" + t.getClass().getSimpleName()
+                    + (t.getMessage() == null ? "" : (" · " + t.getMessage())));
             try { if (in != null) in.close(); } catch (Throwable ignored) { }
             try { if (out != null) out.close(); } catch (Throwable ignored) { }
             try { if (session != null) session.close(); } catch (Throwable ignored) { }
@@ -3769,6 +3774,8 @@ private void checkUpdate(final boolean userInitiated) {
 
     private void handlePushedApk(final File f, String name) {
         SafeInstall.Result r = SafeInstall.inspectAny(this, f);
+        InstallLog.add(this, "push", "收到 " + name + " · " + f.length() + " B · 檢查=" + r.code
+                + (r.ok() ? (" · " + r.pkgName + " v" + r.versionName + " (" + r.versionCode + ")") : (" · " + r.detail)));
         if (!r.ok()) {
             String why = safeErrorText(r);
             toast(getString(R.string.push_bad_apk, why));
@@ -3791,9 +3798,51 @@ private void checkUpdate(final boolean userInitiated) {
         }
         // 另存一份到 Downloads/AppManagerTV，方便日後重裝
         SafeInstall.exportToDownloads(this, f, name);
+
+        // v9.3：先在自己的外部目錄留一份副本再裝。部分電視把 cacheDir 的檔案當成
+        // 「可能隨時被清」，交去安裝器時只抄到一部分；用外部目錄那份最穩。
+        File copy = copyToInstallDir(f, name);
+        if (copy == null) copy = f;
+
         pushLog(getString(R.string.push_log_install, r.pkgName, r.versionName));
         toast(getString(R.string.push_installing, r.pkgName, r.versionName));
-        installUri(ApkProvider.uriFor(f));
+        pushLog(getString(R.string.push_log_hint));
+        if (!canInstallApk()) {
+            pendingInstallUri = ApkProvider.uriFor(copy);
+            toast(getString(R.string.install_unknown_toast));
+            gotoToggleUnknownSource();
+            return;
+        }
+        if (!installBySession(copy, r.pkgName)) {
+            // session 都開不成（少數 ROM 封了）才退回系統安裝器
+            installUri(ApkProvider.uriFor(copy));
+        }
+    }
+
+    /** 把收到的 APK 複製到 {@code externalFilesDir/apk}，回傳副本；失敗回 null。 */
+    private File copyToInstallDir(File src, String name) {
+        try {
+            File dir = new File(getExternalFilesDir(null), "apk");
+            if (!dir.isDirectory() && !dir.mkdirs()) return null;
+            String safe = name == null || name.length() == 0 ? "push.apk" : name;
+            File dst = new File(dir, safe);
+            if (dst.exists() && dst.length() == src.length()) return dst;
+            InputStream in = new FileInputStream(src);
+            OutputStream out = new FileOutputStream(dst);
+            try {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.flush();
+            } finally {
+                try { in.close(); } catch (Throwable ignored) { }
+                try { out.close(); } catch (Throwable ignored) { }
+            }
+            return dst;
+        } catch (Throwable t) {
+            InstallLog.add(this, "copy", t.getClass().getSimpleName() + ": " + t.getMessage());
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------ v9.0 桌面管理

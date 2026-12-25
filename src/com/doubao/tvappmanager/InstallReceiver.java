@@ -25,6 +25,7 @@ public class InstallReceiver extends BroadcastReceiver {
         if (intent == null) return;
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        InstallLog.add(ctx, "result", "STATUS=" + status + (msg == null ? "" : (" · " + msg)));
 
         if (status == PackageInstaller.STATUS_SUCCESS) {
             // 更新自己時進程通常已被取代，這個 toast 多數看不到；舊機/自裝其他包時才有用
