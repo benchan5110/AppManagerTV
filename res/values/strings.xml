@@ -290,6 +290,7 @@
     <string name="push_sub">手機同電視連同一個 Wi-Fi，掃下面的碼，揀 APK 就自動傳上電視並彈安裝器。連結帶隨機碼，掃唔到這個碼的裝置傳唔上。</string>
     <string name="push_starting">正在啟動服務…</string>
     <string name="push_ready">服務已開 · 端口 %1$d · 等手機連接</string>
+<string name="push_alt">其他網址（電視有多個網絡時，逐個試）：</string>
     <string name="push_receiving">接收中：%1$s</string>
     <string name="push_fail">服務起唔到（%1$s）</string>
     <string name="push_fail_log">服務起唔到：%1$s（多數係冇連 Wi-Fi，或者端口被佔）</string>

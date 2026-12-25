@@ -63,7 +63,15 @@ public final class PushCenter {
     public static final int PORT_START = 8080;
     private static final int PORT_TRIES = 20;
     private static final long MAX_BYTES = 300L * 1024L * 1024L;
-    private static final int MAX_CLIENTS = 4;
+    /**
+     * 同時連線上限。手機瀏覽器開一頁就會先開幾條 preconnect／keep-alive socket 並閒置十幾秒，
+     * 名額太細（v9.0 是 4）會令真正那條上傳連線被即時 close，手機端只見到「連線中斷」。
+     */
+    private static final int MAX_CLIENTS = 24;
+    /** 讀請求行的等待上限；空閒的 preconnect socket 不應該佔住名額太久。 */
+    private static final int TIMEOUT_HEAD = 12000;
+    /** 開始收檔案之後放寬，慢速 Wi-Fi 大檔也不會被切。 */
+    private static final int TIMEOUT_BODY = 120000;
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -81,7 +89,13 @@ public final class PushCenter {
     }
 
     public String url() {
-        return ip.length() == 0 ? "" : "http://" + ip + ":" + port + "/" + token;
+        return urlFor(ip);
+    }
+
+    /** 同一條連結換成另一個網卡位址（v9.1：電視有多網卡時的後備網址）。 */
+    public String urlFor(String host) {
+        if (host == null || host.length() == 0 || token.length() == 0) return "";
+        return "http://" + host + ":" + port + "/" + token;
     }
 
     public int port() {
@@ -281,7 +295,7 @@ public final class PushCenter {
     // ------------------------------------------------------------------ 單個請求
 
     private void handle(Socket s, Listener l) throws Exception {
-        s.setSoTimeout(30000);
+        s.setSoTimeout(TIMEOUT_HEAD);
         InputStream raw = s.getInputStream();
         BufferedInputStream in = new BufferedInputStream(raw, 16384);
         OutputStream out = s.getOutputStream();
@@ -305,6 +319,14 @@ public final class PushCenter {
             int c = line.indexOf(':');
             if (c > 0) hd.put(line.substring(0, c).trim().toLowerCase(), line.substring(c + 1).trim());
         }
+
+        // 部分客戶端會先問一句 Expect: 100-continue，不回就一直乾等，手機端看起來就是「卡住冇反應」。
+        String expect = hd.get("expect");
+        if (expect != null && expect.toLowerCase().contains("100-continue")) {
+            out.write("HTTP/1.1 100 Continue\r\n\r\n".getBytes("UTF-8"));
+            out.flush();
+        }
+        s.setSoTimeout(TIMEOUT_BODY);
 
         if ("/favicon.ico".equals(path)) {
             send(out, 204, "text/plain", new byte[0]);
@@ -346,11 +368,15 @@ public final class PushCenter {
         } catch (Throwable t) {
             len = -1;
         }
-        if (len <= 0) {
+        String te = hd.get("transfer-encoding");
+        boolean chunked = te != null && te.toLowerCase().contains("chunked");
+        // v9.1：有客戶端（部分手機瀏覽器／掃碼 App 內建 webview）用 chunked 而唔報 Content-Length，
+        // v9.0 直接回 no-length，手機只見到「上傳失敗」。現在兩者都收。
+        if (!chunked && len <= 0) {
             sendJson(out, 400, "{\"ok\":false,\"err\":\"no-length\"}");
             return;
         }
-        if (len > MAX_BYTES) {
+        if (!chunked && len > MAX_BYTES) {
             sendJson(out, 413, "{\"ok\":false,\"err\":\"too-large\"}");
             return;
         }
@@ -382,22 +408,39 @@ public final class PushCenter {
         if (!dir.isDirectory()) dir.mkdirs();
         File dst = new File(dir, apk ? uniqueApk(dir, name) : name);
         FileOutputStream fo = new FileOutputStream(dst);
-        long left = len;
         long got = 0;
+        boolean shortRead = false;
+        boolean tooBig = false;
         byte[] buf = new byte[64 * 1024];
         try {
-            while (left > 0) {
-                int r = in.read(buf, 0, (int) Math.min(buf.length, left));
-                if (r < 0) break;
-                fo.write(buf, 0, r);
-                left -= r;
-                got += r;
+            if (chunked) {
+                got = copyChunked(in, fo, buf);
+                if (got < 0) {
+                    shortRead = true;
+                    got = -got;
+                }
+                if (got > MAX_BYTES) tooBig = true;
+            } else {
+                long left = len;
+                while (left > 0) {
+                    int r = in.read(buf, 0, (int) Math.min(buf.length, left));
+                    if (r < 0) break;
+                    fo.write(buf, 0, r);
+                    left -= r;
+                    got += r;
+                }
+                if (left > 0) shortRead = true;
             }
             fo.flush();
         } finally {
             try { fo.close(); } catch (Throwable ignored) { }
         }
-        if (left > 0) {
+        if (tooBig) {
+            dst.delete();
+            sendJson(out, 413, "{\"ok\":false,\"err\":\"too-large\"}");
+            return;
+        }
+        if (shortRead || got <= 0) {
             dst.delete();
             sendJson(out, 400, "{\"ok\":false,\"err\":\"short\"}");
             return;
@@ -413,6 +456,58 @@ public final class PushCenter {
             }
         });
         sendJson(out, 200, "{\"ok\":true,\"name\":\"" + jsonEscape(fname) + "\",\"bytes\":" + got + "}");
+    }
+
+    /**
+     * 讀 {@code Transfer-Encoding: chunked} 的 body 並寫入 {@code fo}（v9.1）。
+     *
+     * @return 成功時為已寫入位元數；中途斷開時回傳負數（絕對值為已收到位元數）
+     */
+    private static long copyChunked(InputStream in, OutputStream fo, byte[] buf) throws Exception {
+        long total = 0;
+        while (true) {
+            String line = readLine(in, 128);
+            if (line == null) return -total;
+            int semi = line.indexOf(';');
+            if (semi >= 0) line = line.substring(0, semi);
+            line = line.trim();
+            if (line.length() == 0) continue;
+            long size;
+            try {
+                size = Long.parseLong(line, 16);
+            } catch (Throwable t) {
+                return -total;
+            }
+            if (size == 0) {
+                // 尾部的 trailer 段，讀到空行為止
+                while (true) {
+                    String tail = readLine(in, 8192);
+                    if (tail == null || tail.length() == 0) break;
+                }
+                return total;
+            }
+            if (total + size > MAX_BYTES) {
+                // 超過上限：照樣讀完（否則客戶端只見到斷線，唔知係太大）
+                long drop = size;
+                while (drop > 0) {
+                    int r = in.read(buf, 0, (int) Math.min(buf.length, drop));
+                    if (r < 0) return -(total + (size - drop));
+                    drop -= r;
+                }
+                total += size;
+                readLine(in, 8);
+                continue;
+            }
+            long left = size;
+            while (left > 0) {
+                int r = in.read(buf, 0, (int) Math.min(buf.length, left));
+                if (r < 0) return -(total + (size - left));
+                fo.write(buf, 0, r);
+                left -= r;
+                total += r;
+            }
+            readLine(in, 8); // 每塊之後的 CRLF
+        }
     }
 
     // ------------------------------------------------------------------ 工具
@@ -492,9 +587,20 @@ public final class PushCenter {
         return b.toString();
     }
 
-    /** 找本機在區網的 IPv4（優先 wlan / eth）。 */
+    /** 找本機在區網的 IPv4（優先 wlan / eth），只回第一個。 */
     public static String localIp() {
-        String best = "";
+        java.util.List<String> all = localIps();
+        return all.size() == 0 ? "" : all.get(0);
+    }
+
+    /**
+     * 所有可用的區網 IPv4（v9.1）。電視同時接有線與無線、或者有 VPN／虛擬網卡時，
+     * v9.0 只會盲揀一條，揀中手機去不到那個網段就等於掃碼開不到頁；
+     * 這裡全部列出，第一條仍然是最可能的，其餘在電視介面上寫出來當後備。
+     */
+    public static java.util.List<String> localIps() {
+        java.util.List<String> lan = new java.util.ArrayList<String>();
+        java.util.List<String> other = new java.util.ArrayList<String>();
         try {
             Enumeration<NetworkInterface> list = NetworkInterface.getNetworkInterfaces();
             while (list != null && list.hasMoreElements()) {
@@ -502,6 +608,7 @@ public final class PushCenter {
                 try {
                     if (!ni.isUp() || ni.isLoopback()) continue;
                     String nn = ni.getName() == null ? "" : ni.getName().toLowerCase();
+                    boolean wired = nn.startsWith("wlan") || nn.startsWith("eth");
                     Enumeration<java.net.InetAddress> addrs = ni.getInetAddresses();
                     while (addrs != null && addrs.hasMoreElements()) {
                         java.net.InetAddress a = addrs.nextElement();
@@ -510,19 +617,29 @@ public final class PushCenter {
                         if (h == null || h.length() == 0) continue;
                         if (h.indexOf(':') >= 0 || h.indexOf('%') >= 0) continue;
                         if (h.startsWith("127.") || h.startsWith("169.254.")) continue;
-                        boolean priv = h.startsWith("192.168.") || h.startsWith("10.")
-                                || h.startsWith("172.16.") || h.startsWith("172.17.")
-                                || h.startsWith("172.18.") || h.startsWith("172.19.")
-                                || h.startsWith("172.2") || h.startsWith("172.30.")
-                                || h.startsWith("172.31.");
-                        if (!priv) continue;
-                        if (nn.startsWith("wlan") || nn.startsWith("eth")) return h;
-                        if (best.length() == 0) best = h;
+                        if (!isPrivate(h)) continue;
+                        java.util.List<String> dst = wired ? lan : other;
+                        if (!dst.contains(h) && !lan.contains(h) && !other.contains(h)) dst.add(h);
                     }
                 } catch (Throwable ignored) { }
             }
         } catch (Throwable ignored) { }
-        return best;
+        lan.addAll(other);
+        return lan;
+    }
+
+    /** 只認私網段，避免把公網 IP／運營商位址畫進 QR。 */
+    private static boolean isPrivate(String h) {
+        if (h.startsWith("192.168.") || h.startsWith("10.")) return true;
+        if (!h.startsWith("172.")) return false;
+        int dot = h.indexOf('.', 4);
+        if (dot < 0) return false;
+        try {
+            int second = Integer.parseInt(h.substring(4, dot));
+            return second >= 16 && second <= 31;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private void postFail(final Listener l, final String why) {
@@ -622,6 +739,14 @@ public final class PushCenter {
                 + "go.disabled=false;}else{pk.textContent='點一下揀 APK／圖片';go.disabled=true;}};"
                 + "function add(t,c){var d=document.createElement('div');d.className='item '+c;d.textContent=t;"
                 + "lg.appendChild(d);}"
+                + "function why(x){var t='';try{t=(JSON.parse(x.responseText)||{}).err||'';}catch(e){t='';}"
+                + "if(x.status===413||t==='too-large')return '檔案太大（上限 300 MB）';"
+                + "if(t==='no-name')return '收唔到檔名，請用頁面上面嗰個按鈕揀檔';"
+                + "if(t==='unsupported')return '只收 APK 或圖片';"
+                + "if(t==='short')return '傳輸中斷，檔案唔完整，請再傳一次';"
+                + "if(t==='no-length')return '手機冇報檔案大小，請換用 Chrome／Safari 再試';"
+                + "if(x.status===403)return '連結已失效，請在電視上重新掃碼';"
+                + "return 'HTTP '+x.status;}"
                 + "go.onclick=function(){var fs=Array.prototype.slice.call(f.files);go.disabled=true;pr.style.display='block';"
                 + "var i=0;(function next(){if(i>=fs.length){go.disabled=false;h.textContent='全部完成。可以再揀檔。';pr.style.display='none';return;}"
                 + "var file=fs[i++];var x=new XMLHttpRequest();x.open('POST',location.pathname.replace(/\\/$/,'')+'/up');"
@@ -629,8 +754,9 @@ public final class PushCenter {
                 + "x.setRequestHeader('Content-Type','application/octet-stream');"
                 + "x.upload.onprogress=function(e){if(e.lengthComputable){var pc=Math.round(e.loaded*100/e.total);"
                 + "pr.value=pc;h.textContent=file.name+' · '+pc+'%';}};"
-                + "x.onload=function(){var ok=x.status===200;add((ok?'✓ ':'✗ ')+file.name+(ok?'  已送到電視':'  '+x.responseText),ok?'ok':'bad');next();};"
-                + "x.onerror=function(){add('✗ '+file.name+'  連線中斷','bad');next();};"
+                + "x.onload=function(){var ok=x.status===200;add((ok?'✓ ':'✗ ')+file.name+(ok?'  已送到電視':'  '+why(x)),ok?'ok':'bad');next();};"
+                + "x.onerror=function(){if(!file._r){file._r=1;add('… '+file.name+'  連線中斷，自動重試一次','dim');i--;setTimeout(next,800);return;}"
+                + "add('✗ '+file.name+'  連線中斷（重試後仍失敗，請確認電視仍在推送頁、手機同一個 Wi-Fi）','bad');next();};"
                 + "x.send(file);})()};"
                 + "</script>";
     }

@@ -246,6 +246,7 @@ public class MainActivity extends Activity {
     private QrView pushQr;
     private TextView tvPushUrl;
     private TextView tvPushStatus;
+    private TextView tvPushAlt;
     private TextView tvPushLog;
     private final StringBuilder pushLogBuf = new StringBuilder();
 
@@ -3544,7 +3545,8 @@ private void checkUpdate(final boolean userInitiated) {
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         pushQr = new QrView(this);
-        row.addView(pushQr, new LinearLayout.LayoutParams(d(240), d(240)));
+        // v9.1：240dp 的碼在 1080p 電視上每個模組只有幾 px，隔一米好難掃，放大到 320dp。
+        row.addView(pushQr, new LinearLayout.LayoutParams(d(320), d(320)));
 
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
@@ -3565,6 +3567,14 @@ private void checkUpdate(final boolean userInitiated) {
         tvPushStatus.setTextColor(theme.accent);
         tvPushStatus.setPadding(0, d(10), 0, 0);
         right.addView(tvPushStatus);
+
+        tvPushAlt = new TextView(this);
+        tvPushAlt.setTextSize(10.5f * f);
+        tvPushAlt.setTextColor(theme.textDim);
+        tvPushAlt.setLineSpacing(d(2), 1f);
+        tvPushAlt.setPadding(0, d(8), 0, 0);
+        tvPushAlt.setVisibility(View.GONE);
+        right.addView(tvPushAlt);
 
         tvPushLog = new TextView(this);
         tvPushLog.setTextSize(11f * f);
@@ -3621,6 +3631,10 @@ private void checkUpdate(final boolean userInitiated) {
         if (pushQr != null) pushQr.setQr(null);
         if (tvPushUrl != null) tvPushUrl.setText(R.string.push_starting);
         if (tvPushStatus != null) tvPushStatus.setText("");
+        if (tvPushAlt != null) {
+            tvPushAlt.setText("");
+            tvPushAlt.setVisibility(View.GONE);
+        }
         if (tvPushLog != null) tvPushLog.setText("");
 
         pushCenter.start(new PushCenter.Listener() {
@@ -3636,6 +3650,25 @@ private void checkUpdate(final boolean userInitiated) {
                     }
                 }
                 if (tvPushStatus != null) tvPushStatus.setText(getString(R.string.push_ready, port));
+                if (tvPushAlt != null) {
+                    StringBuilder alt = new StringBuilder();
+                    java.util.List<String> all = PushCenter.localIps();
+                    for (int i = 0; i < all.size(); i++) {
+                        String host = all.get(i);
+                        if (host == null || host.equals(ip)) continue;
+                        String u = pushCenter == null ? "" : pushCenter.urlFor(host);
+                        if (u.length() == 0) continue;
+                        if (alt.length() > 0) alt.append('\n');
+                        alt.append(u);
+                    }
+                    if (alt.length() > 0) {
+                        tvPushAlt.setText(getString(R.string.push_alt) + "\n" + alt.toString());
+                        tvPushAlt.setVisibility(View.VISIBLE);
+                    } else {
+                        tvPushAlt.setVisibility(View.GONE);
+                        tvPushAlt.setText("");
+                    }
+                }
             }
 
             @Override

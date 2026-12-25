@@ -288,6 +288,7 @@
     <string name="push_sub">Phone and TV on the same Wi-Fi: scan the code, pick an APK, and it uploads to the TV and opens the installer. The link carries a random token, so other devices cannot upload.</string>
     <string name="push_starting">Starting server…</string>
     <string name="push_ready">Server up · port %1$d · waiting for phone</string>
+<string name="push_alt">Other addresses (try each if the TV is on more than one network):</string>
     <string name="push_receiving">Receiving: %1$s</string>
     <string name="push_fail">Server failed (%1$s)</string>
     <string name="push_fail_log">Server failed: %1$s (usually no Wi-Fi or port taken)</string>
