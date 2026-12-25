@@ -183,6 +183,12 @@ public final class SettingsBackup {
 
     // ------------------------------------------------------------------ 落地
 
+    /** v9.0：把任意純文字（例如設備診斷報告）寫到 Downloads/AppManagerTV/。 */
+    public static String exportText(Context ctx, String name, String content, String mime) {
+        if (name == null || name.length() == 0 || content == null) return null;
+        return writeText(ctx, name, content, mime == null ? "text/plain" : mime) ? name : null;
+    }
+
     private static boolean writeText(Context ctx, String name, String content, String mime) {
         File tmp = new File(ctx.getCacheDir(), "export.tmp");
         OutputStream fo = null;

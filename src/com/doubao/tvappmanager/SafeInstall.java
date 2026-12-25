@@ -64,6 +64,7 @@ public final class SafeInstall {
         public int versionCode = 0;
         public long bytes = 0;
         public String signerSha = "";
+        public String pkgName = "";
 
         public boolean ok() {
             return code == OK;
@@ -140,6 +141,7 @@ public final class SafeInstall {
         }
         r.versionCode = pi.versionCode;
         r.versionName = pi.versionName == null ? String.valueOf(pi.versionCode) : pi.versionName;
+        r.pkgName = pi.packageName == null ? "" : pi.packageName;
 
         if (!Updater.PKG.equals(pi.packageName)) {
             r.code = E_PKG;
@@ -176,8 +178,85 @@ public final class SafeInstall {
         return r;
     }
 
-    /** 取某個已安裝套件的簽證書 SHA-256（十六進位小寫）。 */
-    public static String signerSha(Context ctx, String pkg) {
+    /**
+     * v9.0：給「掃碼推送」用的寬鬆校驗 —— 只問「這個 APK 到底裝不裝得上」，
+     * 不要求是自家包名、也不要求 versionCode 更大（推送過來的多半是第三方 APK）。
+     *
+     * <p>仍然保留三關：ZIP 完整（截斷的傳輸最常見）、系統解析得開（parse error 的真正成因）、
+     * 空間夠。回傳的 {@link Result#pkgName} 給 UI 顯示「係邊個 App」。</p>
+     */
+    public static Result inspectAny(Context ctx, File apk) {
+        Result r = new Result();
+        if (apk == null || !apk.isFile()) {
+            r.code = E_ZIP;
+            r.detail = "missing";
+            return r;
+        }
+        r.bytes = apk.length();
+        if (r.bytes <= 0) {
+            r.code = E_ZIP;
+            r.detail = "0 B";
+            return r;
+        }
+        boolean hasManifest = false;
+        boolean hasDex = false;
+        ZipFile zf = null;
+        try {
+            zf = new ZipFile(apk);
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                String n = e.getName();
+                if ("AndroidManifest.xml".equals(n)) hasManifest = true;
+                else if (n != null && n.startsWith("classes") && n.endsWith(".dex")) hasDex = true;
+            }
+        } catch (Throwable t) {
+            r.code = E_ZIP;
+            r.detail = t.getClass().getSimpleName();
+            return r;
+        } finally {
+            try { if (zf != null) zf.close(); } catch (Throwable ignored) { }
+        }
+        if (!hasManifest) {
+            r.code = E_DEX;
+            r.detail = "AndroidManifest.xml";
+            return r;
+        }
+        if (!hasDex) {
+            r.code = E_DEX;
+            r.detail = "classes.dex";
+            return r;
+        }
+        PackageInfo pi = null;
+        try {
+            pi = ctx.getPackageManager()
+                    .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNATURES);
+        } catch (Throwable t) {
+            pi = null;
+        }
+        if (pi == null) {
+            r.code = E_PARSE;
+            return r;
+        }
+        r.versionCode = pi.versionCode;
+        r.versionName = pi.versionName == null ? String.valueOf(pi.versionCode) : pi.versionName;
+        r.pkgName = pi.packageName == null ? "" : pi.packageName;
+        r.signerSha = signerSha(pi.signatures);
+
+        long need = r.bytes * 2 + 4L * 1024 * 1024;
+        try {
+            StatFs st = new StatFs(ctx.getFilesDir().getAbsolutePath());
+            long free = st.getAvailableBytes();
+            if (free < need) {
+                r.code = E_SPACE;
+                r.detail = Ui.readableSize(free) + " < " + Ui.readableSize(need);
+                return r;
+            }
+        } catch (Throwable ignored) { }
+        return r;
+    }
+
+    /** 取某個已安裝套件的簽證書 SHA-256（十六進位小寫）。 */    public static String signerSha(Context ctx, String pkg) {
         try {
             PackageInfo pi = ctx.getPackageManager()
                     .getPackageInfo(pkg, PackageManager.GET_SIGNATURES);

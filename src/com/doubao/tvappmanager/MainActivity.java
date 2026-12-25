@@ -240,6 +240,34 @@ public class MainActivity extends Activity {
     private TextView tvStorageTop;
     private TextView btnStorageClose;
 
+    // v9.0：掃碼推送 / 桌面管理 / 垃圾清理 / 設備診斷（同樣全部程式內建）
+    private PushCenter pushCenter;
+    private FrameLayout pushOverlay;
+    private QrView pushQr;
+    private TextView tvPushUrl;
+    private TextView tvPushStatus;
+    private TextView tvPushLog;
+    private final StringBuilder pushLogBuf = new StringBuilder();
+
+    private FrameLayout launchOverlay;
+    private LinearLayout launchList;
+    private TextView tvLaunchNow;
+
+    private FrameLayout cleanOverlay;
+    private LinearLayout cleanList;
+    private TextView tvCleanTotal;
+    private final List<Cleaner.Item> cleanItems = new ArrayList<Cleaner.Item>();
+
+    private FrameLayout reportOverlay;
+    private TextView tvReportBody;
+    private String reportText = "";
+
+    // 每個浮層第一顆可聚焦鍵：開層時把焦點搶過來，否則遙控器仍然按到後面那頁
+    private TextView fPushBtn;
+    private TextView fHomeBtn;
+    private TextView fCleanBtn;
+    private TextView fReportBtn;
+
     // ------------------------------------------------------------------ 生命週期
 
     /**
@@ -460,6 +488,10 @@ public class MainActivity extends Activity {
         updCancel = true;
         ui.removeCallbacksAndMessages(null);
         if (icons != null) icons.shutdown();
+        // v9.0：推送服務不能在 App 死掉後還在監聽端口
+        try {
+            if (pushCenter != null) pushCenter.stop();
+        } catch (Throwable ignored) { }
         super.onDestroy();
     }
 
@@ -983,7 +1015,11 @@ public class MainActivity extends Activity {
                 || detailOverlay.getVisibility() == View.VISIBLE
                 || apkOverlay.getVisibility() == View.VISIBLE
                 || (updOverlay != null && updOverlay.getVisibility() == View.VISIBLE)
-                || (storageOverlay != null && storageOverlay.getVisibility() == View.VISIBLE);
+                || (storageOverlay != null && storageOverlay.getVisibility() == View.VISIBLE)
+                || (pushOverlay != null && pushOverlay.getVisibility() == View.VISIBLE)
+                || (launchOverlay != null && launchOverlay.getVisibility() == View.VISIBLE)
+                || (cleanOverlay != null && cleanOverlay.getVisibility() == View.VISIBLE)
+                || (reportOverlay != null && reportOverlay.getVisibility() == View.VISIBLE);
     }
 
     /** 多選時：網格最底一行再按「下」→ 焦點交給動作列；動作列按「上」→ 回網格。 */
@@ -2190,6 +2226,52 @@ public class MainActivity extends Activity {
         srcHint.setPadding(d(2), d(6), d(2), 0);
         settingsBox.addView(srcHint);
 
+        // v9.0：工具段——掃碼推送、桌面管理、垃圾清理、設備診斷
+        addSection(R.string.sec_tools);
+        TextView bPush = settingsAction(R.string.act_push);
+        bPush.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showPush();
+            }
+        });
+        settingsBox.addView(bPush);
+
+        TextView bHome = settingsAction(R.string.act_launcher);
+        bHome.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLauncher();
+            }
+        });
+        settingsBox.addView(bHome);
+
+        TextView bClean = settingsAction(R.string.act_clean);
+        bClean.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showCleaner();
+            }
+        });
+        settingsBox.addView(bClean);
+
+        TextView bReport = settingsAction(R.string.act_report);
+        bReport.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showReport();
+            }
+        });
+        settingsBox.addView(bReport);
+
+        TextView toolsHint = new TextView(this);
+        toolsHint.setText(R.string.tools_hint);
+        toolsHint.setTextSize(10.5f * f);
+        toolsHint.setTextColor(theme.textDim);
+        toolsHint.setLineSpacing(d(2), 1f);
+        toolsHint.setPadding(d(2), d(6), d(2), 0);
+        settingsBox.addView(toolsHint);
+
         // v8.0：資料工具——空間總覽、清單 CSV、設定備份／還原
         addSection(R.string.sec_data);
         TextView bStorage = settingsAction(R.string.act_storage);
@@ -3383,6 +3465,745 @@ private void checkUpdate(final boolean userInitiated) {
         }, 900);
     }
 
+    // ------------------------------------------------------------------ v9.0 掃碼推送
+
+    private TextView panelAction(int textRes) {
+        TextView b = new TextView(this);
+        b.setText(textRes);
+        b.setTextSize(14f * f);
+        b.setGravity(Gravity.CENTER);
+        b.setFocusable(true);
+        b.setBackground(Shapes.buttonSelector(this, theme));
+        b.setTextColor(theme.textPrimary);
+        b.setLayoutParams(new LinearLayout.LayoutParams(0, d(44), 1f));
+        b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+            }
+        });
+        return b;
+    }
+
+    private LinearLayout panelRow() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = d(14);
+        r.setLayoutParams(lp);
+        return r;
+    }
+
+    private FrameLayout panelRoot(int widthDp) {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xF0080A0D);
+        root.setClickable(true);
+        root.setVisibility(View.GONE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Shapes.panelBg(this, theme));
+        card.setPadding(d(26), d(22), d(26), d(20));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                d(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.gravity = Gravity.CENTER;
+        card.setLayoutParams(clp);
+        root.addView(card);
+        return root;
+    }
+
+    private LinearLayout panelCard(FrameLayout root) {
+        return (LinearLayout) root.getChildAt(0);
+    }
+
+    private void ensurePushOverlay() {
+        if (pushOverlay != null) return;
+        ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
+        if (content == null) return;
+
+        FrameLayout root = panelRoot(840);
+        LinearLayout card = panelCard(root);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.push_title);
+        title.setTextSize(21f * f);
+        title.setTextColor(theme.accent);
+        card.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText(R.string.push_sub);
+        sub.setTextSize(11.5f * f);
+        sub.setTextColor(theme.textDim);
+        sub.setLineSpacing(d(2), 1f);
+        sub.setPadding(0, d(6), 0, d(12));
+        card.addView(sub);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        pushQr = new QrView(this);
+        row.addView(pushQr, new LinearLayout.LayoutParams(d(240), d(240)));
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rlp.leftMargin = d(22);
+        right.setLayoutParams(rlp);
+
+        tvPushUrl = new TextView(this);
+        tvPushUrl.setTextSize(13.5f * f);
+        tvPushUrl.setTextColor(theme.textSecondary);
+        tvPushUrl.setText(R.string.push_starting);
+        tvPushUrl.setLineSpacing(d(3), 1f);
+        right.addView(tvPushUrl);
+
+        tvPushStatus = new TextView(this);
+        tvPushStatus.setTextSize(12f * f);
+        tvPushStatus.setTextColor(theme.accent);
+        tvPushStatus.setPadding(0, d(10), 0, 0);
+        right.addView(tvPushStatus);
+
+        tvPushLog = new TextView(this);
+        tvPushLog.setTextSize(11f * f);
+        tvPushLog.setTextColor(theme.textDim);
+        tvPushLog.setLineSpacing(d(3), 1f);
+        tvPushLog.setPadding(0, d(10), 0, 0);
+        right.addView(tvPushLog);
+
+        row.addView(right);
+        card.addView(row);
+
+        LinearLayout btns = panelRow();
+        TextView bRestart = panelAction(R.string.push_restart);
+        fPushBtn = bRestart;
+        bRestart.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startPushServer();
+            }
+        });
+        btns.addView(bRestart);
+        TextView bClose = panelAction(R.string.push_close);
+        LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(0, d(44), 1f);
+        clp2.leftMargin = d(12);
+        bClose.setLayoutParams(clp2);
+        bClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hidePush();
+            }
+        });
+        btns.addView(bClose);
+        card.addView(btns);
+
+        content.addView(root);
+        pushOverlay = root;
+    }
+
+    private void showPush() {
+        ensurePushOverlay();
+        if (pushOverlay == null) {
+            toast(getString(R.string.push_nopanel));
+            return;
+        }
+        pushOverlay.setVisibility(View.VISIBLE);
+        if (fPushBtn != null) fPushBtn.requestFocus();
+        startPushServer();
+    }
+
+    private void startPushServer() {
+        if (pushCenter == null) pushCenter = new PushCenter(this);
+        pushCenter.stop();
+        pushLogBuf.setLength(0);
+        if (pushQr != null) pushQr.setQr(null);
+        if (tvPushUrl != null) tvPushUrl.setText(R.string.push_starting);
+        if (tvPushStatus != null) tvPushStatus.setText("");
+        if (tvPushLog != null) tvPushLog.setText("");
+
+        pushCenter.start(new PushCenter.Listener() {
+            @Override
+            public void onReady(String url, String ip, int port) {
+                if (dead) return;
+                if (tvPushUrl != null) tvPushUrl.setText(url);
+                if (pushQr != null) {
+                    try {
+                        pushQr.setQr(QrCode.encode(url, QrCode.ECC_M));
+                    } catch (Throwable t) {
+                        pushQr.setQr(null);
+                    }
+                }
+                if (tvPushStatus != null) tvPushStatus.setText(getString(R.string.push_ready, port));
+            }
+
+            @Override
+            public void onInfo(String text) {
+                if (dead) return;
+                if (text != null && text.startsWith("receiving:")) {
+                    if (tvPushStatus != null)
+                        tvPushStatus.setText(getString(R.string.push_receiving,
+                                text.substring("receiving:".length())));
+                }
+            }
+
+            @Override
+            public void onFile(File file, String name, boolean apk) {
+                if (dead) return;
+                if (!apk) {
+                    boolean ok = PushCenter.keepImage(MainActivity.this, file, name);
+                    pushLog(ok ? getString(R.string.push_log_img, name)
+                            : getString(R.string.push_log_img_fail, name));
+                    return;
+                }
+                pushLog(getString(R.string.push_log_apk, name));
+                handlePushedApk(file, name);
+            }
+
+            @Override
+            public void onStopped() { }
+
+            @Override
+            public void onFail(String why) {
+                if (dead) return;
+                if (tvPushStatus != null)
+                    tvPushStatus.setText(getString(R.string.push_fail, String.valueOf(why)));
+                pushLog(getString(R.string.push_fail_log, String.valueOf(why)));
+            }
+        });
+    }
+
+    private void pushLog(String line) {
+        if (line == null) return;
+        pushLogBuf.insert(0, line + "\n");
+        if (pushLogBuf.length() > 600) pushLogBuf.setLength(600);
+        if (tvPushLog != null) tvPushLog.setText(pushLogBuf.toString().trim());
+    }
+
+    private void hidePush() {
+        if (pushCenter != null) pushCenter.stop();
+        if (pushOverlay != null) pushOverlay.setVisibility(View.GONE);
+        closeSettingsThenFocus();
+    }
+
+    private void closeSettingsThenFocus() {
+        // 由設定頁叫出來的浮層，關掉之後回設定頁；否則回網格
+        if (settingsOverlay.getVisibility() == View.VISIBLE) {
+            if (firstSettingsChip != null) firstSettingsChip.requestFocus();
+            return;
+        }
+        focusGridAt(lastFocusPkg);
+    }
+
+    private void handlePushedApk(final File f, String name) {
+        SafeInstall.Result r = SafeInstall.inspectAny(this, f);
+        if (!r.ok()) {
+            String why = safeErrorText(r);
+            toast(getString(R.string.push_bad_apk, why));
+            pushLog(getString(R.string.push_log_bad, name, why));
+            return;
+        }
+        boolean own = Updater.PKG.equals(r.pkgName);
+        if (own) {
+            SafeInstall.Result p = SafeInstall.preflight(this, f, curCode);
+            if (p.code == SafeInstall.E_OLD) {
+                toast(getString(R.string.push_own_old, p.versionName));
+                pushLog(getString(R.string.push_log_old, name, p.versionName));
+                return;
+            }
+            if (!p.ok()) {
+                toast(getString(R.string.push_bad_apk, safeErrorText(p)));
+                pushLog(getString(R.string.push_log_bad, name, safeErrorText(p)));
+                return;
+            }
+        }
+        // 另存一份到 Downloads/AppManagerTV，方便日後重裝
+        SafeInstall.exportToDownloads(this, f, name);
+        pushLog(getString(R.string.push_log_install, r.pkgName, r.versionName));
+        toast(getString(R.string.push_installing, r.pkgName, r.versionName));
+        installUri(ApkProvider.uriFor(f));
+    }
+
+    // ------------------------------------------------------------------ v9.0 桌面管理
+
+    private void ensureLauncherOverlay() {
+        if (launchOverlay != null) return;
+        ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
+        if (content == null) return;
+
+        FrameLayout root = panelRoot(820);
+        LinearLayout card = panelCard(root);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.home_title);
+        title.setTextSize(21f * f);
+        title.setTextColor(theme.accent);
+        card.addView(title);
+
+        tvLaunchNow = new TextView(this);
+        tvLaunchNow.setTextSize(13f * f);
+        tvLaunchNow.setTextColor(theme.textSecondary);
+        tvLaunchNow.setLineSpacing(d(3), 1f);
+        tvLaunchNow.setPadding(0, d(8), 0, d(10));
+        card.addView(tvLaunchNow);
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(300));
+        sv.setLayoutParams(slp);
+        launchList = new LinearLayout(this);
+        launchList.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(launchList);
+        card.addView(sv);
+
+        LinearLayout btns = panelRow();
+        TextView bRole = panelAction(R.string.home_set);
+        bRole.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent role = LauncherHub.roleIntent(MainActivity.this);
+                if (role != null) {
+                    try {
+                        startActivity(role);
+                        toast(getString(R.string.home_role_tip));
+                        return;
+                    } catch (Throwable ignored) { }
+                }
+                Intent st = LauncherHub.settingsIntent(MainActivity.this);
+                if (st != null) {
+                    try {
+                        startActivity(st);
+                        return;
+                    } catch (Throwable ignored) { }
+                }
+                toast(getString(R.string.home_no_settings));
+            }
+        });
+        btns.addView(bRole);
+        fHomeBtn = bRole;
+
+        TextView bClear = panelAction(R.string.home_clear);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, d(44), 1f);
+        lp2.leftMargin = d(12);
+        bClear.setLayoutParams(lp2);
+        bClear.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String cur = LauncherHub.currentPkg(MainActivity.this);
+                boolean ok = LauncherHub.clearDefault(MainActivity.this, cur);
+                toast(getString(ok ? R.string.home_cleared : R.string.home_clear_fail));
+                rebuildLauncherList();
+            }
+        });
+        btns.addView(bClear);
+
+        TextView bClose = panelAction(R.string.home_close);
+        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(0, d(44), 1f);
+        lp3.leftMargin = d(12);
+        bClose.setLayoutParams(lp3);
+        bClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideLauncher();
+            }
+        });
+        btns.addView(bClose);
+        card.addView(btns);
+
+        content.addView(root);
+        launchOverlay = root;
+    }
+
+    private void showLauncher() {
+        ensureLauncherOverlay();
+        if (launchOverlay == null) {
+            toast(getString(R.string.push_nopanel));
+            return;
+        }
+        rebuildLauncherList();
+        launchOverlay.setVisibility(View.VISIBLE);
+        if (launchList != null && launchList.getChildCount() > 0) {
+            launchList.getChildAt(0).requestFocus();
+        } else if (fHomeBtn != null) {
+            fHomeBtn.requestFocus();
+        }
+    }
+
+    private void rebuildLauncherList() {
+        if (launchList == null) return;
+        launchList.removeAllViews();
+        String cur = LauncherHub.currentPkg(this);
+        List<LauncherHub.Home> homes = LauncherHub.list(this);
+        String curLabel = "";
+        for (int i = 0; i < homes.size(); i++) {
+            if (homes.get(i).pkg.equals(cur)) curLabel = homes.get(i).label;
+        }
+        if (tvLaunchNow != null) {
+            tvLaunchNow.setText(cur.length() == 0
+                    ? getString(R.string.home_none)
+                    : getString(R.string.home_now, curLabel, cur));
+        }
+        if (homes.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText(R.string.home_empty);
+            t.setTextSize(12.5f * f);
+            t.setTextColor(theme.textDim);
+            launchList.addView(t);
+            return;
+        }
+        for (int i = 0; i < homes.size(); i++) {
+            final LauncherHub.Home h = homes.get(i);
+            TextView row = new TextView(this);
+            row.setText(getString(h.current ? R.string.home_row_now : R.string.home_row,
+                    h.label, h.pkg));
+            row.setTextSize(13f * f);
+            row.setTextColor(h.current ? theme.accent : theme.textPrimary);
+            row.setFocusable(true);
+            row.setClickable(true);
+            row.setBackground(Shapes.chipSelector(this, theme));
+            row.setPadding(d(14), d(10), d(14), d(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = d(8);
+            row.setLayoutParams(lp);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent it = LauncherHub.openIntent(MainActivity.this, h.pkg);
+                    if (it == null) {
+                        toast(getString(R.string.home_open_fail, h.pkg));
+                        return;
+                    }
+                    try {
+                        startActivity(it);
+                    } catch (Throwable t) {
+                        toast(getString(R.string.home_open_fail, h.pkg));
+                    }
+                }
+            });
+            launchList.addView(row);
+        }
+    }
+
+    private void hideLauncher() {
+        if (launchOverlay != null) launchOverlay.setVisibility(View.GONE);
+        closeSettingsThenFocus();
+    }
+
+    // ------------------------------------------------------------------ v9.0 垃圾清理
+
+    private void ensureCleanerOverlay() {
+        if (cleanOverlay != null) return;
+        ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
+        if (content == null) return;
+
+        FrameLayout root = panelRoot(820);
+        LinearLayout card = panelCard(root);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.clean_title);
+        title.setTextSize(21f * f);
+        title.setTextColor(theme.accent);
+        card.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText(R.string.clean_sub);
+        sub.setTextSize(11f * f);
+        sub.setTextColor(theme.textDim);
+        sub.setLineSpacing(d(2), 1f);
+        sub.setPadding(0, d(6), 0, d(10));
+        card.addView(sub);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(330)));
+        cleanList = new LinearLayout(this);
+        cleanList.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(cleanList);
+        card.addView(sv);
+
+        tvCleanTotal = new TextView(this);
+        tvCleanTotal.setTextSize(12.5f * f);
+        tvCleanTotal.setTextColor(theme.textSecondary);
+        tvCleanTotal.setPadding(0, d(12), 0, 0);
+        card.addView(tvCleanTotal);
+
+        LinearLayout btns = panelRow();
+        TextView bScan = panelAction(R.string.clean_rescan);
+        bScan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startCleanScan();
+            }
+        });
+        btns.addView(bScan);
+        fCleanBtn = bScan;
+
+        TextView bGo = panelAction(R.string.clean_go);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, d(44), 1f);
+        lp2.leftMargin = d(12);
+        bGo.setLayoutParams(lp2);
+        bGo.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                doClean();
+            }
+        });
+        btns.addView(bGo);
+
+        TextView bClose = panelAction(R.string.home_close);
+        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(0, d(44), 1f);
+        lp3.leftMargin = d(12);
+        bClose.setLayoutParams(lp3);
+        bClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideCleaner();
+            }
+        });
+        btns.addView(bClose);
+        card.addView(btns);
+
+        content.addView(root);
+        cleanOverlay = root;
+    }
+
+    private void showCleaner() {
+        ensureCleanerOverlay();
+        if (cleanOverlay == null) {
+            toast(getString(R.string.push_nopanel));
+            return;
+        }
+        cleanOverlay.setVisibility(View.VISIBLE);
+        if (fCleanBtn != null) fCleanBtn.requestFocus();
+        startCleanScan();
+    }
+
+    private void startCleanScan() {
+        if (cleanList != null) {
+            cleanList.removeAllViews();
+            TextView t = new TextView(this);
+            t.setText(R.string.clean_scanning);
+            t.setTextSize(12.5f * f);
+            t.setTextColor(theme.textDim);
+            cleanList.addView(t);
+        }
+        if (tvCleanTotal != null) tvCleanTotal.setText("");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<Cleaner.Item> items = Cleaner.scan(MainActivity.this);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        cleanItems.clear();
+                        cleanItems.addAll(items);
+                        renderCleanRows();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void renderCleanRows() {
+        if (cleanList == null) return;
+        cleanList.removeAllViews();
+        if (cleanItems.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText(R.string.clean_none);
+            t.setTextSize(12.5f * f);
+            t.setTextColor(theme.textDim);
+            cleanList.addView(t);
+            updateCleanTotal();
+            return;
+        }
+        for (int i = 0; i < cleanItems.size(); i++) {
+            final Cleaner.Item it = cleanItems.get(i);
+            final TextView row = new TextView(this);
+            row.setText(cleanRowText(it));
+            row.setTextSize(12.5f * f);
+            row.setTextColor(theme.textPrimary);
+            row.setFocusable(true);
+            row.setClickable(true);
+            row.setBackground(Shapes.chipSelector(this, theme));
+            row.setPadding(d(14), d(9), d(14), d(9));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = d(6);
+            row.setLayoutParams(lp);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    it.checked = !it.checked;
+                    row.setText(cleanRowText(it));
+                    updateCleanTotal();
+                }
+            });
+            cleanList.addView(row);
+        }
+        updateCleanTotal();
+    }
+
+    private String cleanRowText(Cleaner.Item it) {
+        return (it.checked ? "\u2611  " : "\u2610  ") + it.label + "   " + Ui.readableSize(it.size);
+    }
+
+    private void updateCleanTotal() {
+        if (tvCleanTotal == null) return;
+        tvCleanTotal.setText(getString(R.string.clean_total,
+                Ui.readableSize(Cleaner.totalChecked(cleanItems))));
+    }
+
+    private void doClean() {
+        final long want = Cleaner.totalChecked(cleanItems);
+        if (want <= 0) {
+            toast(getString(R.string.clean_nothing));
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final long freed = Cleaner.clean(cleanItems);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        toast(getString(R.string.clean_freed, Ui.readableSize(freed)));
+                        startCleanScan();
+                        if (settingsOverlay.getVisibility() == View.VISIBLE) {
+                            // 更新暫存清掉了，設定頁那句摘要要跟著更新
+                            if (tvUpdCache != null) tvUpdCache.setText(cacheInfoText());
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void hideCleaner() {
+        if (cleanOverlay != null) cleanOverlay.setVisibility(View.GONE);
+        closeSettingsThenFocus();
+    }
+
+    // ------------------------------------------------------------------ v9.0 設備診斷
+
+    private void ensureReportOverlay() {
+        if (reportOverlay != null) return;
+        ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
+        if (content == null) return;
+
+        FrameLayout root = panelRoot(860);
+        LinearLayout card = panelCard(root);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.report_title);
+        title.setTextSize(21f * f);
+        title.setTextColor(theme.accent);
+        card.addView(title);
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, d(430));
+        slp.topMargin = d(10);
+        sv.setLayoutParams(slp);
+        tvReportBody = new TextView(this);
+        tvReportBody.setTextSize(11.5f * f);
+        tvReportBody.setTextColor(theme.textSecondary);
+        tvReportBody.setLineSpacing(d(3), 1f);
+        tvReportBody.setTextIsSelectable(true);
+        sv.addView(tvReportBody);
+        card.addView(sv);
+
+        LinearLayout btns = panelRow();
+        TextView bExport = panelAction(R.string.report_export);
+        bExport.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (reportText.length() == 0) return;
+                final String name = DeviceReport.fileName();
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final String got = SettingsBackup.exportText(
+                                MainActivity.this, name, reportText, "text/plain");
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (dead) return;
+                                toast(got == null ? getString(R.string.report_fail)
+                                        : getString(R.string.report_ok, got,
+                                        SettingsBackup.FOLDER));
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        btns.addView(bExport);
+        fReportBtn = bExport;
+
+        TextView bClose = panelAction(R.string.home_close);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, d(44), 1f);
+        lp2.leftMargin = d(12);
+        bClose.setLayoutParams(lp2);
+        bClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideReport();
+            }
+        });
+        btns.addView(bClose);
+        card.addView(btns);
+
+        content.addView(root);
+        reportOverlay = root;
+    }
+
+    private void showReport() {
+        ensureReportOverlay();
+        if (reportOverlay == null) {
+            toast(getString(R.string.push_nopanel));
+            return;
+        }
+        reportOverlay.setVisibility(View.VISIBLE);
+        if (fReportBtn != null) fReportBtn.requestFocus();
+        if (tvReportBody != null) tvReportBody.setText(R.string.report_building);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int third = 0;
+                int sys = 0;
+                int dis = 0;
+                for (int i = 0; i < allApps.size(); i++) {
+                    AppEntry e = allApps.get(i);
+                    if (e.system) sys++;
+                    else third++;
+                    if (e.disabled) dis++;
+                }
+                final String txt = DeviceReport.build(MainActivity.this, curVersion, curCode,
+                        allApps.size(), third, sys, dis, safeUpdate,
+                        Cleaner.sizeOf(new File(getFilesDir(), "update.apk")),
+                        hasAllFiles(), pushCenter != null && pushCenter.isRunning(),
+                        pushCenter == null ? 0 : pushCenter.port());
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        reportText = txt;
+                        if (tvReportBody != null) tvReportBody.setText(txt);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void hideReport() {
+        if (reportOverlay != null) reportOverlay.setVisibility(View.GONE);
+        closeSettingsThenFocus();
+    }
+
     // ------------------------------------------------------------------ 按鍵
 
     @Override
@@ -3391,6 +4212,22 @@ private void checkUpdate(final boolean userInitiated) {
         int code = event.getKeyCode();
 
         if (up && code == KeyEvent.KEYCODE_BACK) {
+            if (pushOverlay != null && pushOverlay.getVisibility() == View.VISIBLE) {
+                hidePush();
+                return true;
+            }
+            if (launchOverlay != null && launchOverlay.getVisibility() == View.VISIBLE) {
+                hideLauncher();
+                return true;
+            }
+            if (cleanOverlay != null && cleanOverlay.getVisibility() == View.VISIBLE) {
+                hideCleaner();
+                return true;
+            }
+            if (reportOverlay != null && reportOverlay.getVisibility() == View.VISIBLE) {
+                hideReport();
+                return true;
+            }
             if (storageOverlay != null && storageOverlay.getVisibility() == View.VISIBLE) {
                 hideStorage();
                 return true;

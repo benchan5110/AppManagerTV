@@ -3,22 +3,29 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-422%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-458%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
-設定備份還原，以及內建線上更新，介面**繁體中文／English 可切換**。
+設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
+以及內建線上更新，介面**繁體中文／English 可切換**。
 
-- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 422 KB
+- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 458 KB
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
-- **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝
-- 包名 `com.doubao.tvappmanager`｜v8.1（versionCode 16）｜minSdk 21 / targetSdk 34
+- **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
+- 包名 `com.doubao.tvappmanager`｜v9.0（versionCode 17）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
-| 設定（含語言、更新、資料） | 儲存空間總覽 |
+| 設定（含語言、更新、工具、資料） | 儲存空間總覽 |
 | --- | --- |
 | ![設定](docs/settings.png) | ![儲存空間](docs/storage.png) |
+
+**v9.0 推送中心**：電視顯示帶隨機碼的 QR，手機同一個 Wi-Fi 掃一下即開上傳頁，揀 APK 就直接安裝：
+
+| 推送中心（中文） | Push centre (English) |
+| --- | --- |
+| ![推送中心](docs/push.png) | ![Push centre](docs/push_en.png) |
 
 切到 English 的樣子（同一份程式，語言即時切換）：
 
@@ -28,8 +35,10 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v8.1.apk`（約 422 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.0.apk`（約 458 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
+
+想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
 
 ## 安裝（三種方式，都不需要電腦）
 
@@ -56,6 +65,7 @@
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
 | 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交系統安裝；設定頁可看更新暫存大小並一鍵清除（可關自動檢查） |
+| 工具（v9.0） | 推送中心（掃碼上傳 APK／圖片）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（六類逐項勾選）、設備診斷（可匯出 txt） |
 
 ## 中英文切換（v7.0 起）
 
@@ -74,7 +84,7 @@
 `createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
 所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
-（English，248 條一一對應），換語言不需要重新編譯資源。
+（English，301 條一一對應），換語言不需要重新編譯資源。
 
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
@@ -154,6 +164,57 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 - 啟動 1.5 秒後自動檢查（可關）；發現新版只彈一次 toast，不中斷操作
 
 想自己 fork 一份用？改 `Updater.java` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
+
+## v9.0：推送中心 · 桌面管理 · 垃圾清理 · 設備診斷
+
+對標 `tonexue/LexiangTV-Toolkit`（樂享電視管家）TV 端的功能清單，挑了四項最缺、而且**不需要任何新權限**的做進來。
+
+### 1. 推送中心（最重要的一項）：手機掃碼，APK 直接落電視
+
+電視上裝 APK，難的從來不是「按安裝」，而是「點樣把檔案弄上去」：USB 要搵線搵檔案管理器，ADB 要開無線調試（本專案一直強調免 ADB）。現在：
+
+1. 設定 → 工具 → **推送中心**，電視出現 QR 與網址（例 `http://192.168.1.115:8080/a7k2m9`）；
+2. 手機連同一個 Wi-Fi，相機或任何掃碼 App 掃一下即開上傳頁；
+3. 揀 APK（可多選）→ 電視顯示「接收中」，收完自動彈系統安裝器；
+4. 圖片也可以傳，會存到 `Pictures/AppManagerTV`（刻意不做「設為桌布」：那要多一條 `SET_WALLPAPER`，為附帶功能多要權限唔值得）。
+
+**安全設計**（用戶一直盯這一塊，所以逐條講）：
+
+| 風險 | 做法 |
+| --- | --- |
+| 同一個 Wi-Fi 下陌生裝置亂傳 | 網址帶 6 位隨機 token，其他路徑一律 403；每次開頁重新生成 |
+| 服務常駐被掃端口 | 只在推送面板開著時監聽，關面板或退出 App 即 `ServerSocket.close()`，無開機自啟 |
+| 被當成中轉站／塞大檔 | 單檔上限 300 MB，超即 413；只收 `.apk` 與圖片，其他 415 |
+| 檔案寫出目錄 | 檔名先剝路徑與控制字元，一律落在本 App 的 cache |
+| 收到壞 APK 照樣交安裝器 | 先過 `SafeInstall.inspectAny`（ZIP 完整／系統真解析／空間夠）；自家更新包再加驗包名、versionCode、簽名 |
+
+**為甚麼不用 multipart**：上傳頁是本專案自己寫的，直接用 `fetch(url, {body: file})` 把原始位元組 POST 過來、檔名放 `X-File-Name`（URL 編碼），伺服器一次串流落盤 —— 不需要寫 multipart 解析器，記憶體佔用與檔案大小無關，300 MB 的檔也不會 OOM。
+
+### 2. QR 碼是自己寫的（`QrCode.java`）
+
+零第三方依賴的規矩唔可以為這個功能破例，所以照 ISO/IEC 18004 寫了一個 byte mode 編碼器：版本 1~12、ECC L/M、Reed-Solomon 分塊、交錯、定位／時序／校正圖、格式與版本資訊、八個遮罩逐個算罰分取最好。
+
+**怎麼確認它真的對**：本機用 `python-qrcode` 產生參考矩陣，再叫 `QrTest` 印出自己算的矩陣，逐格比對 ——
+
+- 4 組文字 × 2 級 ECC × 8 個遮罩 = **48 組，全部 0 格差異**（連格式資訊位、版本資訊位都對得上）；
+- 自動選版／自動選遮罩的路徑，輸出亦等於 `python-qrcode` 在同版本下的其中一個合法矩陣；
+- 預覽圖上那個 QR，就是用 App 自己的 `QrCode` 算出來的矩陣畫的（`work/qr_preview.py`）。
+
+RS 分塊表與校正圖座標冇手抄：由 `qrcode.base.rs_blocks()`、`qrcode.util.pattern_position()` 匯出後貼進 Java（`work/qr_tables.py`）。
+
+### 3. 桌面管理（`LauncherHub.java`）
+
+列出所有宣告 `CATEGORY_HOME` 的候選桌面、標出目前預設、按 OK 直接開啟；「設為預設」走 API 29+ 的 `RoleManager` HOME 角色授權畫面，更早版本或 Role 不可用時退回系統「主畫面」設定頁；「清除預設」用 `clearPackagePreferredActivities`。
+
+刻意不做 `addPreferredActivity` 靜默搶預設 —— 那要 `SET_PREFERRED_APPLICATIONS`（系統簽名權限），普通 APK 拿不到，硬寫只會被部分 ROM 當惡意行為。做不到就明說做不到。
+
+### 4. 垃圾清理（`Cleaner.java`）
+
+只掃「確定係垃圾」的六類，每類都寫清楚路徑與大小，逐項勾選再刪：本 App 快取、更新暫存（`update.apk`／`.part`）、推送暫存（`cache/push`）、App 外部暫存、系統縮圖（`DCIM/.thumbnails`）、下載夾內超過 3 日的 APK。其他 App 的 cache／`Android/data` 一律唔碰（冇 root 也讀不到）。
+
+### 5. 設備診斷（`DeviceReport.java`）
+
+解像度、dpi、介面縮放模式、儲存（已用／總量／可用）、記憶體、預設桌面與候選清單、應用統計、本 App 狀態（安全更新／所有檔案存取／推送端口），可一鍵匯出 `Downloads/AppManagerTV/tv_report_*.txt` —— 報問題時直接把這個檔傳過來，唔使再猜「你部機係乜」。
 
 ## v8.1 修了什麼（更新流程）
 
@@ -399,14 +460,15 @@ Configuration；設定頁最上方多了「語言」段，選完 `recreate()` �
 | `REQUEST_DELETE_PACKAGES` | 發起卸載（系統仍會彈確認框） | 必需 |
 | `REQUEST_INSTALL_PACKAGES` | 以系統安裝器開啟 APK | 必需 |
 | `KILL_BACKGROUND_PROCESSES` | 強制停止／一鍵清背景 | 必需 |
-| `INTERNET` | **只**用於查 api.github.com 的 Releases | 關掉自動檢查即不連網 |
+| `INTERNET` | **只**用於查 api.github.com 的 Releases，以及 v9.0 推送中心的局域網網頁（本機 Wi-Fi） | 關掉自動檢查即不查更新 |
 | `ACCESS_NETWORK_STATE` | 檢查更新前判斷有無網路 | 同上 |
 | `WRITE_EXTERNAL_STORAGE` (maxSdk 28) | Android 9 及以下匯出 APK | 可拒，只影響匯出 |
 | `READ_EXTERNAL_STORAGE` (maxSdk 32) | Android 10~12 用 MediaStore 找 APK | 可拒，可改用手動選擇 |
 | `MANAGE_EXTERNAL_STORAGE` | Android 11+ 掃「下載」資料夾 | 可拒，可改用手動選擇 |
 
 沒有接入任何統計、廣告、打賞、積分、熱更新、遠端安裝 SDK。
-`INTERNET` 只在 `Updater` 一處使用（api.github.com 與 release 資產下載），沒有第二個連線目標。
+`INTERNET` 只在兩處使用：`Updater` 查 api.github.com 與下載 release 資產，以及 v9.0 推送中心的
+**本機** HTTP 服務（不出公網、不連第三方）。v9.0 冇加任何新權限，仍然係 9 條。
 
 ## 設計取向（為什麼這樣寫）
 
@@ -436,6 +498,7 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.0** | 工具大版：推送中心（電視開帶 token 的局域網頁，手機掃碼上傳 APK 即裝，亦可傳圖）、自寫 QR 編碼器（48 組矩陣與 python-qrcode 逐格比對全對）、桌面管理（候選／預設／清除）、垃圾清理（六類勾選）、設備診斷（可匯出 txt）；**唔加任何新權限**，字串 301 條 |
 | **v8.1** | 修更新流程：已是最新時主鍵鎖住並顯示「已是最新」；同版本落到機上亦收成「已是最新」，不再彈紅字 |
 | **v8.0** | 超級大改版：儲存空間環圖（總量／應用／可用＋前 8 大）、進階應用資訊（安裝來源／SDK／簽名／ABI／UID）、應用清單出 CSV、設定備份與還原；設定頁新增「資料」段，字串 247 條 |
 | **v7.4** | 安全更新：安裝前六關（ZIP／解析／包名／版本／**簽名**／空間）全過才交手；APK 另存 `Downloads/AppManagerTV`；交付改 session → `ACTION_INSTALL_PACKAGE` → 手動提示 |
@@ -529,8 +592,8 @@ AndroidManifest.xml
 build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、主題、繁體中文字串（248 條）
-res/values-en/strings.xml     # English 字串（248 條，與中文一一對應）
+res/values/*                  # 顏色、主題、繁體中文字串（301 條）
+res/values-en/strings.xml     # English 字串（301 條，與中文一一對應）
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
@@ -553,7 +616,13 @@ src/com/doubao/tvappmanager/
   SafeInstall.java    安裝前六關 preflight + 另存 Downloads（v7.4 新增）
   StorageRing.java    儲存空間環圖自繪 View（v8.0 新增）
   AppFacts.java       進階應用資訊（安裝來源、SDK、簽名、ABI、UID，v8.0 新增）
-  SettingsBackup.java 設定 JSON 備份／還原、應用清單 CSV（v8.0 新增）
+  SettingsBackup.java 設定 JSON 備份／還原、應用清單 CSV、任意文字報告落地（v8.0／v9.0）
+  QrCode.java         自寫 QR 編碼器（byte mode、v1~12、ECC L/M、八遮罩，v9.0 新增）
+  QrView.java         把 QR 矩陣放大畫到 Canvas（白底黑碼＋4 模組靜區，v9.0 新增）
+  PushCenter.java     局域網 HTTP 服務：上傳頁、token 校驗、串流落盤、圖片落地（v9.0 新增）
+  LauncherHub.java    候選桌面／目前預設／Role 授權／清除預設（v9.0 新增）
+  Cleaner.java        六類垃圾掃描與刪除（v9.0 新增）
+  DeviceReport.java   設備診斷報告（v9.0 新增）
   App.java            Application，attachBaseContext 套語言（v7.0 新增）
 ```
 
@@ -564,7 +633,7 @@ src/com/doubao/tvappmanager/
 ```powershell
 cd AppManagerTV
 pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v8.1.apk（檔名讀 AndroidManifest 的 versionName）
+# 產物：應用管家TV_v9.0.apk（檔名讀 AndroidManifest 的 versionName）
 ```
 
 `build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
@@ -585,6 +654,15 @@ git push origin v8.1
 ```
 
 ## 已知限制
+
+- **v9.0 四項新功能全部未上機驗證**：`PushCenter` 綁端口與上傳頁在手機瀏覽器的實際行為、收到 APK 後
+  `ApkProvider` 交安裝器的授權鏈、`RoleManager` HOME 角色在國產電視盒是否可用、
+  `Cleaner` 在「所有檔案存取」未授權時能否列出 `DCIM/.thumbnails`，都要上機試
+- **QR 只在矩陣層面驗證過**：與 `python-qrcode` 逐格比對 48 組全對，但未用真實手機掃過電視畫面上的版本
+  （電視縮放、抗鋸齒、相機對焦都會影響）。如掃唔到請講，可以改畫大一格或加大靜區
+- 推送中心綁 8080~8099；若路由器封了這些端口，或手機與電視不在同一子網（訪客 Wi-Fi、AP 隔離），
+  手機就開不到上傳頁 —— 這不是 App 能繞過的
+- 桌面管理在部分 TV 固件上，`CATEGORY_HOME` 只會列出原廠桌面；第三方桌面要自己開過一次再按 HOME 才會被系統納入
 
 - **未在實機／模擬器跑過**，只做靜態驗證（`apksigner verify`、`aapt2 dump badging/permissions`）與
   GitHub API 實測。待驗項目：浮層焦點流、`ApkProvider` 交安裝器的授權、4K 電視 7 列密度、
