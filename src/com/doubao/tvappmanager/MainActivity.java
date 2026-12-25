@@ -1498,6 +1498,22 @@ public class MainActivity extends Activity {
             return;
         }
         pendingInstallUri = null;
+
+        // v9.2：先走 PackageInstaller session。很多電視 ROM（創維／部分國產固件）的安裝器
+        // 讀 content:// 的副本會截斷，然後只彈一句 "There was a problem parsing the package."，
+        // 明明檔案本身完好（本機 ZIP + getPackageArchiveInfo 都過）。用 session 由我們自己
+        // 把位元組寫入安裝器的 staging，就不再經那條跨 App 的檔案通道。
+        File file = fileOfApkUri(uri);
+        String pkg = null;
+        if (file != null) {
+            try {
+                PackageInfo pi = getPackageManager()
+                        .getPackageArchiveInfo(file.getAbsolutePath(), 0);
+                if (pi != null) pkg = pi.packageName;
+            } catch (Throwable ignored) { }
+            if (installBySession(file, pkg)) return;
+        }
+
         try {
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(uri, "application/vnd.android.package-archive");
@@ -1505,6 +1521,21 @@ public class MainActivity extends Activity {
             startActivity(i);
         } catch (Throwable t) {
             toast(getString(R.string.install_failed, t.getClass().getSimpleName()));
+        }
+    }
+
+    /** 由自己的 content://…apk/<path> 反推檔案（別的 App 傳來的 Uri 則回 null，照舊交系統安裝器）。 */
+    private File fileOfApkUri(Uri uri) {
+        try {
+            if (uri == null || !"content".equals(uri.getScheme())) return null;
+            if (!ApkProvider.AUTHORITY.equals(uri.getAuthority())) return null;
+            String path = uri.getPath();
+            if (path == null) return null;
+            if (path.startsWith("/")) path = path.substring(1);
+            File f = new File(path);
+            return f.isFile() ? f : null;
+        } catch (Throwable t) {
+            return null;
         }
     }
 
@@ -3047,7 +3078,12 @@ private void checkUpdate(final boolean userInitiated) {
      * 而且系統會把 STATUS_* 回報給 InstallReceiver，失敗有原因可講。
      */
     private boolean installBySession(File apk) {
+        return installBySession(apk, Updater.PKG);
+    }
+
+    private boolean installBySession(File apk, String pkgName) {
         if (Build.VERSION.SDK_INT < 21) return false;
+        if (apk == null || !apk.isFile() || apk.length() <= 0) return false;
         PackageInstaller.Session session = null;
         InputStream in = null;
         OutputStream out = null;
@@ -3055,7 +3091,9 @@ private void checkUpdate(final boolean userInitiated) {
             PackageInstaller installer = getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            params.setAppPackageName(Updater.PKG);
+            // v9.2：裝第三方的 APK 時用該 APK 自己的包名（系統靠它判斷覆蓋／降版），
+            // 只有裝自己才用 Updater.PKG。
+            if (pkgName != null && pkgName.length() > 0) params.setAppPackageName(pkgName);
             int id = installer.createSession(params);
             session = installer.openSession(id);
             in = new FileInputStream(apk);
