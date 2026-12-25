@@ -53,7 +53,40 @@ public class InstallReceiver extends BroadcastReceiver {
         if (msg != null && msg.length() > 0) {
             text = text + "\n" + msg;
         }
+
+        // v9.5：session 通道被系統否決時，自動改用系統安裝器再試一次（只試一次），
+        // 兩條通道互相補位；唔使再由用戶決定走邊條。
+        if (retryThroughInstaller(ctx, status)) {
+            toast(ctx, text + "\n→ 改用系統安裝器再試一次");
+            return;
+        }
         toast(ctx, text);
+    }
+
+    /** 回傳 true 代表已經改交系統安裝器重試。 */
+    private static boolean retryThroughInstaller(Context ctx, int status) {
+        // 被攔（BLOCKED）或本來就係用戶自己取消（ABORTED）就唔重試，重試都係同一結果
+        if (status == PackageInstaller.STATUS_FAILURE_BLOCKED
+                || status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            return false;
+        }
+        try {
+            android.content.SharedPreferences sp =
+                    ctx.getSharedPreferences("appmgr", Context.MODE_PRIVATE);
+            if (sp.getBoolean("fallback_tried", false)) return false;
+            String u = sp.getString("fallback_uri", null);
+            if (u == null || u.length() == 0) return false;
+            sp.edit().putBoolean("fallback_tried", true).apply();
+            InstallLog.add(ctx, "retry", "session 回 " + status + "，改交系統安裝器：" + u);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(android.net.Uri.parse(u), "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            InstallLog.add(ctx, "retry", "重試失敗：" + t.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private static void toast(Context ctx, String s) {

@@ -1511,9 +1511,10 @@ public class MainActivity extends Activity {
                         .getPackageArchiveInfo(file.getAbsolutePath(), 0);
                 if (pi != null) pkg = pi.packageName;
             } catch (Throwable ignored) { }
+            // v9.5：session 若被系統回 STATUS_INVALID，InstallReceiver 會自動用這條再試
+            rememberFallback(uri);
             if (installBySession(file, pkg)) return;
         }
-
         // session 都開唔成（少數 ROM 封了）才退回系統安裝器。
         // v9.4：API 29 起改交公共 Downloads（MediaProvider）那份，唔用自己的 provider
         // —— 我們一退到背景就有機會被電視殺掉，安裝器讀唔到 fd 就報 parse error。
@@ -3023,6 +3024,7 @@ private void checkUpdate(final boolean userInitiated) {
                     "应用管家TV_v" + (updInfo == null ? "new" : updInfo.version) + ".apk");
         }
         if (target == null) target = ApkProvider.uriFor(apk);
+        rememberFallback(target);
         if (installPackageUri(target)) {
             updState = UPD_INSTALLING;
             updStatusOverride = getString(R.string.upd_install_start);
@@ -3103,6 +3105,9 @@ private void checkUpdate(final boolean userInitiated) {
             // v9.2：裝第三方的 APK 時用該 APK 自己的包名（系統靠它判斷覆蓋／降版），
             // 只有裝自己才用 Updater.PKG。
             if (pkgName != null && pkgName.length() > 0) params.setAppPackageName(pkgName);
+            // v9.5：先同系統講要幾多位元組，部分 ROM 靠這個預留 staging 空間，
+            // 唔報大小就會在 commit 時回 STATUS_FAILURE_STORAGE。
+            try { params.setSize(apk.length()); } catch (Throwable ignored) { }
             id = installer.createSession(params);
             InstallLog.add(this, "session", "createSession id=" + id + " · pkg=" + pkgName
                     + " · " + apk.getName() + " · " + apk.length() + " B");
@@ -3850,10 +3855,24 @@ private void checkUpdate(final boolean userInitiated) {
             gotoToggleUnknownSource();
             return;
         }
+        // v9.5：記住「系統安裝器那條路」的 uri。session 若被系統回 STATUS_INVALID 之類，
+        // InstallReceiver 會自動改用這條再試一次，兩條通道互相補位。
+        rememberFallback(pub != null ? pub : ApkProvider.uriFor(copy));
         if (!installBySession(copy, r.pkgName)) {
             // session 都開不成（少數 ROM 封了）才退回系統安裝器；優先用公共 Downloads 那份
             installUri(pub != null ? pub : ApkProvider.uriFor(copy));
         }
+    }
+
+    /** 記下後備的系統安裝器 uri，並把「已試過」標記歸零。 */
+    private void rememberFallback(Uri uri) {
+        if (uri == null) return;
+        try {
+            getSharedPreferences("appmgr", MODE_PRIVATE).edit()
+                    .putString("fallback_uri", uri.toString())
+                    .putBoolean("fallback_tried", false)
+                    .apply();
+        } catch (Throwable ignored) { }
     }
 
     /** 把收到的 APK 複製到 {@code externalFilesDir/apk}，回傳副本；失敗回 null。 */
