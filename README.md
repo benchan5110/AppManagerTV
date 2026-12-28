@@ -15,25 +15,23 @@
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
 - 包名 `com.doubao.tvappmanager`｜v9.9（versionCode 28）｜minSdk 21 / targetSdk 34
 
-> 下列截圖仍是 v9.8 的舊外觀；v9.9 已重繪整個介面（極光玻璃配色、玻璃卡、放大圖示、膠囊分類列）並換了啟動圖標，新截圖待補。
+> 以下為 v9.9 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
 
-![主界面](docs/main.png)
+![主界面](docs/main.jpg)
 
-| 設定（含語言、更新、工具、資料） | 儲存空間總覽 |
+| 設定（語言、外觀、更新、工具、資料） | 儲存空間總覽 |
 | --- | --- |
-| ![設定](docs/settings.png) | ![儲存空間](docs/storage.png) |
+| ![設定](docs/settings.jpg) | ![儲存空間](docs/storage.jpg) |
 
-**v9.0 推送中心**：電視顯示帶隨機碼的 QR，手機同一個 Wi-Fi 掃一下即開上傳頁，揀 APK 就直接安裝：
+**推送中心**：電視顯示帶隨機碼的 QR，手機同一個 Wi-Fi 掃一下即開上傳頁，揀 APK 就直接安裝：
 
-| 推送中心（中文） | Push centre (English) |
-| --- | --- |
-| ![推送中心](docs/push.png) | ![Push centre](docs/push_en.png) |
+![推送中心](docs/push.jpg)
 
 切到 English 的樣子（同一份程式，語言即時切換）：
 
 | English 主界面 | English 設定頁 |
 | --- | --- |
-| ![English main](docs/main_en.png) | ![English settings](docs/settings_en.png) |
+| ![English main](docs/main_en.jpg) | ![English settings](docs/settings_en.jpg) |
 
 ## 下載
 
@@ -129,7 +127,7 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 
 不用再手動搬 APK 去電視。設定 → 更新 → 開更新面板：
 
-![更新](docs/update.png)
+![更新面板](docs/update.jpg)
 
 ### 面板看得到什麼
 
@@ -333,8 +331,6 @@ API 29 起走 `MediaStore.Downloads`（不需要任何儲存權限），之前�
 - 更新面板：多一行 `安全更新：開 · 安裝檔另存 Downloads/AppManagerTV`；
   校驗通過後再顯示 `簽名 2270b7a9a301… 與已安裝版本一致`，讓你自己核對是不是同一把 key
 
-![更新面板](docs/update.png)
-
 字串 202 → 213 條，中英一一對應。
 
 ## v7.3 修了什麼（更新鏈路加固）
@@ -363,8 +359,6 @@ API 29 起走 `MediaStore.Downloads`（不需要任何儲存權限），之前�
 **更新暫存一覽 + 一鍵清除**——`update.apk` 與續傳用的 `.part` 都在 `filesDir`，之前只能靠安裝成功才自動刪。
 現在設定 → 更新 多一行 `更新暫存：390 KB（下載檔與續傳檔）` 與一顆「清除更新暫存」，
 下載中會擋住（提示先取消），避免一邊寫一邊刪。
-
-![更新面板](docs/update.png)
 
 中英各加 11 條字串（現時 202 條），`about_body` 補 v7.3 段，README 這一段整段同步。
 
