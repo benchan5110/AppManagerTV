@@ -22,6 +22,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: 快取 Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: 確認 Android SDK 元件
         shell: pwsh
         run: |
@@ -44,29 +53,27 @@ jobs:
           }
           "SDK_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: 編譯並簽名
+      - name: 編譯（Gradle + Kotlin）
         shell: pwsh
         run: |
-          ./build.ps1 -SdkRoot $env:SDK_ROOT -JdkHome $env:JAVA_HOME
+          # local.properties 不入 repo，CI 用環境變數指定 SDK
+          "sdk.dir=$($env:SDK_ROOT -replace '\\','\\')" | Set-Content local.properties -Encoding utf8
+          ./gradlew.bat assembleRelease --no-daemon --stacktrace
+          if ($LASTEXITCODE -ne 0) { throw 'Gradle 編譯失敗' }
+
+          $ver = (Select-String -Path version.properties -Pattern '^versionName=(.+)$').Matches.Groups[1].Value.Trim()
+          $src = "build/outputs/apk/release/应用管家TV_v$ver.apk"
+          if (-not (Test-Path $src)) { throw "找不到 $src" }
+          Write-Host "產物：$src"
+          # GitHub 會截斷非 ASCII 資產名，另存一份 ASCII 名
+          Copy-Item $src "appmanager-tv-v$ver.apk"
+          "APK_PATH=appmanager-tv-v$ver.apk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: 上傳 APK 為 artifact
         uses: actions/upload-artifact@v4
         with:
           name: appmanager-tv-apk
-          path: 应用管家TV_v*.apk
-
-      - name: 準備 Release 用的 ASCII 檔名
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: |
-          # GitHub 會把中文資產名截斷成 TV_v6.0.apk，所以複製一份 ASCII 名再上傳。
-          # 版本號直接讀 manifest，避免工作目錄殘留舊版 APK 時抓錯檔。
-          $manifest = Get-Content AndroidManifest.xml -Raw
-          $ver = [regex]::Match($manifest, 'android:versionName\s*=\s*"([^"]+)"').Groups[1].Value
-          $src = "应用管家TV_v$ver.apk"
-          if (-not (Test-Path $src)) { throw "找不到 $src" }
-          Copy-Item $src "appmanager-tv-v$ver.apk"
-          Write-Host "Release 資產：appmanager-tv-v$ver.apk"
+          path: appmanager-tv-v*.apk
 
       - name: 打 tag 時附到 Release
         if: startsWith(github.ref, 'refs/tags/v')

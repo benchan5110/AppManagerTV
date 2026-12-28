@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.doubao.tvappmanager"
-    android:versionCode="24"
-    android:versionName="9.5">
+<!-- 包名／版本號由 Gradle 注入（namespace、defaultConfig），這裡不再寫 package 屬性 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
 
     <!-- v6.1：只剩更新檢查要連網（api.github.com），沒有廣告／統計伺服器 -->
     <uses-permission android:name="android.permission.INTERNET" />

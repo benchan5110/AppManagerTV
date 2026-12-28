@@ -14,3 +14,5 @@ build/
 *.iml
 .idea/
 .gradle/
+# Gradle 本機設定（SDK 路徑，每部機不同）
+local.properties
