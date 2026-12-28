@@ -13,7 +13,7 @@
 - **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 459 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.7（versionCode 26）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.8（versionCode 27）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -65,7 +65,7 @@
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
 | 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交系統安裝；設定頁可看更新暫存大小並一鍵清除（可關自動檢查） |
-| 工具（v9.7） | 推送中心（掃碼上傳 APK／圖片，手機頁同步顯示電視那邊的安裝狀態）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（六類逐項勾選）、設備診斷（可匯出 txt） |
+| 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼下載連結由電視自己抓、手機頁同步顯示安裝狀態）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（六類逐項勾選）、設備診斷（可匯出 txt） |
 
 ## 中英文切換（v7.0 起）
 
@@ -498,6 +498,7 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.8** | 新增「手機端管理」（同一個掃碼頁，加 `/manage`）：瀏覽器列出電視上**全部**應用（連冇桌面圖示的預裝 App 都列），可搜尋、打開、強制停止、卸載（系統自己彈確認框）；另加「貼一條 APK 連結由電視自己下載並安裝」，電視冇瀏覽器／唔識下載都裝得。全程免 ADB、免 root、免裝手機 App |
 | **v9.7** | 修「上傳完自動安裝唔到」：`PackageInstaller` 只用 `MODE_FULL_INSTALL` 裸裝（第三方 APK 唔再 `setAppPackageName`，普通權限下設這個欄位會令 `createSession` 拋 SecurityException，整個 session 作廢後就退到安裝器、只見 "problem parsing the package"）；首試報大小、失敗即改裸裝再試一次；交安裝器的 intent 補 `ClipData`（部分國產 ROM 收唔到讀取授權，staging 抄到 0 位元組）；上傳檔直接落 `externalFilesDir/apk`、同名殘檔即刪，少一次整檔複製；`ACTION_VIEW` 無 activity 時自動退 `ACTION_INSTALL_PACKAGE` |
 | **v9.6** | 建置系統改為 **Gradle + Kotlin DSL**（AGP 8.7.3、Kotlin 2.1.0、Gradle 8.11.1 wrapper），Java 原始碼一個字都沒改，`Lang` 先轉成 Kotlin 做混編樣板；release 開 R8，dex 由 2.26 MB 收窄回 209 KB，APK 459 KB（比純 Java 版細 3 KB）；同時刪掉自製的 `build.ps1`，`version.properties` 成為版本號單一來源，CI 改用 `gradlew` |
 | **v9.5** | 安裝雙通道自動補位'：session 被系統回 `STATUS_FAILURE_INVALID` 等非阻塞錯誤時，自動改用系統安裝器重試一次（只試一次，`BLOCKED`／`ABORTED` 不重試）；`SessionParams.setSize()` 先報大小，避免部分 ROM 因 staging 未預留空間而回 `STATUS_FAILURE_STORAGE`；三條安裝入口（推送中心／APK 層／線上更新）都登記後備 uri |

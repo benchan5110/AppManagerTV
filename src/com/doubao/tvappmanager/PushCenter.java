@@ -60,6 +60,21 @@ public final class PushCenter {
         void onFail(String why);
     }
 
+    /**
+     * v9.8：手機端遠端管理要的能力。PushCenter 不碰 UI／PackageManager，
+     * 由 MainActivity 實作這幾條，手機頁面就有一份「真」清單。
+     */
+    public interface Remote {
+        /** 應用清單的 JSON 陣列字串（[{"n":名稱,"p":包名,...}]）。 */
+        String appsJson();
+
+        boolean openApp(String pkg);
+
+        boolean stopApp(String pkg);
+
+        boolean uninstallApp(String pkg);
+    }
+
     public static final int PORT_START = 8080;
     private static final int PORT_TRIES = 20;
     private static final long MAX_BYTES = 300L * 1024L * 1024L;
@@ -87,6 +102,13 @@ public final class PushCenter {
     public PushCenter(Context ctx) {
         this.ctx = ctx.getApplicationContext();
     }
+
+    /** v9.8：手機管理頁要用的資料來源（MainActivity 提供）。 */
+    public void setRemote(Remote r) {
+        this.remote = r;
+    }
+
+    private volatile Remote remote;
 
     public String url() {
         return urlFor(ip);
@@ -309,8 +331,12 @@ public final class PushCenter {
         }
         String method = parts[0];
         String path = parts[1];
+        String query = "";
         int q = path.indexOf('?');
-        if (q >= 0) path = path.substring(0, q);
+        if (q >= 0) {
+            query = path.substring(q + 1);
+            path = path.substring(0, q);
+        }
 
         Map<String, String> hd = new HashMap<String, String>();
         while (true) {
@@ -353,9 +379,47 @@ public final class PushCenter {
             return;
         }
 
+        // ---------------- v9.8：手機端遠端管理（免 ADB、免裝 App，開瀏覽器就得）
+        if ("GET".equals(method) && "/apps".equals(sub)) {
+            String json = remote == null ? "[]" : remote.appsJson();
+            sendJson(out, 200, "{\"ok\":true,\"apps\":" + (json == null ? "[]" : json) + "}");
+            return;
+        }
+        if ("GET".equals(method) && "/manage".equals(sub)) {
+            byte[] b = page("手機管理", "管理電視上的應用", managePage()).getBytes("UTF-8");
+            send(out, 200, "text/html; charset=utf-8", b);
+            return;
+        }
+        // 上傳頁：其餘所有 GET 都去這裡（一定要排在上面兩條之後）
         if ("GET".equals(method) || "HEAD".equals(method)) {
             byte[] b = page("推送中心", "把檔案推上電視", uploadForm()).getBytes("UTF-8");
             send(out, 200, "text/html; charset=utf-8", b);
+            return;
+        }
+        if ("POST".equals(method)
+                && ("/open".equals(sub) || "/stop".equals(sub) || "/uninstall".equals(sub))) {
+            String pkg = urlDecode(qparam(query, "pkg"));
+            boolean ok = false;
+            String what = sub.substring(1);
+            if (remote != null && pkg.length() > 0) {
+                if ("open".equals(what)) ok = remote.openApp(pkg);
+                else if ("stop".equals(what)) ok = remote.stopApp(pkg);
+                else ok = remote.uninstallApp(pkg);
+            }
+            InstallLog.add(ctx, "remote", what + " " + pkg + " → " + ok);
+            sendJson(out, 200, "{\"ok\":" + ok + "}");
+            return;
+        }
+        if ("POST".equals(method) && "/fetch".equals(sub)) {
+            // 手機貼一條 APK 下載連結，電視自己去抓 —— 電視冇瀏覽器／唔識下載時特別有用
+            String url = readBodyText(in, hd);
+            if (url.length() == 0
+                    || !(url.startsWith("http://") || url.startsWith("https://"))) {
+                sendJson(out, 400, "{\"ok\":false,\"err\":\"bad-url\"}");
+                return;
+            }
+            sendJson(out, 200, "{\"ok\":true}");
+            startFetch(url, l);
             return;
         }
 
@@ -414,10 +478,8 @@ public final class PushCenter {
 
         // v9.7：直接落在 externalFilesDir/apk，唔再經 cacheDir 再複製一次 —— 大 APK 省一次
         // 整檔 copy（幾秒），同時避開部分電視 ROM 在安裝器讀檔前清 cache 的行為。
-        File dir = ctx.getExternalFilesDir(null);
-        if (dir != null) dir = new File(dir, "apk");
-        else dir = new File(ctx.getCacheDir(), "push");
-        if (!dir.isDirectory() && !dir.mkdirs()) dir = new File(ctx.getCacheDir(), "push");
+        File dir = apkDir();
+        if (dir == null) dir = new File(ctx.getCacheDir(), "push");
         if (!dir.isDirectory()) dir.mkdirs();
         File dst = new File(dir, apk ? uniqueApk(dir, name) : name);
         FileOutputStream fo = new FileOutputStream(dst);
@@ -523,6 +585,172 @@ public final class PushCenter {
             }
             readLine(in, 8); // 每塊之後的 CRLF
         }
+    }
+
+    // ------------------------------------------------------------------ v9.8 遠端下載／管理
+
+    /** 由 query 字串取參數（未解 URL 編碼）。 */
+    private static String qparam(String query, String key) {
+        if (query == null || query.length() == 0) return "";
+        String[] kv = query.split("&");
+        for (int i = 0; i < kv.length; i++) {
+            int eq = kv[i].indexOf('=');
+            String k = eq < 0 ? kv[i] : kv[i].substring(0, eq);
+            if (k.equals(key)) return eq < 0 ? "" : kv[i].substring(eq + 1);
+        }
+        return "";
+    }
+
+    /** 讀一個短短的純文字 body（貼下載連結用），上限 4 KB。 */
+    private static String readBodyText(InputStream in, Map<String, String> hd) {
+        try {
+            long len = -1;
+            String cl = hd.get("content-length");
+            if (cl != null) len = Long.parseLong(cl.trim());
+            if (len <= 0 || len > 4096) return "";
+            byte[] buf = new byte[(int) len];
+            int off = 0;
+            while (off < buf.length) {
+                int r = in.read(buf, off, buf.length - off);
+                if (r < 0) break;
+                off += r;
+            }
+            String s = new String(buf, 0, off, "UTF-8").trim();
+            // 手機如果送 JSON（{"url":"…"}）也接得住
+            if (s.startsWith("{")) {
+                int i = s.indexOf("http");
+                if (i >= 0) {
+                    s = s.substring(i);
+                    int end = s.indexOf('"');
+                    if (end > 0) s = s.substring(0, end);
+                }
+            }
+            return s;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 由 URL／Content-Disposition 猜一個安全的 .apk 檔名。 */
+    private static String apkName(String url, String disposition) {
+        String n = "";
+        if (disposition != null) {
+            int i = disposition.toLowerCase().indexOf("filename=");
+            if (i >= 0) {
+                n = disposition.substring(i + 9).trim();
+                if (n.startsWith("\"")) {
+                    int e = n.indexOf('"', 1);
+                    n = e > 0 ? n.substring(1, e) : n.substring(1);
+                }
+                int semi = n.indexOf(';');
+                if (semi > 0) n = n.substring(0, semi);
+            }
+        }
+        if (n.length() == 0) {
+            String p = url;
+            int qm = p.indexOf('?');
+            if (qm >= 0) p = p.substring(0, qm);
+            int slash = p.lastIndexOf('/');
+            if (slash >= 0) p = p.substring(slash + 1);
+            n = urlDecode(p);
+        }
+        n = safeName(n);
+        if (n.length() == 0) n = "downloaded.apk";
+        if (!n.toLowerCase().endsWith(".apk")) n = n + ".apk";
+        return n;
+    }
+
+    /** v9.8：電視自己去抓手機貼過來的那條連結，抓完照正常流程送安裝。 */
+    private void startFetch(final String url, final Listener l) {
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                java.net.HttpURLConnection c = null;
+                FileOutputStream fo = null;
+                File dst = null;
+                try {
+                    File dir = apkDir();
+                    if (dir == null) {
+                        InstallLog.add(ctx, "fetch", "冇可寫目錄");
+                        return;
+                    }
+                    c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(60000);
+                    c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("User-Agent", "AppManagerTV/9.8");
+                    int code = c.getResponseCode();
+                    if (code / 100 != 2) {
+                        InstallLog.add(ctx, "fetch", "HTTP " + code + " · " + url);
+                        return;
+                    }
+                    String name = apkName(url, c.getHeaderField("Content-Disposition"));
+                    long hint = c.getContentLength();
+                    postInfo(l, "receiving:" + name);
+                    InstallLog.add(ctx, "fetch",
+                            "下載 " + name + " · " + (hint > 0 ? hint + " B" : "未報大小"));
+                    dst = new File(dir, uniqueApk(dir, name));
+                    fo = new FileOutputStream(dst);
+                    InputStream in = c.getInputStream();
+                    byte[] buf = new byte[64 * 1024];
+                    long total = 0;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > MAX_BYTES) throw new Exception("too-large");
+                        fo.write(buf, 0, n);
+                    }
+                    fo.flush();
+                    fo.close();
+                    fo = null;
+                    in.close();
+                    if (hint > 0 && total != hint) {
+                        InstallLog.add(ctx, "fetch", "大小不符：收到 " + total + " B ≠ 報 " + hint + " B");
+                    }
+                    final File ff = dst;
+                    final String fname = name;
+                    InstallLog.add(ctx, "fetch", "下載完成 " + fname + " · " + total + " B");
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            Listener li = listener;
+                            if (li != null) li.onFile(ff, fname, true);
+                        }
+                    });
+                } catch (Throwable t2) {
+                    InstallLog.add(ctx, "fetch", "失敗：" + t2.getClass().getSimpleName()
+                            + (t2.getMessage() == null ? "" : (" · " + t2.getMessage())));
+                    try {
+                        if (dst != null && dst.exists() && dst.length() == 0) dst.delete();
+                    } catch (Throwable ignored) { }
+                } finally {
+                    try { if (fo != null) fo.close(); } catch (Throwable ignored) { }
+                    try { if (c != null) c.disconnect(); } catch (Throwable ignored) { }
+                    postInfo(l, "idle");
+                }
+            }
+        }, "push-fetch");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 收檔／下載共用的落地目錄：externalFilesDir/apk（唔行得就退 cache）。 */
+    private File apkDir() {
+        File dir = ctx.getExternalFilesDir(null);
+        if (dir != null) dir = new File(dir, "apk");
+        else dir = new File(ctx.getCacheDir(), "push");
+        if (!dir.isDirectory() && !dir.mkdirs()) return null;
+        return dir;
+    }
+
+    private void postInfo(final Listener l, final String s) {
+        if (l == null) return;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                l.onInfo(s);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ 工具
@@ -746,6 +974,13 @@ public final class PushCenter {
                 + "<progress id=p value=0 max=100 style='display:none'></progress>"
                 + "<p class=hint id=h>手機要同電視同一個 Wi-Fi。上傳完電視會自動彈安裝器。</p>"
                 + "</div><div class=card id=log></div>"
+                + "<div class=card><p class=hint style='margin:0 0 8px'>或者：貼一條 APK 下載連結，由電視自己去抓（電視冇瀏覽器都裝得）</p>"
+                + "<input id=u type=text placeholder='https://…/app.apk' "
+                + "style='width:100%;box-sizing:border-box;padding:13px;border-radius:12px;"
+                + "border:1px solid #262b34;background:#0f1116;color:#f4f6fa;font-size:15px'>"
+                + "<button id=gu>電視下載並安裝</button>"
+                + "<p class=hint id=hu></p></div>"
+                + "<div class=card id=mg></div>"
                 + "<div class=card><p class=hint style='margin:0 0 8px'>電視那邊的安裝狀態（自動更新）</p>"
                 + "<pre id=st style='white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.5;margin:0;opacity:.85'></pre></div>"
                 + "<script>"
@@ -763,6 +998,7 @@ public final class PushCenter {
                 + "if(t==='unsupported')return '只收 APK 或圖片';"
                 + "if(t==='short')return '傳輸中斷，檔案唔完整，請再傳一次';"
                 + "if(t==='no-length')return '手機冇報檔案大小，請換用 Chrome／Safari 再試';"
+                + "if(t==='bad-url')return '連結唔啱，要 http:// 或 https:// 開頭';"
                 + "if(x.status===403)return '連結已失效，請在電視上重新掃碼';"
                 + "return 'HTTP '+x.status;}"
                 + "function poll(){var r=new XMLHttpRequest();r.open('GET',B+'/status');"
@@ -770,6 +1006,20 @@ public final class PushCenter {
                 + "if(j&&typeof j.log==='string'&&j.log){st.textContent=j.log;}}catch(e){}};"
                 + "try{r.send();}catch(e){}}"
                 + "poll();setInterval(poll,2500);"
+                // v9.8：貼連結由電視下載
+                + "var u=document.getElementById('u'),gu=document.getElementById('gu'),hu=document.getElementById('hu');"
+                + "gu.onclick=function(){var v=u.value.trim();"
+                + "if(!/^https?:\\/\\//i.test(v)){hu.textContent='要係 http:// 或 https:// 開頭';return;}"
+                + "gu.disabled=true;var x=new XMLHttpRequest();x.open('POST',B+'/fetch');"
+                + "x.setRequestHeader('Content-Type','text/plain');"
+                + "x.onload=function(){if(x.status===200){hu.textContent='已叫電視下載，下面狀態欄有進度';"
+                + "add('… 電視開始下載連結','dim');setTimeout(poll,800);}"
+                + "else{hu.textContent='電視收唔到（HTTP '+x.status+'）';}gu.disabled=false;};"
+                + "x.onerror=function(){hu.textContent='連線中斷，請確認電視仍在推送頁';gu.disabled=false;};x.send(v);};"
+                // v9.8：入口去管理頁
+                + "var mg=document.getElementById('mg');var ma=document.createElement('a');ma.href=B+'/manage';"
+                + "ma.textContent='管理電視上的應用 →';"
+                + "ma.style.cssText='color:#ffc46b;text-decoration:none;font-size:15px';mg.appendChild(ma);"
                 + "go.onclick=function(){var fs=Array.prototype.slice.call(f.files);go.disabled=true;pr.style.display='block';"
                 + "var i=0;(function next(){if(i>=fs.length){go.disabled=false;h.textContent='全部完成。可以再揀檔。';pr.style.display='none';return;}"
                 + "var file=fs[i++];var x=new XMLHttpRequest();x.open('POST',B+'/up');"
@@ -782,6 +1032,53 @@ public final class PushCenter {
                 + "x.onerror=function(){if(!file._r){file._r=1;add('… '+file.name+'  連線中斷，自動重試一次','dim');i--;setTimeout(next,800);return;}"
                 + "add('✗ '+file.name+'  連線中斷（重試後仍失敗，請確認電視仍在推送頁、手機同一個 Wi-Fi）','bad');next();};"
                 + "x.send(file);})()};"
+                + "</script>";
+    }
+
+    /**
+     * v9.8：手機端「管理電視上的應用」頁。純瀏覽器，唔裝 App、唔開 ADB。
+     * 只做三件普通權限下真做得到的事：打開、強制停止、卸載（系統自己彈確認框）。
+     * 停用／清除資料這些要系統權限的，一律唔假裝做得到。
+     */
+    private String managePage() {
+        return "<div class=card>"
+                + "<input id=q type=text placeholder='搵應用（名稱或包名）' "
+                + "style='width:100%;box-sizing:border-box;padding:13px;border-radius:12px;"
+                + "border:1px solid #262b34;background:#0f1116;color:#f4f6fa;font-size:15px'>"
+                + "<div id=list style='margin-top:8px'></div>"
+                + "<p class=hint>清單直接讀電視的系統，唔經 ADB、唔上網。卸載會彈電視自己的確認框。</p>"
+                + "</div>"
+                + "<div class=card><a href='javascript:history.length>1?history.back():0' "
+                + "style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返上傳頁</a></div>"
+                + "<script>"
+                + "var B=location.pathname.replace(/\\/manage$/,'');"
+                + "var list=document.getElementById('list'),q=document.getElementById('q'),ALL=[];"
+                + "function esc(s){return String(s).replace(/[&<>]/g,function(c){"
+                + "return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}"
+                + "function sz(b){return b>1073741824?(b/1073741824).toFixed(1)+' GB':"
+                + "b>1048576?(b/1048576).toFixed(0)+' MB':Math.round(b/1024)+' KB';}"
+                + "function btn(t,f){var b=document.createElement('button');b.textContent=t;"
+                + "b.style.cssText='width:auto;display:inline-block;margin:8px 8px 0 0;padding:8px 16px;"
+                + "font-size:13px;background:#262b34;color:#ffc46b;border-radius:10px';b.onclick=f;return b;}"
+                + "function act(p,what){var x=new XMLHttpRequest();x.open('POST',B+'/'+what+'?pkg='+encodeURIComponent(p));"
+                + "x.onload=function(){if(what==='uninstall'){setTimeout(load,2500);}};"
+                + "x.onerror=function(){};x.send();}"
+                + "function draw(){var k=(q.value||'').toLowerCase();list.innerHTML='';var n=0;"
+                + "ALL.forEach(function(a){if(k&&a.n.toLowerCase().indexOf(k)<0&&a.p.indexOf(k)<0)return;n++;"
+                + "var d=document.createElement('div');d.className='item';"
+                + "d.innerHTML='<b>'+esc(a.n)+'</b><br><span class=dim>'+esc(a.p)+'</span> · "
+                + "<span class=dim>v'+esc(a.v)+' · '+sz(a.s)+(a.sys?' · 系統預裝':'')+(a.en?'':' · 已停用')+'</span>';"
+                + "var row=document.createElement('div');"
+                + "row.appendChild(btn('打開',function(){act(a.p,'open');}));"
+                + "if(!a.sys){row.appendChild(btn('停止',function(){act(a.p,'stop');}));"
+                + "row.appendChild(btn('卸載',function(){act(a.p,'uninstall');}));}"
+                + "d.appendChild(row);list.appendChild(d);});"
+                + "if(!n){list.innerHTML='<p class=hint>搵唔到；清單可能仲未讀完，等一秒再打。</p>';}}"
+                + "function load(){var x=new XMLHttpRequest();x.open('GET',B+'/apps');"
+                + "x.onload=function(){try{var j=JSON.parse(x.responseText);"
+                + "ALL=(j.apps||[]).sort(function(a,b){return a.n.localeCompare(b.n);});draw();}catch(e){}};"
+                + "x.send();}"
+                + "q.oninput=draw;load();"
                 + "</script>";
     }
 }

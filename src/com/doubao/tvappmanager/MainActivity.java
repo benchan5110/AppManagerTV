@@ -3733,6 +3733,29 @@ private void checkUpdate(final boolean userInitiated) {
         }
         if (tvPushLog != null) tvPushLog.setText("");
 
+        // v9.8：手機管理頁的資料來源（免 ADB、免 root，只動普通權限做得到的事）
+        pushCenter.setRemote(new PushCenter.Remote() {
+            @Override
+            public String appsJson() {
+                return remoteAppsJson();
+            }
+
+            @Override
+            public boolean openApp(String pkg) {
+                return remoteOpen(pkg);
+            }
+
+            @Override
+            public boolean stopApp(String pkg) {
+                return remoteStop(pkg);
+            }
+
+            @Override
+            public boolean uninstallApp(String pkg) {
+                return remoteUninstall(pkg);
+            }
+        });
+
         pushCenter.start(new PushCenter.Listener() {
             @Override
             public void onReady(String url, String ip, int port) {
@@ -3823,6 +3846,116 @@ private void checkUpdate(final boolean userInitiated) {
             return;
         }
         focusGridAt(lastFocusPkg);
+    }
+
+    // ------------------------------------------------ v9.8 手機端遠端管理
+
+    /** 應用清單 JSON。PushCenter 在背景執行緒呼叫，所以這裡只碰 PackageManager。 */
+    private String remoteAppsJson() {
+        StringBuilder b = new StringBuilder();
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            java.util.List<android.content.pm.PackageInfo> all = pm.getInstalledPackages(0);
+            if (all == null) return "[]";
+            String self = getPackageName();
+            java.util.List<String> rows = new java.util.ArrayList<String>();
+            for (int i = 0; i < all.size(); i++) {
+                android.content.pm.PackageInfo pi = all.get(i);
+                if (pi == null || pi.applicationInfo == null) continue;
+                android.content.pm.ApplicationInfo ai = pi.applicationInfo;
+                // v9.8：連冇桌面圖示的預裝 App 都列出來（清 bloatware 才是重點），只跳過自己
+                if (self.equals(ai.packageName)) continue;
+                CharSequence cs = null;
+                try { cs = ai.loadLabel(pm); } catch (Throwable ignored) { }
+                String label = cs == null || cs.length() == 0 ? ai.packageName : cs.toString();
+                long size = 0;
+                try {
+                    java.io.File f = new java.io.File(ai.sourceDir);
+                    size = f.length();
+                    if (ai.splitSourceDirs != null) {
+                        for (int k = 0; k < ai.splitSourceDirs.length; k++) {
+                            size += new java.io.File(ai.splitSourceDirs[k]).length();
+                        }
+                    }
+                } catch (Throwable ignored) { }
+                boolean sys = (ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+                boolean enabled = ai.enabled;
+                rows.add("{\"n\":\"" + jsonEsc(label)
+                        + "\",\"p\":\"" + jsonEsc(ai.packageName)
+                        + "\",\"v\":\"" + jsonEsc(pi.versionName == null
+                            ? String.valueOf(pi.versionCode) : pi.versionName)
+                        + "\",\"s\":" + size
+                        + ",\"sys\":" + (sys ? 1 : 0)
+                        + ",\"en\":" + (enabled ? 1 : 0) + "}");
+            }
+            java.util.Collections.sort(rows);
+            for (int i = 0; i < rows.size(); i++) {
+                if (b.length() > 0) b.append(',');
+                b.append(rows.get(i));
+            }
+        } catch (Throwable ignored) { }
+        return "[" + b.toString() + "]";
+    }
+
+    private static String jsonEsc(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (c == '\n' || c == '\r' || c == '\t' || c < 32) b.append(' ');
+            else b.append(c);
+        }
+        return b.toString();
+    }
+
+    private boolean remoteOpen(final String pkg) {
+        if (pkg == null || pkg.length() == 0) return false;
+        try {
+            final Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) return false;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try { startActivity(i); } catch (Throwable ignored) { }
+                }
+            });
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private boolean remoteStop(String pkg) {
+        if (pkg == null || pkg.length() == 0) return false;
+        try {
+            android.app.ActivityManager am =
+                    (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (am == null) return false;
+            am.killBackgroundProcesses(pkg);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private boolean remoteUninstall(final String pkg) {
+        if (pkg == null || pkg.length() == 0) return false;
+        if (Updater.PKG.equals(pkg)) return false; // 唔好由手機把自己卸載
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Throwable t) {
+                    toast(getString(R.string.install_failed, "uninstall"));
+                }
+            }
+        });
+        return true;
     }
 
     private void handlePushedApk(final File f, String name) {
