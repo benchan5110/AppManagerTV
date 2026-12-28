@@ -500,6 +500,25 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /**
+     * v9.9.5：TV／盒子 RAM 少，系統一緊張就會開始殺進程。收到「記憶體緊張」時
+     * 主動放掉圖示快取（最多 10 MB），不要等 LMK 直接把我們殺掉——
+     * 那時候用戶見到的是「應用管家 TV 已停止」，看起來像閃退。
+     */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            try { if (icons != null) icons.trim(); } catch (Throwable ignored) { }
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        try { if (icons != null) icons.clear(); } catch (Throwable ignored) { }
+    }
+
     private int startCatToCat(int start) {
         if (start == 1) return CAT_THIRD;
         if (start == 2) return CAT_RECENT;
@@ -2972,7 +2991,26 @@ private void checkUpdate(final boolean userInitiated) {
         updState = UPD_INSTALLING;
         renderUpdateUi();
 
-        final SafeInstall.Result r = SafeInstall.preflight(this, apk, curCode);
+        // v9.9.5：校驗會開 ZIP、解析 APK、算簽名 SHA-256，慢盒子要 0.5–1 秒。
+        // 舊版放主線程，正好撞上「正在安裝」畫面刷新，TV 上很容易被判 ANR（畫面黑住、遙控冇反應）。
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final SafeInstall.Result r =
+                        SafeInstall.preflight(MainActivity.this, apk, curCode);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        applySafeResult(apk, r);
+                    }
+                });
+            }
+        }, "preflight").start();
+    }
+
+    /** 校驗結果落到 UI（原 verifyAndInstall 的後半段）。 */
+    private void applySafeResult(final File apk, final SafeInstall.Result r) {
         if (!r.ok()) {
             try { if (apk.exists()) apk.delete(); } catch (Throwable ignored) { }
             try { new File(getFilesDir(), Updater.TARGET + ".part").delete(); } catch (Throwable ignored) { }
@@ -4036,54 +4074,97 @@ private void checkUpdate(final boolean userInitiated) {
         return true;
     }
 
-    private void handlePushedApk(final File f, String name) {
-        SafeInstall.Result r = SafeInstall.inspectAny(this, f);
+    /**
+     * v9.9.5：推送過來的 APK 改成「先落背景做，再回主線程裝」。
+     *
+     * <p>舊版由推送回呼直接在主線程做：解 ZIP 中央目錄、`getPackageArchiveInfo`、
+     * 算簽名 SHA-256、複製兩份（Downloads 一份 + 外部目錄一份）。慢盒子上一份 300 MB 的
+     * APK 可以卡 3–5 秒，遙控完全冇反應，系統就有機會判 ANR（畫面「應用管家 TV 沒有回應」）。</p>
+     */
+    private void handlePushedApk(final File f, final String name) {
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                doHandlePushedApk(f, name);
+            }
+        }, "push-apk");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void doHandlePushedApk(final File f, final String name) {
+        final SafeInstall.Result r = SafeInstall.inspectAny(this, f);
         InstallLog.add(this, "push", "收到 " + name + " · " + f.length() + " B · 檢查=" + r.code
                 + (r.ok() ? (" · " + r.pkgName + " v" + r.versionName + " (" + r.versionCode + ")") : (" · " + r.detail)));
         if (!r.ok()) {
-            String why = safeErrorText(r);
-            toast(getString(R.string.push_bad_apk, why));
-            pushLog(getString(R.string.push_log_bad, name, why));
+            final String why = safeErrorText(r);
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (dead) return;
+                    toast(getString(R.string.push_bad_apk, why));
+                    pushLog(getString(R.string.push_log_bad, name, why));
+                }
+            });
             return;
         }
-        boolean own = Updater.PKG.equals(r.pkgName);
-        if (own) {
-            SafeInstall.Result p = SafeInstall.preflight(this, f, curCode);
+        if (Updater.PKG.equals(r.pkgName)) {
+            final SafeInstall.Result p = SafeInstall.preflight(this, f, curCode);
             if (p.code == SafeInstall.E_OLD) {
-                toast(getString(R.string.push_own_old, p.versionName));
-                pushLog(getString(R.string.push_log_old, name, p.versionName));
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        toast(getString(R.string.push_own_old, p.versionName));
+                        pushLog(getString(R.string.push_log_old, name, p.versionName));
+                    }
+                });
                 return;
             }
             if (!p.ok()) {
-                toast(getString(R.string.push_bad_apk, safeErrorText(p)));
-                pushLog(getString(R.string.push_log_bad, name, safeErrorText(p)));
+                final String why = safeErrorText(p);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dead) return;
+                        toast(getString(R.string.push_bad_apk, why));
+                        pushLog(getString(R.string.push_log_bad, name, why));
+                    }
+                });
                 return;
             }
         }
         // 另存一份到 Downloads/AppManagerTV，方便日後重裝，也是安裝器的最後備援
-        Uri pub = SafeInstall.exportToDownloads(this, f, name);
+        final Uri pub = SafeInstall.exportToDownloads(this, f, name);
 
         // v9.3：先在自己的外部目錄留一份副本再裝。部分電視把 cacheDir 的檔案當成
         // 「可能隨時被清」，交去安裝器時只抄到一部分；用外部目錄那份最穩。
         File copy = copyToInstallDir(f, name);
         if (copy == null) copy = f;
+        final File fin = copy;
 
-        pushLog(getString(R.string.push_log_install, r.pkgName, r.versionName));
-        toast(getString(R.string.push_installing, r.pkgName, r.versionName));
-        pushLog(getString(R.string.push_log_hint));
-        if (!canInstallApk()) {
-            pendingInstallUri = ApkProvider.uriFor(copy);
-            toast(getString(R.string.install_unknown_toast));
-            gotoToggleUnknownSource();
-            return;
-        }
-        // v9.5：記住「系統安裝器那條路」的 uri。session 若被系統回 STATUS_INVALID 之類，
-        // InstallReceiver 會自動改用這條再試一次，兩條通道互相補位。
-        rememberFallback(pub != null ? pub : ApkProvider.uriFor(copy));
-        if (!installBySession(copy, r.pkgName)) {
-            // session 都開不成（少數 ROM 封了）才退回系統安裝器；優先用公共 Downloads 那份
-            installUri(pub != null ? pub : ApkProvider.uriFor(copy));
-        }
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                if (dead) return;
+                pushLog(getString(R.string.push_log_install, r.pkgName, r.versionName));
+                toast(getString(R.string.push_installing, r.pkgName, r.versionName));
+                pushLog(getString(R.string.push_log_hint));
+                if (!canInstallApk()) {
+                    pendingInstallUri = ApkProvider.uriFor(fin);
+                    toast(getString(R.string.install_unknown_toast));
+                    gotoToggleUnknownSource();
+                    return;
+                }
+                // v9.5：記住「系統安裝器那條路」的 uri。session 若被系統回 STATUS_INVALID 之類，
+                // InstallReceiver 會自動改用這條再試一次，兩條通道互相補位。
+                rememberFallback(pub != null ? pub : ApkProvider.uriFor(fin));
+                if (!installBySession(fin, r.pkgName)) {
+                    // session 都開不成（少數 ROM 封了）才退回系統安裝器；優先用公共 Downloads 那份
+                    installUri(pub != null ? pub : ApkProvider.uriFor(fin));
+                }
+            }
+        });
     }
 
     /** 記下後備的系統安裝器 uri，並把「已試過」標記歸零。 */
