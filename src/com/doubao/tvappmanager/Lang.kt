@@ -19,6 +19,12 @@ object Lang {
     const val AUTO = 0
     const val ZH = 1
     const val EN = 2
+    /** v9.9.1：簡體中文（values-zh-rCN）。編號沿用舊存檔，只往後加，舊設定不會被誤讀。 */
+    const val HANS = 3
+
+    /** 是否正用簡體中文；推送中心那類寫死在程式裡的文案靠它轉一次。 */
+    @JvmStatic
+    fun isHans(c: Context): Boolean = index(c) == HANS
 
     private const val PREFS = "appmgr"
     private const val KEY = "lang_mode"
@@ -41,7 +47,11 @@ object Lang {
         val mode = index(base)
         if (mode == AUTO) return base
         return try {
-            val loc = if (mode == EN) Locale.US else Locale.TRADITIONAL_CHINESE
+            val loc = when (mode) {
+                HANS -> Locale.SIMPLIFIED_CHINESE
+                EN -> Locale.US
+                else -> Locale.TRADITIONAL_CHINESE
+            }
             val cfg = Configuration(base.resources.configuration)
             cfg.setLocale(loc)
             cfg.setLayoutDirection(loc)

@@ -375,6 +375,7 @@ public final class PushCenter {
         // 不用回頭看電視螢幕那一閃即逝的 toast。
         if ("GET".equals(method) && "/status".equals(sub)) {
             String tail = InstallLog.tail(ctx, 8);
+            if (Lang.isHans(ctx)) tail = Hans.of(tail);
             sendJson(out, 200, "{\"ok\":true,\"log\":\"" + jsonEscape(tail) + "\"}");
             return;
         }
@@ -957,13 +958,16 @@ public final class PushCenter {
                 + "progress{width:100%;height:8px;margin-top:10px}"
                 + ".hint{color:#6d7683;font-size:12.5px;margin:6px 0 0}"
                 + "b{color:#f4f6fa}";
-        return "<!doctype html><html lang=zh-Hant><head><meta charset=utf-8>"
+        String html = "<!doctype html><html lang=" + (Lang.isHans(ctx) ? "zh-Hans" : "zh-Hant")
+                + "><head><meta charset=utf-8>"
                 + "<meta name=viewport content='width=device-width,initial-scale=1'>"
                 + "<title>" + title + " · 應用管家 TV</title><style>" + css + "</style></head><body>"
                 + "<h1>" + h1 + "</h1>"
                 + "<p class=sub>應用管家 TV · 局域網推送</p>"
                 + body
                 + "</body></html>";
+        // v9.9.1：手機頁的文案寫死在這支程式裡，沒有進資源檔；簡體模式在這裡統一轉一次
+        return Lang.isHans(ctx) ? Hans.of(html) : html;
     }
 
     private String uploadForm() {

@@ -3,19 +3,19 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-436%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-461%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
 設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
-以及內建線上更新，介面**繁體中文／English 可切換**。
+以及內建線上更新，介面**繁體中文／简体中文／English 可切換**。
 
-- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 436 KB（Kotlin stdlib 由 R8 收窄）
+- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 461 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9（versionCode 28）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9.1（versionCode 29）｜minSdk 21 / targetSdk 34
 
-> 以下為 v9.9 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
+> 以下為 v9.9.1 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
 
 ![主界面](docs/main.jpg)
 
@@ -33,9 +33,15 @@
 | --- | --- |
 | ![English main](docs/main_en.jpg) | ![English settings](docs/settings_en.jpg) |
 
+切到简体中文（系统语言是简体就自动用简体，也可以在设定 → 语言手动选）：
+
+| 简体中文主界面 | 简体中文设定页 |
+| --- | --- |
+| ![简体中文主界面](docs/main_cn.jpg) | ![简体中文设定页](docs/settings_cn.jpg) |
+
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.9.apk`（約 436 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.9.1.apk`（約 461 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -63,18 +69,19 @@
 | 安裝 APK | 掃下載夾／USB／AppBackup 或手動選擇，標明「升級／新裝／同版本／降版」 |
 | 管理 | 開啟、系統資訊、強制停止、一鍵清背景、權限清單、卸載、收藏 |
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
-| 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
+| 語言 | 跟隨系統／繁體中文／简体中文／English 四選一，選完即時重載介面（v7.0 新增，v9.9.1 加簡體） |
 | 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交系統安裝；設定頁可看更新暫存大小並一鍵清除（可關自動檢查） |
 | 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼下載連結由電視自己抓、手機頁同步顯示安裝狀態）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（六類逐項勾選）、設備診斷（可匯出 txt） |
 
-## 中英文切換（v7.0 起）
+## 中英切換（v7.0 起，v9.9.1 加簡體）
 
-設定 → **語言**，三顆 chip：
+設定 → **語言**，四顆 chip：
 
 | 選項 | 行為 |
 | --- | --- |
 | 跟隨系統 | 電視是中文就中文，是英文就英文（預設） |
 | 繁體中文 | 一律繁體中文，不理系統語言 |
+| 简体中文 | 一律簡體中文；連手機掃碼頁的文案都一併轉簡體 |
 | English | 一律英文 |
 
 選完**即時重建介面**，並自動回到設定頁（不會把你踢回主畫面）；選擇寫進
@@ -83,8 +90,10 @@
 實作見 `Lang.java` 二十行：把 `Configuration` 複製一份、`setLocale` 之後用
 `createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
-所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體）與 `res/values-en/strings.xml`
-（English，301 條一一對應），換語言不需要重新編譯資源。
+所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體，304 條）、
+`res/values-zh-rCN/strings.xml`（簡體，由繁體逐字轉出）與 `res/values-en/strings.xml`
+（English，304 條一一對應），換語言不需要重新編譯資源。手機掃碼頁的文案寫死在 `PushCenter` 裡，
+簡體模式由 `Hans.kt` 的字表在輸出前轉一次。
 
 > 注意：**桌面／啟動器上顯示的 App 名稱**由系統語言決定（Android 的 manifest label 不跟 App 內設定），
 > App 內部所有畫面才是跟這裡的選擇。
@@ -495,10 +504,14 @@ v9.9 起背景不再用 XML gradient，改成自繪的 `Backdrop`（`Drawable` �
 換主題只換四個色值，不必準備四套背景圖。圓角也收了階梯：卡 22dp、膠囊 22dp、按鈕 24dp、
 面板 30dp、小格 18dp——舊版每個畫面各自寫 14/16/18/20/26，湊不出一個系統。
 
+v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Locale.SIMPLIFIED_CHINESE`，文案由
+`res/values-zh-rCN` 供應；舊存檔的 0／1／2 含意不變，所以升級後不會被誤讀成別的語言。
+
 ## 版本沿革
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.1** | 新增簡體中文介面：`res/values-zh-rCN` 由繁體逐字轉出（304 條），設定 → 語言由三顆 chip 變四顆（跟隨系統／繁體中文／简体中文／English），`Lang.HANS` 走 `Locale.SIMPLIFIED_CHINESE`；系統語言是簡體時「跟隨系統」即自動用簡體；手機掃碼頁與安裝狀態改用 `Hans.kt` 字表轉簡體。APK 461 KB |
 | **v9.9** | 介面大改（極光玻璃）：背景改用自繪 `Backdrop`（三層底色漸層 + 右上／左下兩團極光光暈 + 底部暗角，一個 Drawable 畫完，不用疊 View）；應用卡改成 22dp 圓角玻璃卡（半透白縱向漸層 + 1px 細邊），聚焦時邊框換強調色、卡片浮起 10dp、圖示由 60dp 放大到 78dp；分類改膠囊列；品牌列重排成「圓角標記 + 標題／統計副行 + 四顆膠囊按鈕」並加一條極細發光分隔線；四套主題重配為極光青／霓虹紫／冰川藍／日落橙；啟動圖標與 TV banner 一併換新。APK 436 KB |
 | **v9.8** | 新增「手機端管理」（同一個掃碼頁，加 `/manage`）：瀏覽器列出電視上**全部**應用（連冇桌面圖示的預裝 App 都列），可搜尋、打開、強制停止、卸載（系統自己彈確認框）；另加「貼一條 APK 連結由電視自己下載並安裝」，電視冇瀏覽器／唔識下載都裝得。全程免 ADB、免 root、免裝手機 App |
 | **v9.7** | 修「上傳完自動安裝唔到」：`PackageInstaller` 只用 `MODE_FULL_INSTALL` 裸裝（第三方 APK 唔再 `setAppPackageName`，普通權限下設這個欄位會令 `createSession` 拋 SecurityException，整個 session 作廢後就退到安裝器、只見 "problem parsing the package"）；首試報大小、失敗即改裸裝再試一次；交安裝器的 intent 補 `ClipData`（部分國產 ROM 收唔到讀取授權，staging 抄到 0 位元組）；上傳檔直接落 `externalFilesDir/apk`、同名殘檔即刪，少一次整檔複製；`ACTION_VIEW` 無 activity 時自動退 `ACTION_INSTALL_PACKAGE` |
@@ -607,8 +620,9 @@ proguard-rules.pro            # -keep 自己的包，其餘交給 R8
 gradlew / gradlew.bat         # Gradle 8.11.1 wrapper
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
-res/values/*                  # 顏色、主題、繁體中文字串（301 條）
-res/values-en/strings.xml     # English 字串（301 條，與中文一一對應）
+res/values/*                  # 顏色、主題、主題配色、繁體中文字串（304 條）
+res/values-zh-rCN/strings.xml # 簡體字串（304 條，由繁體版逐字轉出，v9.9.1 新增）
+res/values-en/strings.xml     # English 字串（304 條，與中文一一對應）
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
@@ -626,7 +640,8 @@ src/com/doubao/tvappmanager/
   ApkProvider.java    純 Framework ContentProvider，只放行 .apk
   Updater.java        查 Releases（含快取／markdown 清理）、續傳下載、三重校驗（v7.1 取代 UpdateChecker）
   InstallReceiver.java  PackageInstaller 成敗回報 → 可翻譯的 toast（v7.1 新增）
-  Lang.kt             介面語言覆寫（AUTO／ZH／EN + Configuration 包裝，v7.0 新增；v9.6 改 Kotlin）
+  Lang.kt             介面語言覆寫（AUTO／ZH／HANS／EN + Configuration 包裝，v7.0 新增；v9.6 改 Kotlin；v9.9.1 加 HANS）
+  Hans.kt             繁→簡字表（231 字，只供寫死文案的推送頁／安裝狀態用，v9.9.1 新增）
   UiScale.java        依電視真實解像度改寫 Resources 密度（v7.2 新增）
   SafeInstall.java    安裝前六關 preflight + 另存 Downloads（v7.4 新增）
   StorageRing.java    儲存空間環圖自繪 View（v8.0 新增）

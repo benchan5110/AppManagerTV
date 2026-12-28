@@ -2049,14 +2049,21 @@ public class MainActivity extends Activity {
         settingsBox.addView(head);
 
         addSection(R.string.sec_lang);
+        // v9.9.1：四個選項，顯示順序與 Lang 的編號是兩件事，所以用一張表對應
+        final int[] langModes = {Lang.AUTO, Lang.ZH, Lang.HANS, Lang.EN};
+        int langPos = 0;
+        for (int i = 0; i < langModes.length; i++) {
+            if (langModes[i] == Lang.index(this)) langPos = i;
+        }
         addOptionRow(getString(R.string.settings_lang),
                 new String[]{getString(R.string.lang_auto), getString(R.string.lang_zh),
-                        getString(R.string.lang_en)},
-                Lang.index(this), new OptionCallback() {
+                        getString(R.string.lang_hans), getString(R.string.lang_en)},
+                langPos, new OptionCallback() {
                     @Override
                     public void onPick(int index) {
-                        if (Lang.index(MainActivity.this) == index) return;
-                        Lang.save(MainActivity.this, index);
+                        int mode = langModes[index];
+                        if (Lang.index(MainActivity.this) == mode) return;
+                        Lang.save(MainActivity.this, mode);
                         // 語言要影響 attachBaseContext，只能整個 Activity 重建；
                         // 用旗標讓重建後自動再打開設定頁，使用者不用自己再點一次
                         prefs.edit().putBoolean(KEY_REOPEN_SETTINGS, true).apply();

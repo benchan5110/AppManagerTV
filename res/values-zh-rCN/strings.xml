@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">应用管家</string>
+    <string name="title">应用管家</string>
+    <string name="search">搜寻</string>
+    <string name="settings">设定</string>
+    <string name="clean">清理</string>
+    <string name="search_hint">输入应用名称或包名</string>
+
+    <string name="cat_all">全部应用</string>
+    <string name="cat_recent">最近使用</string>
+    <string name="cat_system">系统应用</string>
+    <string name="cat_third">第三方应用</string>
+    <string name="cat_disabled">已停用</string>
+
+    <string name="action_open">开启</string>
+    <string name="action_uninstall">卸载</string>
+    <string name="action_info">系统资讯</string>
+    <string name="action_backup">汇出 APK</string>
+    <string name="action_stop">强制停止</string>
+    <string name="action_perm">权限清单</string>
+
+    <string name="empty">没有符合条件的应用</string>
+    <string name="count_fmt">%1$d 个应用</string>
+    <string name="no_launcher">此应用没有可用的启动入口</string>
+
+    <string name="sec_look">外观</string>
+    <string name="sec_behavior">行为</string>
+    <string name="sec_about">关于</string>
+    <string name="settings_theme">主题配色</string>
+    <string name="settings_scale">画面缩放</string>
+    <string name="scale_auto">自动</string>
+    <string name="scale_small">偏小</string>
+    <string name="scale_normal">标准</string>
+    <string name="scale_large">偏大</string>
+    <string name="scale_off">关闭</string>
+    <string name="scale_info">电视回报 %1$d×%2$d px · %3$d dpi\n目前界面约 %4$d×%5$d dp</string>
+    <string name="settings_cols">每行卡片数</string>
+    <string name="settings_sort">排序方式</string>
+    <string name="settings_sub">卡片显示大小</string>
+    <string name="settings_anim">聚焦动效</string>
+    <string name="settings_start">启动时分类</string>
+    <string name="settings_hint">方向键切换 · OK 确认 · BACK 关闭</string>
+    <string name="settings_about">关于本版本</string>
+
+    <string name="cols_auto">自动</string>
+    <string name="cols_5">5 列</string>
+    <string name="cols_6">6 列</string>
+    <string name="cols_7">7 列</string>
+    <string name="sort_name">名称</string>
+    <string name="sort_size">大小</string>
+    <string name="sort_time">安装时间</string>
+    <string name="on">开</string>
+    <string name="off">关</string>
+    <string name="start_all">全部</string>
+    <string name="start_third">第三方</string>
+    <string name="start_recent">最近</string>
+
+    <string name="sel_none">已选 0 个</string>
+    <string name="sel_fmt">已选 %1$d 个</string>
+    <string name="sel_all">全选</string>
+    <string name="sel_backup">汇出</string>
+    <string name="sel_uninstall">卸载</string>
+    <string name="sel_cancel">取消</string>
+
+    <string name="backup_title">汇出 APK</string>
+    <string name="backup_running">正在汇出…</string>
+    <string name="backup_done">汇出完成\n成功 %1$d 个，失败 %2$d 个\n位置：%3$s</string>
+    <string name="close">关闭</string>
+    <string name="about_title">关于</string>
+    <string name="detail_hint">用 D-pad 选择应用\n\nOK 开启 · 长按多选\nMENU 开设定</string>
+
+    <!-- v5 -->
+    <string name="install_apk">安装</string>
+    <string name="install_title">安装 APK</string>
+    <string name="install_hint">扫描“下载”资料夹与 USB 随身碟里的 APK，选中即用系统安装器安装。\n升级本程式也可以走这里：选新版本的 APK 直接覆盖安装。</string>
+    <string name="install_empty">找不到 APK 档\n\n把 APK 放进“下载”资料夹或插上 USB 随身碟再回来</string>
+    <string name="install_rescan">重新扫描</string>
+    <string name="install_failed">无法开启安装器：%1$s</string>
+    <string name="action_fav">收藏</string>
+    <string name="action_unfav">取消收藏</string>
+    <string name="detail_version">版本 %1$s</string>
+    <string name="detail_more">系统设定</string>
+    <string name="detail_stat_size">大小</string>
+    <string name="detail_stat_install">安装日期</string>
+    <string name="detail_stat_type">类型</string>
+    <string name="detail_stat_state">状态</string>
+    <string name="state_on">正常</string>
+    <string name="state_off">已停用</string>
+    <string name="type_system">系统</string>
+    <string name="type_user">第三方</string>
+    <string name="count_storage">%1$d 个应用 · 已用 %2$s / %3$s</string>
+    <string name="uninstall_done">卸载流程完成</string>
+    <string name="uninstall_cancel">已取消卸载</string>
+
+    <!-- v6 -->
+    <string name="install_pick">手动选择</string>
+    <string name="install_grant">开启档案权限</string>
+    <string name="install_scanning">正在扫描…</string>
+    <string name="install_no_grant">Android 11 起，扫描“下载”资料夹需要“所有档案存取”权限。\n\n按“开启档案权限”到系统设定允许，或者直接用“手动选择”挑 APK。\n\n用“手动选择”不需要任何权限，USB 随身碟里的档也选得到。</string>
+    <string name="install_pick_failed">选档失败：%1$s</string>
+    <string name="install_unknown_source">系统还未允许本程式安装应用。\n\n请在接下来打开的页面把“允许来自此来源的应用”打开，然后回来再按一次。</string>
+    <string name="install_pick_title">选择 APK</string>
+    <string name="install_ver_new">新安装</string>
+    <string name="install_ver_up">由 %1$s 升到 %2$s</string>
+    <string name="install_ver_same">已安装同版本 %1$s（重装）</string>
+    <string name="install_ver_down">降版：已装 %1$s，此档 %2$s</string>
+    <string name="install_bad_apk">此档不是有效的 APK</string>
+    <string name="action_rank">应用大小排行</string>
+    <string name="rank_title">应用大小排行</string>
+    <string name="rank_hint">依 APK 实际占用排序，前 15 名。\n长条越长代表越大。</string>
+    <string name="uninstall_skipped">已跳过取消的那一个，继续卸载其余</string>
+
+    <!-- v6.1 线上更新 -->
+    <string name="sec_update">更新</string>
+    <string name="update_current">目前版本 %1$s</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_checking">检查中…</string>
+    <string name="update_latest">已是最新版本（%1$s）</string>
+    <string name="update_found">发现新版本 %1$s</string>
+    <string name="update_download">下载并安装 %1$s</string>
+    <string name="update_downloading">下载中 %1$d%%</string>
+    <string name="update_failed">检查失败：%1$s</string>
+    <string name="update_auto">启动时自动检查</string>
+    <string name="update_new_toast">发现新版本 %1$s · 设定 → 更新</string>
+    <string name="update_installing">下载完成，正在开启安装器…</string>
+    <string name="update_dl_failed">下载失败：%1$s</string>
+    <string name="update_source">更新来源：github.com/benchan5110/AppManagerTV</string>
+
+    <!-- v6.2 修正配套 -->
+    <string name="install_grant_read">允许读取档案</string>
+    <string name="install_grant_failed">无法申请权限：%1$s</string>
+    <string name="install_grant_denied">没有读取权限，扫描会找不到 APK。仍可用“手动选择”挑档。</string>
+    <string name="install_no_read">系统未允许读取储存空间，所以扫不到“下载”资料夹里的 APK。\n\n按“允许读取档案”授权后会自动重扫；或者直接用“手动选择”挑 APK，不需要任何权限。</string>
+    <string name="install_unknown_toast">请先允许本程式安装应用，已为你打开设定页</string>
+    <string name="clean_running">正在清理背景行程…</string>
+    <string name="clean_done">已清理 %1$d 个应用的背景行程</string>
+
+    <!-- v7.0 界面语言（跟随系统 / 繁体中文 / English） -->
+    <string name="sec_lang">语言</string>
+    <string name="settings_lang">界面语言</string>
+    <string name="lang_auto">跟随系统</string>
+    <string name="lang_zh">繁体中文</string>
+    <string name="lang_hans">简体中文</string>
+    <string name="lang_en">English</string>
+    <string name="lang_hint">切换语言会立即重载界面；设定会保留，重开仍然生效。</string>
+
+    <string-array name="theme_names">
+        <item>琥珀金</item>
+        <item>冰川蓝</item>
+        <item>紫罗兰</item>
+        <item>薄荷绿</item>
+    </string-array>
+
+    <!-- v7.0：原本写死在 Java 里的文案，全部搬进资源，才能翻译 -->
+    <string name="main_hint">OK 开启 · 长按多选 · 1~5 切分类</string>
+    <string name="loading">读取中…</string>
+    <string name="backup_no_perm">没有储存权限，无法写入“下载”资料夹。\n\nAndroid 10 以上的电视不需要这个权限；如果你是旧系统，请在系统设定允许本应用存取储存空间后再试。</string>
+    <string name="backup_count">共 %1$d 个应用</string>
+    <string name="stop_done">已强制停止：%1$s</string>
+    <string name="stop_unsupported">此设备不允许强制停止</string>
+    <string name="allfiles_no_page">此设备没有“所有档案存取”设定页</string>
+    <string name="stat_version">版本</string>
+    <string name="stat_size">大小</string>
+    <string name="stat_install">安装</string>
+    <string name="stat_type">类型</string>
+    <string name="stat_state">状态</string>
+    <string name="stat_note">说明</string>
+    <string name="need_system_right">需系统权限</string>
+    <string name="info_perm_title">权限 · %1$s</string>
+    <string name="app_info_unsupported">此设备不支援系统应用资讯页</string>
+    <string name="rank_total">合计 %1$d 个应用 · %2$s</string>
+    <string name="perm_none">没有申请任何权限</string>
+    <string name="perm_read_failed">读取权限失败：%1$s</string>
+
+    <!-- v7.0：更新失败原因改用代码，才能按语言显示 -->
+    <string name="err_empty_file">档案为空</string>
+    <string name="err_not_apk">档案不是有效的 APK</string>
+    <string name="err_rate">GitHub 限流（403），稍后再试</string>
+    <string name="err_404">找不到 release（404）</string>
+    <string name="err_http">服务器回应 HTTP %1$s</string>
+    <string name="err_nover">release 没有版本号</string>
+    <string name="err_noapk">release 没有附 APK</string>
+    <string name="err_partial">下载不完整（%1$s / %2$s bytes）</string>
+    <string name="err_net">网络错误：%1$s</string>
+
+    <!-- v7.1：线上更新模组重写（更新面板） -->
+    <string name="upd_title">线上更新</string>
+    <string name="upd_meta">目前 %1$s   →   最新 %2$s（%3$s）</string>
+    <string name="upd_meta_same">目前 %1$s（已是最新）</string>
+    <string name="upd_notes_title">这一版改了什么</string>
+    <string name="upd_notes_empty">（这个 release 没有填说明）</string>
+    <string name="upd_btn_download">下载并安装</string>
+    <string name="upd_btn_latest">已是最新</string>
+    <string name="upd_btn_cancel">取消下载</string>
+    <string name="upd_btn_recheck">重新检查</string>
+    <string name="upd_btn_release">开启 Release 页</string>
+    <string name="upd_state_idle">按“%1$s”开始检查</string>
+    <string name="upd_state_checking">正在查 GitHub Releases…</string>
+    <string name="upd_state_found">有新版本可以更新（%1$s）</string>
+    <string name="upd_state_latest">已经是最新版本</string>
+    <string name="upd_state_dling">下载中 %1$d%%（%2$s / %3$s）</string>
+    <string name="upd_state_dling_nolen">下载中，已收到 %1$s</string>
+    <string name="upd_state_verifying">下载完成，正在校验并交给系统安装器…</string>
+    <string name="upd_state_installing">已交给系统安装器（%1$s）</string>
+    <string name="upd_state_error">失败：%1$s</string>
+    <string name="upd_state_cancelled">已取消下载（下次会续传）</string>
+    <string name="upd_err_hash">SHA-256 校验不符，档案下载时损坏，已删除</string>
+    <string name="upd_err_zip">不是有效的 APK（开头不是 ZIP）</string>
+    <string name="upd_err_parse">APK 解析失败，档案不完整或已损坏</string>
+    <string name="upd_err_pkg">APK 包名不符（%1$s）</string>
+    <string name="upd_err_oldver">下载到的版本不比目前新（code %1$d ≤ %2$d）</string>
+    <string name="upd_err_cancel">已取消</string>
+    <string name="upd_verify_ok">已验证 v%1$s（code %2$d）· %3$s · 开始安装</string>
+    <string name="upd_install_ok">安装完成</string>
+    <string name="upd_install_start">已交给系统安装器，请在弹出的视窗按“安装”</string>
+    <string name="upd_speed">%1$s/s</string>
+    <string name="upd_eta">剩 %1$s</string>
+    <string name="upd_eta_s">%1$d 秒</string>
+    <string name="upd_eta_m">%1$d 分 %2$d 秒</string>
+    <string name="upd_install_not_done">安装未完成（多数是在系统对话框按了取消），可以再按一次“下载并安装”</string>
+    <string name="upd_installed_ok">已安装新版本，重开 App 即生效</string>
+    <string name="upd_cache_row">更新暂存：%1$s（下载档与续传档）</string>
+    <string name="upd_cache_none">更新暂存：无</string>
+    <string name="upd_cache_clear">清除更新暂存</string>
+    <string name="upd_cache_cleared">已清除更新暂存</string>
+    <string name="upd_cache_busy">下载中不能清除，先取消下载</string>
+    <string name="upd_safe_title">安全更新</string>
+    <string name="upd_safe_hint">开启后，安装前逐项核对 ZIP 结构、系统解析、包名、版本、签名与可用空间，并另存一份到 Downloads/AppManagerTV。任何一关不过就删档并讲明原因；系统安装器失败时可用档案管理器手动装。</string>
+    <string name="upd_safe_row">安全更新：%1$s · 安装档另存 Downloads/AppManagerTV</string>
+    <string name="upd_safe_checking">安全校验：ZIP → 解析 → 包名 → 版本 → 签名 → 空间…</string>
+    <string name="upd_sig_ok">签名 %1$s 与已安装版本一致</string>
+    <string name="upd_err_sig">签名不符，已拒绝安装（%1$s）</string>
+    <string name="upd_err_sdk">这部机 Android 版本低于 4.4（API 21），装不上（API %1$s）</string>
+    <string name="upd_err_zipbroken">APK 档案不完整（%1$s）</string>
+    <string name="upd_err_dex">APK 缺少 %1$s，不是完整安装包</string>
+    <string name="upd_err_space">储存空间不足（%1$s）</string>
+    <string name="upd_manual_hint">已存到 Downloads/AppManagerTV，请用电视的档案管理器手动安装</string>
+    <string name="sec_data">资料</string>
+    <string name="act_storage">储存空间总览</string>
+    <string name="act_csv">汇出应用清单（CSV）</string>
+    <string name="act_backup_cfg">备份设定（JSON）</string>
+    <string name="act_restore_cfg">还原设定（拣档案）</string>
+    <string name="data_hint">CSV 与设定档都会写到 Downloads/AppManagerTV，Excel／Google Sheets 直接开得。还原只覆写白名单内的设定（主题、排序、字段、缩放、语言、收藏等），不会碰更新暂存。</string>
+    <string name="csv_working">正在整理清单…</string>
+    <string name="csv_ok">已汇出 %1$s 到 Downloads/%2$s</string>
+    <string name="csv_fail">汇出失败：没有可写入的储存位置</string>
+    <string name="cfg_ok">已备份为 %1$s（Downloads/%2$s）</string>
+    <string name="cfg_fail">备份失败：没有可写入的储存位置</string>
+    <string name="cfg_bad">这个档案读不出设定，未作任何更改</string>
+    <string name="cfg_restored">已还原 %1$d 项设定，正在重新载入界面…</string>
+    <string name="cfg_nopicker">这部机没有档案选择器</string>
+    <string name="storage_title">储存空间</string>
+    <string name="storage_nums">总容量 %1$s\n已用 %2$s（%3$d%%）\n应用程序 %4$s（%5$d 个）\n可用 %6$s</string>
+    <string name="storage_top">占用最多的应用</string>
+    <string name="storage_empty">暂时拿不到应用大小（部分系统需要权限）</string>
+    <string name="storage_close">关闭</string>
+    <string name="storage_fail">建立空间页失败</string>
+    <string name="action_adv">进阶资讯</string>
+    <string name="info_adv_title">%1$s · 进阶资讯</string>
+    <string name="info_perm_section">权限</string>
+    <string name="fact_installer">安装来源</string>
+    <string name="fact_side_loaded">侧载（非商店安装）</string>
+    <string name="fact_sdk">SDK 版本</string>
+    <string name="fact_device_api">本机 API %1$d</string>
+    <string name="fact_first_install">首次安装</string>
+    <string name="fact_last_update">最后更新</string>
+    <string name="fact_signature">签名（SHA-256 前 24 位）</string>
+    <string name="fact_uid">UID</string>
+    <string name="fact_data_dir">资料目录</string>
+    <string name="fact_abi">CPU 架构</string>
+    <string name="fact_flags">旗标</string>
+    <string name="upd_fail_generic">安装失败（未知原因）</string>
+    <string name="upd_fail_blocked">被系统阻挡（多数是“未知来源”未允许）</string>
+    <string name="upd_fail_aborted">安装被取消</string>
+    <string name="upd_fail_conflict">签名冲突：这部机上的版本不是同一把金钥签的，要先卸载旧版</string>
+    <string name="upd_fail_invalid">APK 无效（档案损坏或不是 APK）</string>
+    <string name="upd_fail_storage">空间不足</string>
+    <string name="upd_fail_incompatible">与这部机不相容（minSdk 或 ABI 不符）</string>
+    <string name="upd_open_release_failed">找不到浏览器开启连结</string>
+
+    <!-- v9.0：工具（推送中心／桌面管理／垃圾清理／设备诊断） -->
+    <string name="sec_tools">工具</string>
+    <string name="act_push">推送中心（扫码上传）</string>
+    <string name="act_launcher">桌面管理</string>
+    <string name="act_clean">垃圾清理</string>
+    <string name="act_report">设备诊断</string>
+    <string name="tools_hint">推送中心只在这个页面开一个局域网服务，关页即停；桌面管理只做查询与引导，要改预设桌面得由系统授权画面确认。</string>
+
+    <string name="push_title">推送中心</string>
+    <string name="push_sub">手机同电视连同一个 Wi-Fi，扫下面的码，拣 APK 就自动传上电视并弹安装器。连结带随机码，扫唔到这个码的装置传唔上。</string>
+    <string name="push_starting">正在启动服务…</string>
+    <string name="push_ready">服务已开 · 端口 %1$d · 等手机连接</string>
+<string name="push_alt">其他网址（电视有多个网络时，逐个试）：</string>
+<string name="push_log_hint">安装日志：Android/data/com.doubao.tvappmanager/files/install_log.txt</string>
+    <string name="push_receiving">接收中：%1$s</string>
+    <string name="push_fail">服务起唔到（%1$s）</string>
+    <string name="push_fail_log">服务起唔到：%1$s（多数系冇连 Wi-Fi，或者端口被占）</string>
+    <string name="push_restart">重启服务</string>
+    <string name="push_close">关闭</string>
+    <string name="push_nopanel">画面建立失败</string>
+    <string name="push_bad_apk">呢个 APK 装唔到：%1$s</string>
+    <string name="push_log_apk">收到 %1$s</string>
+    <string name="push_log_bad">%1$s 唔合格：%2$s</string>
+    <string name="push_log_old">%1$s 系旧版（%2$s），唔覆盖</string>
+    <string name="push_log_install">交给安装器：%1$s %2$s</string>
+    <string name="push_installing">%1$s %2$s · 已交给系统安装器</string>
+    <string name="push_own_old">呢个系 %1$s，同现在一样或更旧，唔需要装</string>
+    <string name="push_log_img">已存图片 %1$s（Pictures/AppManagerTV）</string>
+    <string name="push_log_img_fail">图片存唔到：%1$s</string>
+
+    <string name="home_title">桌面管理</string>
+    <string name="home_now">目前预设：%1$s（%2$s）</string>
+    <string name="home_none">目前预设：未设定 —— 每次按 HOME 由系统问你拣边个</string>
+    <string name="home_empty">这部机冇第三方桌面，或者全部桌面都冇宣告 HOME</string>
+    <string name="home_row">%1$s（%2$s）</string>
+    <string name="home_row_now">%1$s（%2$s）· 目前</string>
+    <string name="home_set">设为预设</string>
+    <string name="home_clear">清除预设</string>
+    <string name="home_cleared">已清掉预设桌面记录，下次按 HOME 会再问</string>
+    <string name="home_clear_fail">清除失败（有些 ROM 唔准第三方改）</string>
+    <string name="home_close">关闭</string>
+    <string name="home_role_tip">请在系统弹窗拣“一律使用”</string>
+    <string name="home_no_settings">揾唔到系统主画面设定页</string>
+    <string name="home_open_fail">开唔到 %1$s</string>
+
+    <string name="clean_title">垃圾清理</string>
+    <string name="clean_sub">只扫确定系垃圾的六类：本 App 快取、更新暂存、推送暂存、App 外部暂存、系统缩图、下载资料夹超过 3 日的 APK。其他 App 的资料一律唔碰。</string>
+    <string name="clean_scanning">正在扫描…</string>
+    <string name="clean_none">干净，冇嘢可以清</string>
+    <string name="clean_total">已选 %1$s</string>
+    <string name="clean_go">清除已选</string>
+    <string name="clean_rescan">重新扫描</string>
+    <string name="clean_nothing">冇勾选任何项目</string>
+    <string name="clean_freed">已清 %1$s</string>
+
+    <string name="report_title">设备诊断</string>
+    <string name="report_building">正在收集…</string>
+    <string name="report_export">汇出到 Downloads</string>
+    <string name="report_ok">已汇出 %1$s（Downloads/%2$s）</string>
+    <string name="report_fail">汇出失败（多数系储存权限）</string>
+
+    <string name="about_body">版本 %1$s（%2$d）\n\n· 无广告、无统计上报、无积分任务\n· 无付款／打赏连结\n· 唯一会连网的地方是“设定 → 更新”查 GitHub Releases，可以关闭自动检查\n· 只用系统公开 API，不需要 root、不需要 ADB\n\nv9.9.1（本次）：\n· 新：全界面支援简体中文——系统语言系简体时自动用简体，亦可以在“设定 → 语言”手动指定\n· 新：语言选项由三个变四个（跟随系统／繁体中文／简体中文／English），拣完即时重载，设定保留\n\nv9.9：\n· 新：界面整体重绘——背景改成自绘“极光玻璃”（三层底色渐层＋右上左下两团光晕＋底部暗角），应用卡变 22dp 玻璃卡、图示由 60dp 放大到 78dp、聚焦时卡片浮起，分类列改胶囊，品牌列加圆角标记与一条发光细线\n· 新：四套主题重新配色——极光青／霓虹紫／冰川蓝／日落橙\n· 新：换新启动图标与电视横幅\n\nv9.8：\n· 新：手机端管理——同一个扫码页加“管理电视上的应用”，浏览器列出电视上全部应用（连冇桌面图示的预装 App 都列），可搜寻、打开、强制停止、卸载\n· 新：贴一条 APK 连结，由电视自己下载并安装\n\nv9.7：\n· 修：上传完自动安装失败——不再向 PackageInstaller 设定目标包名（普通权限下会令 session 开唔成，退到安装器就只弹“剖析套件时发生问题”），失败自动改裸装再试一次，交安装器补 ClipData\n\nv9.0：\n· 新：推送中心——电视开一个带随机码的局域网网页，手机扫码即上传 APK，收到即调起系统安装器；亦可传图片存到 Pictures/AppManagerTV\n· 新：QR 码自己写（纯 Java、版本 1~12、ECC L/M、byte mode、八遮罩算罚分），零第三方依赖；矩阵已与 python-qrcode 逐格比对 48 组全对\n· 新：桌面管理——列出所有候选桌面、标出目前预设、可开启、可清除预设；要改预设走系统的 HOME 角色授权\n· 新：垃圾清理——本 App 快取／更新暂存／推送暂存／App 外部暂存／系统缩图／下载夹旧 APK，逐项勾选再删\n· 新：设备诊断——分辨率、dpi、界面缩放、储存、内存、预设桌面、应用统计，可一键汇出 txt\n· 安全：以上全部唔加新权限（只用原有的 INTERNET），服务只活喺面板开着期间，关闭即关端口\n\nv8.1：\n· 修：已经是最新版本时，更新面板仍然可以按“下载并安装”，会下载同一个 versionCode 再被安装前检查挡住，弹红字“下载到的版本不比目前新”\n· 改成：已是最新时主键直接锁住并显示“已是最新”；就算时序差真的落了载，同版本亦静静收成“已是最新”，不再当成错误\n\nv8.0：\n· 新：储存空间总览——自绘环形图（应用程序／其他已用／剩余）＋总容量、已用、可用，再列占用最多的 8 个应用\n· 新：详情页“进阶资讯”——安装来源、minSdk／targetSdk、首次安装与最后更新、签名指纹、UID、资料目录、CPU 架构、旗标\n· 新：设定 → 资料——汇出应用清单 CSV（名称、包名、版本、大小、安装日期、类型、状态）\n· 新：设定备份与还原（JSON，白名单 11 个 key，换电视可以带走）\n· 改良：CSV 与备份一律写到 Downloads/AppManagerTV，API 29 起零储存权限\n\nv7.4： \n· 新：安全更新——安装前逐项核对 ZIP 结构完整、系统真解析、包名、版本、签名与已安装版本一致、可用空间；任何一关不过即删档并讲明原因\n· 新：下载好的 APK 另存一份到 Downloads/AppManagerTV，系统安装器失败时可以用档案管理器手动装\n· 新：交付安装改成三段式——PackageInstaller session → ACTION_INSTALL_PACKAGE → 手动安装提示\n· 新：设定 → 更新 加“安全更新”开关（预设开）；面板会显示校验状态与签名指纹前 12 位\n· 修：以前遇到“剖析套件时发生问题”只能怪运气，现在会在 App 内先讲清楚是哪一关不过\n\nv7.3：\n· 新：下载时显示速度与剩余时间（例：下载中 42%%（166 KB / 394 KB）· 210 KB/s · 剩 1 秒）\n· 新：设定 → 更新 多了“更新暂存”一行与“清除更新暂存”键，睇得到占用几多、一键清走\n· 修：更新面板开着时按 1~5／MENU 会在背后偷偷切分类、再叠一层设定页（焦点互抢）\n· 修：冇 onDestroy，换语言或退出后，排程中的自动检查与下载进度仍会对已关闭的画面动手（有机会闪退）\n· 修：装完（或取消）之后状态永远停在“已交给系统安装器”，回前台会核对真实版本并收敛成已是最新／可重试\n· 修：已交安装器后主键仍可按下载，会把同一版重新下载一次\n\nv7.2：\n· 新：依电视分辨率自动校正界面密度——4K 电视上 UI 不再细到看不清，细盒子也不再按钮被切走\n· 新：设定 → 外观 → 画面缩放（自动／偏小／标准／偏大／关闭），并显示电视回报的像素与目前 dp\n· 修：xml 固定 dp 与程式算出的 dp 本来用两把不同的尺，现在统一由同一密度换算\n\nv7.1：\n· 重写线上更新：档案存 filesDir、断线可续传、位元数＋SHA-256＋“真的解析得开”三重校验\n· 安装改走 PackageInstaller session，失败会讲清楚原因（签名冲突／空间不足／档案损坏）\n· 新增更新面板：目前→最新版本对比、这一版改了什么、下载进度、可取消、可重试\n· 修：旧版把坏档照样交安装器，系统只回一句“剖析套件时发生问题”，完全查不到原因\n\nv7.0：\n· 新：界面语言可切换（跟随系统／繁体中文／English），全界面翻译完成\n· 新：换了新的应用图示与电视横幅\n· 修：所有写死在程式里的文案搬进资源档，翻译才会完整\n· 修：更新失败原因改用代码，英文界面不会再夹中文\n\nv6.2 修正：\n· 修：Android 11+ 每个 APK 都被误标成“不是有效的 APK”（路径读不到内容）\n· 修：Android 10~12 从来没申请读取权限，MediaStore 扫描等于白做\n· 修：更新下载断线留下半个档案照样交安装器，系统报剖析失败\n· 修：更新进度条永远 0%%（跟随转址后拿不到档案大小）\n· 修：安装层在 960×540 的电视上按钮被切出画面\n· 修：设定页 chip 扫过之后全部变成强调色，像全被选中\n· 修：Android 7 以前的“已停用”分类永远空白\n· 修：未允许安装未知应用时，说明层卡在画面上；现在授权完会自动续装\n\nv6.1：内建线上更新（查本专案 Releases，可关闭自动检查）\nv6：修 Android 11 分区储存扫不到“下载”资料夹；安装层三入口；应用大小排行\nv5：详情改中央浮层、网格全宽；安装 APK 层；收藏\nv4／4.1：顶部 tab、卡片放大、设定分三段；修勾选态与焦点问题\n\n这是重新实作的独立版本，不是原作者 APK 的反编译改版。</string>
+</resources>
