@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_top">#ff171a20</color>
-    <color name="bg_bottom">#ff07080b</color>
-    <color name="accent">#ffffc46b</color>
-    <color name="accent_soft">#33ffc46b</color>
-    <color name="card_bg">#1cffffff</color>
-    <color name="card_border">#2bffffff</color>
-    <color name="card_bg_focused">#2effc46b</color>
-    <color name="panel_bg">#f214161b</color>
-    <color name="panel_border">#33ffc46b</color>
-    <color name="text_primary">#fff4f6fa</color>
-    <color name="text_secondary">#ffa9b1bf</color>
-    <color name="text_dim">#ff6d7683</color>
+    <!-- v9.9 極光玻璃：底色三層（上／中／下）＋青綠強調色 -->
+    <color name="bg_top">#ff0c1319</color>
+    <color name="bg_mid">#ff080d12</color>
+    <color name="bg_bottom">#ff04060a</color>
+    <color name="accent">#ff5be3c2</color>
+    <color name="accent_soft">#335be3c2</color>
+    <color name="card_bg">#1fffffff</color>
+    <color name="card_border">#1fffffff</color>
+    <color name="card_bg_focused">#2e5be3c2</color>
+    <color name="panel_bg">#f720242b</color>
+    <color name="panel_border">#595be3c2</color>
+    <color name="text_primary">#fff5f7fb</color>
+    <color name="text_secondary">#ffadb6c6</color>
+    <color name="text_dim">#ff6e7889</color>
 </resources>

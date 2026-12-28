@@ -193,34 +193,35 @@ public class AppAdapter extends BaseAdapter {
             root.setFocusable(true);
             root.setClickable(true);
             root.setLongClickable(true);
-            int padX = Ui.dp(ctx, 6f * scale);
-            int padY = Ui.dp(ctx, 8f * scale);
+            int padX = Ui.dp(ctx, 10f * scale);
+            int padY = Ui.dp(ctx, 12f * scale);
             root.setPadding(padX, padY, padX, padY);
 
             ImageView icon = new ImageView(ctx);
-            int size = Ui.dp(ctx, 60f * scale);
+            int size = Ui.dp(ctx, 78f * scale);
             icon.setLayoutParams(new LinearLayout.LayoutParams(size, size));
             icon.setDuplicateParentStateEnabled(false);
             root.addView(icon);
 
             TextView name = new TextView(ctx);
-            name.setTextSize(12.5f * scale);
+            name.setTextSize(13.5f * scale);
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
+            name.setLetterSpacing(0.01f);
             name.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            nlp.topMargin = Ui.dp(ctx, 8f * scale);
+            nlp.topMargin = Ui.dp(ctx, 11f * scale);
             name.setLayoutParams(nlp);
             root.addView(name);
 
             TextView sub = new TextView(ctx);
-            sub.setTextSize(10.5f * scale);
+            sub.setTextSize(11f * scale);
             sub.setGravity(Gravity.CENTER);
             sub.setSingleLine(true);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.topMargin = Ui.dp(ctx, 3f * scale);
+            slp.topMargin = Ui.dp(ctx, 4f * scale);
             sub.setLayoutParams(slp);
             sub.setVisibility(View.GONE);
             root.addView(sub);
@@ -236,11 +237,13 @@ public class AppAdapter extends BaseAdapter {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
                     if (animate) {
-                        v.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
-                                .setDuration(110).start();
+                        v.animate().scaleX(hasFocus ? 1.045f : 1f).scaleY(hasFocus ? 1.045f : 1f)
+                                .translationZ(hasFocus ? Ui.dp(ctx, 10f) : 0f)
+                                .setDuration(120).start();
                     } else {
                         v.setScaleX(1f);
                         v.setScaleY(1f);
+                        v.setTranslationZ(0f);
                     }
                     Holder hh = (Holder) v.getTag();
                     if (hasFocus && listener != null && hh != null && hh.entry != null) {
@@ -299,7 +302,7 @@ public class AppAdapter extends BaseAdapter {
             });
 
             root.setLayoutParams(new AbsListView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 156f * scale)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 178f * scale)));
             convertView = root;
         } else {
             h = (Holder) convertView.getTag();

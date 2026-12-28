@@ -5,10 +5,19 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 
-/** 用代碼生形狀，換主題即時生效（XML 資源做不到）。v4 圓角統一放大、加入 tab 與浮島樣式。 */
+/**
+ * 用代碼生形狀，換主題即時生效（XML 資源做不到）。
+ *
+ * v9.9 統一了「圓角階梯」：卡 22dp、膠囊 22dp（等高）、按鈕 24dp、面板 30dp、小格 18dp。
+ * 舊版每個畫面各自寫 14 / 16 / 18 / 20 / 26，視覺上湊不出一個系統，這次一次收乾淨。
+ */
 public final class Shapes {
 
     private Shapes() { }
+
+    private static int tint(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
 
     public static GradientDrawable roundRect(Context c, int fill, float radiusDp,
                                              int strokeColor, float strokeDp) {
@@ -30,21 +39,31 @@ public final class Shapes {
         return d;
     }
 
-    public static Drawable screenBg(Context c, Theme t) {
+    /** 縱向漸層（卡片用，比 TL_BR 更像玻璃）。 */
+    private static GradientDrawable vertical(Context c, int top, int bottom, float radiusDp,
+                                             int strokeColor, float strokeDp) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{t.bgTop, t.bgBottom});
+                new int[]{top, bottom});
         d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(Ui.dp(c, radiusDp));
+        if (strokeDp > 0f) d.setStroke(Math.max(1, Ui.dp(c, strokeDp)), strokeColor);
         return d;
     }
 
-    /** 卡片四態：聚焦+已選 > 已選 > 聚焦 > 常態。圓角 20dp。 */
+    /** 背景：底色漸層 + 兩團極光 + 底部暗角（見 Backdrop）。 */
+    public static Drawable screenBg(Context c, Theme t) {
+        return new Backdrop(t.bgTop, t.bgMid, t.bgBottom, t.glow);
+    }
+
+    /** 卡片四態：聚焦+已選 > 已選 > 聚焦 > 常態。 */
     public static Drawable cardSelector4(Context c, Theme t) {
-        float r = 20f;
-        GradientDrawable normal = roundRect(c, t.cardBg, r, t.cardBorder, 1f);
-        GradientDrawable focused = roundRect(c, t.cardBgFocused, r, t.accent, 2.5f);
-        GradientDrawable selected = roundRect(c, (t.accent & 0x00FFFFFF) | 0x3A000000,
+        float r = 22f;
+        GradientDrawable normal = vertical(c, t.cardTop, t.cardBottom, r, t.cardBorder, 1f);
+        GradientDrawable focused = vertical(c, tint(t.accent, 0x24), tint(t.accent, 0x08),
+                r, t.accent, 2.5f);
+        GradientDrawable selected = vertical(c, tint(t.accent, 0x30), tint(t.accent, 0x14),
                 r, t.accent, 2f);
-        GradientDrawable both = roundRect(c, t.accent, r, t.accent, 2.5f);
+        GradientDrawable both = vertical(c, t.accent, tint(t.accent, 0xCC), r, t.accent, 2.5f);
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused, android.R.attr.state_selected}, both);
         s.addState(new int[]{android.R.attr.state_selected}, selected);
@@ -56,78 +75,93 @@ public final class Shapes {
 
     /**
      * 卡片背景（雙軌：由程式決定「有沒有被勾選」，只讓 focus/pressed 交給系統）。
-     * v4.1：GridView 內部會自己對 children 呼叫 setSelected，導致勾選態被清掉，
-     * 所以不再用 state_selected，改成「已選 / 未選」兩組 drawable 直接換。
+     * GridView 內部會自己對 children 呼叫 setSelected，勾選態用 state_selected 會被清掉，
+     * 所以照舊由程式直接換 drawable。
      */
     public static Drawable cardState(Context c, Theme t, boolean selected) {
-        float r = 20f;
+        float r = 22f;
         if (selected) {
-            GradientDrawable on = roundRect(c, (t.accent & 0x00FFFFFF) | 0x3C000000,
+            GradientDrawable on = vertical(c, tint(t.accent, 0x30), tint(t.accent, 0x14),
                     r, t.accent, 2f);
-            GradientDrawable onFocused = roundRect(c, (t.accent & 0x00FFFFFF) | 0x66000000,
+            GradientDrawable onFocused = vertical(c, tint(t.accent, 0x46), tint(t.accent, 0x1E),
                     r, t.accent, 3f);
             return twoState(on, onFocused);
         }
-        GradientDrawable normal = roundRect(c, t.cardBg, r, t.cardBorder, 1f);
-        GradientDrawable focused = roundRect(c, t.cardBgFocused, r, t.accent, 2.5f);
+        GradientDrawable normal = vertical(c, t.cardTop, t.cardBottom, r, t.cardBorder, 1f);
+        GradientDrawable focused = vertical(c, tint(t.accent, 0x26), tint(t.accent, 0x0A),
+                r, t.accent, 2.5f);
         return twoState(normal, focused);
     }
 
-    /** 分類 tab：聚焦＝淡底＋accent 邊；選中由 chipSelected 另外指定。 */
+    /** 分類 tab（膠囊）：常態無底，聚焦淡霧 + accent 邊。 */
     public static Drawable tabSelector(Context c, Theme t) {
         return twoState(
-                roundRect(c, 0x00000000, 18f, 0x00000000, 0f),
-                roundRect(c, 0x24FFFFFF, 18f, t.accent, 2f));
+                roundRect(c, 0x00000000, 22f, 0x14FFFFFF, 1f),
+                roundRect(c, tint(t.accent, 0x1F), 22f, t.accent, 2f));
     }
 
     public static Drawable tabSelected(Context c, Theme t) {
-        return roundRect(c, (t.accent & 0x00FFFFFF) | 0x2A000000, 18f, t.knobs, 1f);
+        return roundRect(c, tint(t.accent, 0x26), 22f, tint(t.accent, 0x8C), 1.5f);
     }
 
     public static Drawable chipSelector(Context c, Theme t) {
         return twoState(
-                roundRect(c, 0x10FFFFFF, 14f, 0x00000000, 0f),
-                roundRect(c, 0x26FFFFFF, 14f, t.accent, 2f));
+                roundRect(c, 0x14FFFFFF, 16f, 0x00000000, 0f),
+                roundRect(c, tint(t.accent, 0x26), 16f, t.accent, 2f));
     }
 
     public static Drawable chipSelected(Context c, Theme t) {
-        return roundRect(c, (t.accent & 0x00FFFFFF) | 0x2A000000, 14f, t.knobs, 1f);
+        return roundRect(c, tint(t.accent, 0x28), 16f, tint(t.accent, 0x80), 1.5f);
     }
 
-    /** 一般按鈕：聚焦時整塊填強調色（文字轉深色）。 */
+    /** 一般按鈕：常態玻璃膠囊，聚焦整塊填強調色（文字轉深色）。 */
     public static Drawable buttonSelector(Context c, Theme t) {
         return twoState(
-                roundRect(c, 0x1AFFFFFF, 20f, 0x00000000, 0f),
-                roundRect(c, t.accent, 20f, 0x00000000, 0f));
+                vertical(c, 0x1FFFFFFF, 0x0FFFFFFF, 24f, 0x1FFFFFFF, 1f),
+                roundRect(c, t.accent, 24f, 0x00000000, 0f));
     }
 
     public static Drawable dangerButtonSelector(Context c, Theme t) {
-        int soft = (t.dangerTint & 0x00FFFFFF) | 0x1F000000;
+        int soft = tint(t.dangerTint, 0x22);
         return twoState(
-                roundRect(c, soft, 20f, 0x00000000, 0f),
-                roundRect(c, t.dangerTint, 20f, 0x00000000, 0f));
+                vertical(c, soft, tint(t.dangerTint, 0x10), 24f, tint(t.dangerTint, 0x66), 1f),
+                roundRect(c, t.dangerTint, 24f, 0x00000000, 0f));
     }
 
     public static Drawable panelBg(Context c, Theme t) {
-        return gradientRect(c, t.panelTop, t.panelBottom, 26f, t.knobs, 1f);
+        return vertical(c, t.panelTop, t.panelBottom, 30f, t.knobs, 1f);
     }
 
     /** 搜尋／設定層的內層卡（比面板更淡）。 */
     public static Drawable innerCard(Context c, Theme t) {
-        return gradientRect(c, 0x18FFFFFF, 0x0AFFFFFF, 22f, 0x00000000, 0f);
+        return vertical(c, 0x1AFFFFFF, 0x08FFFFFF, 24f, 0x0FFFFFFF, 1f);
     }
 
     public static Drawable statCell(Context c, Theme t) {
-        return roundRect(c, t.statBg, 16f, 0x00000000, 0f);
+        return vertical(c, 0x1AFFFFFF, 0x0CFFFFFF, 18f, 0x0FFFFFFF, 1f);
     }
 
     public static Drawable searchBox(Context c, Theme t) {
-        return roundRect(c, 0x26FFFFFF, 18f, t.accent, 2f);
+        return vertical(c, 0x26FFFFFF, 0x14FFFFFF, 23f, tint(t.accent, 0xB3), 2f);
     }
 
     /** 底部多選浮島。 */
     public static Drawable floatBar(Context c, Theme t) {
-        return gradientRect(c, 0xF51A1D24, 0xFA0C0E13, 26f, t.knobs, 1f);
+        return vertical(c, 0xF51E2229, 0xFB0B0D12, 30f, t.knobs, 1f);
+    }
+
+    /** 左上角品牌標記的底：圓角方塊 + 強調色薄霧 + 一圈細邊。 */
+    public static Drawable logoChip(Context c, Theme t) {
+        return vertical(c, tint(t.accent, 0x38), tint(t.accent, 0x10), 18f, tint(t.accent, 0x66), 1.5f);
+    }
+
+    /** 標題列底下的極細分隔線（中間亮、兩端淡出）。 */
+    public static Drawable hairline(Context c, Theme t) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x00FFFFFF, tint(t.accent, 0x52), 0x00FFFFFF});
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(Ui.dp(c, 1f));
+        return d;
     }
 
     private static Drawable twoState(Drawable normal, Drawable focused) {

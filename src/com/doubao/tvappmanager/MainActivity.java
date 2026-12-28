@@ -124,6 +124,8 @@ public class MainActivity extends Activity {
     private LinearLayout settingsBox;
     private LinearLayout infoBox;
     private ImageView ivLogo;
+    private FrameLayout logoBox;
+    private View headerRule;
     private TextView tvTitle;
     private TextView tvCount;
     private TextView tvEmpty;
@@ -505,6 +507,8 @@ public class MainActivity extends Activity {
     private void bindViews() {
         root = (RelativeLayout) findViewById(R.id.root);
         ivLogo = (ImageView) findViewById(R.id.ivLogo);
+        logoBox = (FrameLayout) findViewById(R.id.logoBox);
+        headerRule = (View) findViewById(R.id.headerRule);
         tvTitle = (TextView) findViewById(R.id.tvTitle);
         tvCount = (TextView) findViewById(R.id.tvCount);
         tvEmpty = (TextView) findViewById(R.id.tvEmpty);
@@ -620,6 +624,9 @@ public class MainActivity extends Activity {
         tvSearchEmpty.setTextColor(theme.textDim);
         tvSearchLabel.setTextColor(theme.accent);
 
+        if (logoBox != null) logoBox.setBackground(Shapes.logoChip(this, theme));
+        if (headerRule != null) headerRule.setBackground(Shapes.hairline(this, theme));
+
         try { ivLogo.setImageResource(R.drawable.ic_launcher); } catch (Throwable ignored) { }
 
         styleButton(btnSearch);
@@ -676,7 +683,7 @@ public class MainActivity extends Activity {
         b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
     }
@@ -727,10 +734,11 @@ public class MainActivity extends Activity {
         int cols = columns();
         appGrid.setNumColumns(cols);
         searchGrid.setNumColumns(cols);
-        appGrid.setHorizontalSpacing(d(5));
-        appGrid.setVerticalSpacing(d(5));
-        searchGrid.setHorizontalSpacing(d(5));
-        searchGrid.setVerticalSpacing(d(5));
+        appGrid.setHorizontalSpacing(d(12));
+        appGrid.setVerticalSpacing(d(12));
+        searchGrid.setHorizontalSpacing(d(12));
+        searchGrid.setVerticalSpacing(d(12));
+        if (tabBar != null) tabBar.setPadding(0, d(2), 0, d(2));
     }
 
     // ------------------------------------------------------------------ 分類 tab
@@ -746,11 +754,12 @@ public class MainActivity extends Activity {
             tab.setTextSize(16f * f);
             tab.setGravity(Gravity.CENTER);
             tab.setFocusable(true);
-            tab.setPadding(d(20), d(10), d(20), d(10));
+            tab.setLetterSpacing(0.02f);
+            tab.setPadding(d(24), d(11), d(24), d(11));
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = d(6);
+            lp.rightMargin = d(8);
             tab.setLayoutParams(lp);
 
             tab.setOnClickListener(new View.OnClickListener() {
@@ -1930,7 +1939,7 @@ public class MainActivity extends Activity {
         b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         b.setOnClickListener(spec.click);
@@ -2179,7 +2188,7 @@ public class MainActivity extends Activity {
         btnUpdateAction.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         btnUpdateAction.setOnClickListener(new View.OnClickListener() {
@@ -2214,7 +2223,7 @@ public class MainActivity extends Activity {
         btnUpdCacheClear.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         btnUpdCacheClear.setOnClickListener(new View.OnClickListener() {
@@ -2367,7 +2376,7 @@ public class MainActivity extends Activity {
         rank.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         rank.setOnClickListener(new View.OnClickListener() {
@@ -2391,7 +2400,7 @@ public class MainActivity extends Activity {
         about.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         about.setOnClickListener(new View.OnClickListener() {
@@ -3375,7 +3384,7 @@ private void checkUpdate(final boolean userInitiated) {
         btnStorageClose.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         btnStorageClose.setOnClickListener(new View.OnClickListener() {
@@ -3480,7 +3489,7 @@ private void checkUpdate(final boolean userInitiated) {
         b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         return b;
@@ -3576,7 +3585,7 @@ private void checkUpdate(final boolean userInitiated) {
         b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                ((TextView) v).setTextColor(hasFocus ? 0xFF14161B : theme.textPrimary);
+                ((TextView) v).setTextColor(hasFocus ? theme.onAccent : theme.textPrimary);
             }
         });
         return b;

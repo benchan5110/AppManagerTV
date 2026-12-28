@@ -13,33 +13,48 @@
         android:paddingRight="36dp"
         android:paddingTop="26dp">
 
-        <!-- 品牌列 -->
+        <!-- 品牌列（v9.9）：標記 + 標題／副行 + 右側膠囊按鈕 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
-                android:id="@+id/ivLogo"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:layout_marginRight="14dp" />
+            <FrameLayout
+                android:id="@+id/logoBox"
+                android:layout_width="62dp"
+                android:layout_height="62dp"
+                android:layout_marginRight="18dp"
+                android:padding="10dp">
 
-            <TextView
-                android:id="@+id/tvTitle"
+                <ImageView
+                    android:id="@+id/ivLogo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/title"
-                android:textSize="26sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tvCount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="14dp"
-                android:textSize="15sp" />
+                <TextView
+                    android:id="@+id/tvTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.02"
+                    android:text="@string/title"
+                    android:textSize="30sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:letterSpacing="0.04"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
 
             <View
                 android:layout_width="0dp"
@@ -49,61 +64,71 @@
             <TextView
                 android:id="@+id/btnInstall"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
                 android:layout_marginRight="10dp"
                 android:focusable="true"
                 android:gravity="center"
-                android:minWidth="96dp"
-                android:paddingLeft="20dp"
-                android:paddingRight="20dp"
+                android:letterSpacing="0.02"
+                android:minWidth="102dp"
+                android:paddingLeft="22dp"
+                android:paddingRight="22dp"
                 android:text="@string/install_apk"
-                android:textSize="17sp" />
+                android:textSize="16sp" />
 
             <TextView
                 android:id="@+id/btnClean"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
                 android:layout_marginRight="10dp"
                 android:focusable="true"
                 android:gravity="center"
-                android:minWidth="96dp"
-                android:paddingLeft="20dp"
-                android:paddingRight="20dp"
+                android:letterSpacing="0.02"
+                android:minWidth="102dp"
+                android:paddingLeft="22dp"
+                android:paddingRight="22dp"
                 android:text="@string/clean"
-                android:textSize="17sp" />
+                android:textSize="16sp" />
 
             <TextView
                 android:id="@+id/btnSettings"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
                 android:layout_marginRight="10dp"
                 android:focusable="true"
                 android:gravity="center"
-                android:minWidth="96dp"
-                android:paddingLeft="20dp"
-                android:paddingRight="20dp"
+                android:letterSpacing="0.02"
+                android:minWidth="102dp"
+                android:paddingLeft="22dp"
+                android:paddingRight="22dp"
                 android:text="@string/settings"
-                android:textSize="17sp" />
+                android:textSize="16sp" />
 
             <TextView
                 android:id="@+id/btnSearch"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
                 android:focusable="true"
                 android:gravity="center"
-                android:minWidth="96dp"
-                android:paddingLeft="20dp"
-                android:paddingRight="20dp"
+                android:letterSpacing="0.02"
+                android:minWidth="102dp"
+                android:paddingLeft="22dp"
+                android:paddingRight="22dp"
                 android:text="@string/search"
-                android:textSize="17sp" />
+                android:textSize="16sp" />
         </LinearLayout>
 
-        <!-- 分類 tab 列 -->
+        <View
+            android:id="@+id/headerRule"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginTop="18dp" />
+
+        <!-- 分類 tab 列（膠囊） -->
         <LinearLayout
             android:id="@+id/tabBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="18dp"
             android:gravity="center_vertical"
             android:orientation="horizontal" />
 

@@ -3,17 +3,19 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-459%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-436%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
 設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
 以及內建線上更新，介面**繁體中文／English 可切換**。
 
-- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 459 KB（Kotlin stdlib 由 R8 收窄）
+- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 436 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.8（versionCode 27）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9（versionCode 28）｜minSdk 21 / targetSdk 34
+
+> 下列截圖仍是 v9.8 的舊外觀；v9.9 已重繪整個介面（極光玻璃配色、玻璃卡、放大圖示、膠囊分類列）並換了啟動圖標，新截圖待補。
 
 ![主界面](docs/main.png)
 
@@ -35,7 +37,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.6.apk`（約 459 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.9.apk`（約 436 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -491,13 +493,19 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 低過 940dp 就會被切），本來就在區間內就完全不插手。
 
 **零依賴的代价。** 沒有 RecyclerView / AppCompat / Material，全部自己用
-`GridView` + `Shapes.java` 生成 drawable。好處是 250 KB、啟動快、無供應鏈風險；
+`GridView` + `Shapes.java` 生成 drawable。好處是細、啟動快、無供應鏈風險；
 壞處是每個控制項都要手寫焦點態。
+
+v9.9 起背景不再用 XML gradient，改成自繪的 `Backdrop`（`Drawable` 子類）：
+線性底色 + 兩團 `RadialGradient` 極光 + 底部 `LinearGradient` 暗角在同一個 `draw()` 內完成，
+換主題只換四個色值，不必準備四套背景圖。圓角也收了階梯：卡 22dp、膠囊 22dp、按鈕 24dp、
+面板 30dp、小格 18dp——舊版每個畫面各自寫 14/16/18/20/26，湊不出一個系統。
 
 ## 版本沿革
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9** | 介面大改（極光玻璃）：背景改用自繪 `Backdrop`（三層底色漸層 + 右上／左下兩團極光光暈 + 底部暗角，一個 Drawable 畫完，不用疊 View）；應用卡改成 22dp 圓角玻璃卡（半透白縱向漸層 + 1px 細邊），聚焦時邊框換強調色、卡片浮起 10dp、圖示由 60dp 放大到 78dp；分類改膠囊列；品牌列重排成「圓角標記 + 標題／統計副行 + 四顆膠囊按鈕」並加一條極細發光分隔線；四套主題重配為極光青／霓虹紫／冰川藍／日落橙；啟動圖標與 TV banner 一併換新。APK 436 KB |
 | **v9.8** | 新增「手機端管理」（同一個掃碼頁，加 `/manage`）：瀏覽器列出電視上**全部**應用（連冇桌面圖示的預裝 App 都列），可搜尋、打開、強制停止、卸載（系統自己彈確認框）；另加「貼一條 APK 連結由電視自己下載並安裝」，電視冇瀏覽器／唔識下載都裝得。全程免 ADB、免 root、免裝手機 App |
 | **v9.7** | 修「上傳完自動安裝唔到」：`PackageInstaller` 只用 `MODE_FULL_INSTALL` 裸裝（第三方 APK 唔再 `setAppPackageName`，普通權限下設這個欄位會令 `createSession` 拋 SecurityException，整個 session 作廢後就退到安裝器、只見 "problem parsing the package"）；首試報大小、失敗即改裸裝再試一次；交安裝器的 intent 補 `ClipData`（部分國產 ROM 收唔到讀取授權，staging 抄到 0 位元組）；上傳檔直接落 `externalFilesDir/apk`、同名殘檔即刪，少一次整檔複製；`ACTION_VIEW` 無 activity 時自動退 `ACTION_INSTALL_PACKAGE` |
 | **v9.6** | 建置系統改為 **Gradle + Kotlin DSL**（AGP 8.7.3、Kotlin 2.1.0、Gradle 8.11.1 wrapper），Java 原始碼一個字都沒改，`Lang` 先轉成 Kotlin 做混編樣板；release 開 R8，dex 由 2.26 MB 收窄回 209 KB，APK 459 KB（比純 Java 版細 3 KB）；同時刪掉自製的 `build.ps1`，`version.properties` 成為版本號單一來源，CI 改用 `gradlew` |
