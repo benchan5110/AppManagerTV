@@ -2948,6 +2948,10 @@ private void checkUpdate(final boolean userInitiated) {
                             }
                             return;
                         }
+                        String warn = Updater.drainWarnings();
+                        if (warn.length() > 0) {
+                            InstallLog.add(MainActivity.this, "update", warn);
+                        }
                         verifyAndInstall(fapk);
                     }
                 });

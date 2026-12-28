@@ -10,6 +10,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
@@ -39,6 +41,35 @@ public final class Updater {
             "https://api.github.com/repos/" + OWNER + "/" + REPO + "/releases/latest";
     /** 下載檔名（放 filesDir，不放 cacheDir）。 */
     public static final String TARGET = "update.apk";
+
+    /**
+     * v9.9.2：多線路。實測（TV 上）「查得到新版本、下載卻失敗」大多是 github.com 這條線
+     * 在個別寬頻／盒子 DNS 上不通，而 api.github.com 通；所以除了正路，另外排兩條鏡像，
+     * 最後再用 assets API 直接取（Accept: application/octet-stream），逐條試到通為止。
+     */
+    private static final String[] MIRRORS = {
+            "https://ghproxy.net/",
+            "https://gh-proxy.com/"
+    };
+
+    /** 下載過程中的非致命警告（位元數／sha256 與 API 不符等），給 InstallLog 與介面顯示。 */
+    private static final List<String> WARNINGS = new ArrayList<String>();
+
+    /** 取走並清空警告（呼叫端負責記錄）。 */
+    public static synchronized String drainWarnings() {
+        if (WARNINGS.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < WARNINGS.size(); i++) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(WARNINGS.get(i));
+        }
+        WARNINGS.clear();
+        return sb.toString();
+    }
+
+    private static synchronized void warn(String s) {
+        if (WARNINGS.size() < 6) WARNINGS.add(s);
+    }
     private static final String CACHE_JSON = "release.json";
     private static final long CACHE_FRESH_MS = 5 * 60 * 1000L;      // 5 分鐘內重複查直接吃快取
     private static final long CACHE_FALLBACK_MS = 24 * 3600 * 1000L; // 被限流時最多用一天前的資料
@@ -82,6 +113,8 @@ public final class Updater {
         public String pageUrl = "";
         public String apkName = "";
         public String apkUrl = "";
+        /** v9.9.2：assets API 位址（Accept: application/octet-stream 可直取，走 api.github.com，繞開 github.com 那條線） */
+        public String apkApiUrl = "";
         public String sha256 = "";
         public long apkSize = 0;
         public long fetchedAt = 0;
@@ -136,15 +169,86 @@ public final class Updater {
             writeCache(cache, body);
             return r;
         } catch (Fail f) {
+            // v9.9.2：API 唔通（限流／被封／DNS）就改由 Releases 頁的轉址攞 tag，
+            // 資產名有固定規矩（appmanager-tv-<tag>.apk），一樣下載得。
+            if (f.kind == KIND_RATE || f.kind == KIND_HTTP || f.kind == KIND_NET) {
+                Release alt = fromReleasePage();
+                if (alt != null) {
+                    writeCache(cache, "{\"tag_name\":\"" + alt.tag + "\",\"html_url\":\""
+                            + alt.pageUrl + "\",\"assets\":[{\"name\":\"" + alt.apkName
+                            + "\",\"browser_download_url\":\"" + alt.apkUrl + "\"}]}");
+                    return alt;
+                }
+            }
             throw f;
         } catch (Throwable t) {
-            // 沒網絡時也讓一天內的舊資料頂上，避免開機檢查每次都閃紅字
             Release c = readCache(cache, CACHE_FALLBACK_MS);
             if (c != null) return c;
             throw new Fail(KIND_NET, brief(t));
         } finally {
             if (con != null) con.disconnect();
         }
+    }
+
+    /**
+     * v9.9.2：唔靠 API。`/releases/latest` 會 302 去 `/releases/tag/vX.Y`，
+     * 由 Location 讀 tag，再按專案固定命名拼出 APK 位址。
+     */
+    private static Release fromReleasePage() {
+        String[] uas = {
+                "https://github.com/" + OWNER + "/" + REPO + "/releases/latest",
+                "https://ghproxy.net/https://github.com/" + OWNER + "/" + REPO + "/releases/latest"
+        };
+        for (int i = 0; i < uas.length; i++) {
+            HttpURLConnection con = null;
+            try {
+                URL url = new URL(uas[i]);
+                int hops = 0;
+                while (hops++ < 8) {
+                    con = open(url.toString(), 8000, 12000, false);
+                    con.setInstanceFollowRedirects(false);
+                    int code = con.getResponseCode();
+                    String loc = con.getHeaderField("Location");
+                    String here = url.toString();
+                    con.disconnect();
+                    con = null;
+                    if (loc != null && loc.length() > 0) {
+                        if (loc.indexOf("/tag/") > 0) {
+                            String tag = loc.substring(loc.indexOf("/tag/") + 5);
+                            int q = tag.indexOf('?');
+                            if (q > 0) tag = tag.substring(0, q);
+                            int slash = tag.indexOf('/');
+                            if (slash > 0) tag = tag.substring(0, slash);
+                            if (tag.length() >= 2) return byTag(tag);
+                        }
+                        url = new URL(url, loc);
+                        continue;
+                    }
+                    if (code == 200) {
+                        String hereTag = here.indexOf("/tag/") > 0
+                                ? here.substring(here.indexOf("/tag/") + 5) : "";
+                        if (hereTag.length() >= 2) return byTag(hereTag);
+                        return null;
+                    }
+                    if (code != 302 && code != 301 && code != 307) return null;
+                }
+            } catch (Throwable ignored) {
+                if (con != null) con.disconnect();
+            }
+        }
+        return null;
+    }
+
+    private static Release byTag(String tag) {
+        Release r = new Release();
+        r.tag = tag;
+        r.version = tag.startsWith("v") || tag.startsWith("V") ? tag.substring(1) : tag;
+        r.pageUrl = "https://github.com/" + OWNER + "/" + REPO + "/releases/tag/" + tag;
+        r.apkName = "appmanager-tv-" + tag + ".apk";
+        r.apkUrl = "https://github.com/" + OWNER + "/" + REPO + "/releases/download/" + tag
+                + "/" + r.apkName;
+        r.fetchedAt = System.currentTimeMillis();
+        return r;
     }
 
     private static Release parse(String body) throws Exception {
@@ -171,6 +275,7 @@ public final class Updater {
             if (best != null) {
                 r.apkName = best.optString("name", "");
                 r.apkUrl = best.optString("browser_download_url", "");
+                r.apkApiUrl = best.optString("url", "");
                 r.apkSize = best.optLong("size", 0);
                 String dg = best.optString("digest", "");
                 int colon = dg.indexOf(':');
@@ -223,11 +328,16 @@ public final class Updater {
     // ------------------------------------------------------------------ 下載
 
     /**
-     * 下載到 target（先寫 target.part，完成才改名）。
-     * 支援續傳與取消；完成後做「位元數 + sha256」兩重校驗。
+     * v9.9.2：多線路下載到 target（先寫 target.part，完成才改名）。
+     *
+     * 每一條線路獨立試兩次（同一條線內可以續傳），全部失敗才報錯，錯誤訊息會列出
+     * 每一條線卡在哪（例：`github.com: HTTP 502 · ghproxy.net: timeout`），
+     * 這樣下次再失敗就知是 DNS、TLS 還是鏡像本身掛了。
      */
     public static void download(Release r, File target, Progress p, Cancel cancel) throws Fail {
         if (r == null || !r.hasApk()) throw new Fail(KIND_NOAPK, "");
+        drainWarnings();
+
         File part = new File(target.getAbsolutePath() + ".part");
         try {
             if (target.exists() && r.apkSize > 0 && target.length() == r.apkSize
@@ -236,8 +346,95 @@ public final class Updater {
             }
         } catch (Throwable ignored) { }
 
-        if (target.exists()) { try { target.delete(); } catch (Throwable ignored) { } }
+        List<String> urls = new ArrayList<String>();
+        List<Boolean> octet = new ArrayList<Boolean>();
+        addSource(urls, octet, r.apkUrl, false);
+        addSource(urls, octet, r.apkApiUrl, true);          // api.github.com 這條線通常比 github.com 穩
+        for (int i = 0; i < MIRRORS.length; i++) addSource(urls, octet, MIRRORS[i] + r.apkUrl, false);
 
+        StringBuilder why = new StringBuilder();
+        for (int i = 0; i < urls.size(); i++) {
+            final String u = urls.get(i);
+            final boolean asOctet = octet.get(i).booleanValue();
+            final String host = hostOf(u);
+            // 換線路就唔可以續傳（ETag／簽名 URL 都不同），先清走半截檔
+            try { if (part.exists()) part.delete(); } catch (Throwable ignored) { }
+            Object last = null;
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    fetchTo(u, asOctet, r, part, p, cancel);
+                    finish(part, target, r, p);
+                    return;
+                } catch (Fail f) {
+                    last = f;
+                    if (f.kind == KIND_CANCELLED) throw f;
+                    if (f.kind == KIND_HTTP || f.kind == KIND_ZIP || f.kind == KIND_404) break;
+                } catch (Throwable t) {
+                    last = t;
+                }
+            }
+            if (why.length() > 0) why.append(" · ");
+            why.append(host).append(": ").append(describe(last));
+        }
+        throw new Fail(KIND_NET, why.length() == 0 ? "" : why.toString());
+    }
+
+    private static void addSource(List<String> urls, List<Boolean> octet, String u, boolean asOctet) {
+        if (u == null || u.length() == 0) return;
+        if (urls.contains(u)) return;
+        urls.add(u);
+        octet.add(Boolean.valueOf(asOctet));
+    }
+
+    private static String hostOf(String u) {
+        try {
+            String h = new URL(u).getHost();
+            if (h == null) return "?";
+            return h.startsWith("www.") ? h.substring(4) : h;
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    private static String describe(Object t) {
+        if (t instanceof Fail) {
+            Fail f = (Fail) t;
+            String d = f.detail == null ? "" : f.detail;
+            switch (f.kind) {
+                case KIND_HTTP: return "HTTP " + d;
+                case KIND_404: return "HTTP 404";
+                case KIND_RATE: return "限流 " + d;
+                case KIND_EMPTY: return "空檔案";
+                case KIND_PARTIAL: return "檔案不完整 " + d;
+                case KIND_HASH: return "sha256 不符";
+                case KIND_ZIP: return "內容不是 APK";
+                case KIND_NOAPK: return "冇 APK";
+                default: return "錯誤 " + d;
+            }
+        }
+        if (t instanceof Throwable) {
+            Throwable x = (Throwable) t;
+            String m = brief(x);
+            return x.getClass().getSimpleName() + (m.length() == 0 ? "" : " " + m);
+        }
+        return "失敗";
+    }
+
+    /** 單次連線：跟轉址、支援續傳，寫完即返回；校驗交給 finish()。 */
+    private static void fetchTo(String urlStr, boolean asOctet, Release r, File part,
+                                Progress p, Cancel cancel) throws Fail {
+        try {
+            fetchInner(urlStr, asOctet, r, part, p, cancel);
+        } catch (Fail f) {
+            throw f;
+        } catch (Throwable t) {
+            throw new Fail(KIND_NET, brief(t));
+        }
+    }
+
+    /** 實際的連線與寫入；checked 異常一律由 fetchTo 包成 Fail。 */
+    private static void fetchInner(String urlStr, boolean asOctet, Release r, File part,
+                                   Progress p, Cancel cancel) throws Exception {
         long have = part.exists() ? part.length() : 0;
         if (r.apkSize > 0 && have > r.apkSize) {
             try { part.delete(); } catch (Throwable ignored) { }
@@ -248,12 +445,11 @@ public final class Updater {
         InputStream in = null;
         FileOutputStream out = null;
         try {
-            URL url = new URL(r.apkUrl);
-            // 自己跟轉址：GitHub 會 302 去 objects.githubusercontent.com，
-            // 中間可能換主機名，讓 HttpURLConnection 自動跟會漏 header（尤其 Range）。
+            URL url = new URL(urlStr);
+            // 自己跟轉址：GitHub 會 302 去 CDN，換主機名之後 Range 要重新帶上。
             int hops = 0;
             while (true) {
-                con = open(url.toString(), 10000, 20000);
+                con = open(url.toString(), 10000, 25000, asOctet);
                 con.setInstanceFollowRedirects(false);
                 if (have > 0) con.setRequestProperty("Range", "bytes=" + have + "-");
                 int code = con.getResponseCode();
@@ -263,7 +459,7 @@ public final class Updater {
                     con = null;
                     if (loc == null) throw new Fail(KIND_HTTP, String.valueOf(code));
                     url = new URL(url, loc);
-                    if (++hops > 6) throw new Fail(KIND_HTTP, "redirect");
+                    if (++hops > 8) throw new Fail(KIND_HTTP, "redirect");
                     continue;
                 }
                 if (code == 416) {
@@ -275,7 +471,7 @@ public final class Updater {
                     continue;
                 }
                 if (code == 200) {
-                    if (have > 0) { have = 0; }        // 伺服器不支援續傳，從 0 覆蓋
+                    if (have > 0) have = 0;        // 伺服器不支援續傳，從 0 覆蓋
                 } else if (code != 206) {
                     throw new Fail(KIND_HTTP, String.valueOf(code));
                 }
@@ -308,36 +504,41 @@ public final class Updater {
             out = null;
             in.close();
             in = null;
-
-            long len = part.length();
-            if (len <= 0) throw new Fail(KIND_EMPTY, "");
-            if (r.apkSize > 0 && len != r.apkSize) {
-                throw new Fail(KIND_PARTIAL, String.valueOf(len), String.valueOf(r.apkSize));
-            }
-            if (r.sha256.length() > 0) {
-                String got = sha256(part);
-                if (got == null || !got.equalsIgnoreCase(r.sha256)) {
-                    try { part.delete(); } catch (Throwable ignored) { }
-                    throw new Fail(KIND_HASH, got == null ? "?" : got.substring(0, Math.min(12, got.length())));
-                }
-            }
-            checkZip(part);
-            if (target.exists()) { try { target.delete(); } catch (Throwable ignored) { } }
-            if (!part.renameTo(target)) {
-                // 個別檔案系統不讓 rename 覆蓋，退一步用複製
-                copy(part, target);
-                try { part.delete(); } catch (Throwable ignored) { }
-            }
-            if (p != null) p.onProgress(100, target.length(), target.length());
-        } catch (Fail f) {
-            throw f;
-        } catch (Throwable t) {
-            throw new Fail(KIND_NET, brief(t));
         } finally {
             try { if (in != null) in.close(); } catch (Throwable ignored) { }
             try { if (out != null) out.close(); } catch (Throwable ignored) { }
             if (con != null) con.disconnect();
         }
+    }
+
+    /** 收尾校驗：位元數只是下限，sha256 與 API 不符時降級為警告（GitHub 會重建資產）。 */
+    private static void finish(File part, File target, Release r, Progress p) throws Fail {
+        long len = part.length();
+        if (len <= 0) throw new Fail(KIND_EMPTY, "");
+        if (r.apkSize > 0 && len < r.apkSize) {
+            throw new Fail(KIND_PARTIAL, String.valueOf(len), String.valueOf(r.apkSize));
+        }
+        checkZip(part);
+        if (r.apkSize > 0 && len != r.apkSize) {
+            warn("位元數 " + len + " ≠ Release 報的 " + r.apkSize + "（資產被重建過，改以 APK 自身為準）");
+        }
+        if (r.sha256.length() > 0) {
+            String got = sha256(part);
+            if (got == null || !got.equalsIgnoreCase(r.sha256)) {
+                warn("sha256 與 Release 報的不符（資產被重建過；安裝前的簽名／版本檢查仍然有效）");
+            }
+        }
+        if (target.exists()) { try { target.delete(); } catch (Throwable ignored) { } }
+        if (!part.renameTo(target)) {
+            // 個別檔案系統不讓 rename 覆蓋，退一步用複製
+            try {
+                copy(part, target);
+            } catch (Throwable t) {
+                throw new Fail(KIND_NET, brief(t));
+            }
+            try { part.delete(); } catch (Throwable ignored) { }
+        }
+        if (p != null) p.onProgress(100, target.length(), target.length());
     }
 
     /** ZIP 標頭必須是 PK\x03\x04：HTML 錯誤頁、JSON 錯誤訊息都不會過。 */
@@ -390,11 +591,17 @@ public final class Updater {
     // ------------------------------------------------------------------ 小工具
 
     private static HttpURLConnection open(String url, int connectMs, int readMs) throws Exception {
+        return open(url, connectMs, readMs, false);
+    }
+
+    private static HttpURLConnection open(String url, int connectMs, int readMs, boolean asOctet)
+            throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(connectMs);
         con.setReadTimeout(readMs);
-        con.setRequestProperty("User-Agent", "AppManagerTV-Android/7.1 (+" + REPO + ")");
+        con.setRequestProperty("User-Agent", "AppManagerTV-Android/9.9 (+" + REPO + ")");
         con.setRequestProperty("Cache-Control", "no-cache");
+        if (asOctet) con.setRequestProperty("Accept", "application/octet-stream");
         return con;
     }
 

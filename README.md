@@ -3,19 +3,19 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-461%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-464%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
 設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
 以及內建線上更新，介面**繁體中文／简体中文／English 可切換**。
 
-- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 461 KB（Kotlin stdlib 由 R8 收窄）
+- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 464 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9.1（versionCode 29）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9.2（versionCode 30）｜minSdk 21 / targetSdk 34
 
-> 以下為 v9.9.1 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
+> 以下為 v9.9.2 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
 
 ![主界面](docs/main.jpg)
 
@@ -41,7 +41,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.9.1.apk`（約 461 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.9.2.apk`（約 464 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -133,6 +133,8 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 > 這改的是 **App 自己看到的密度**，不是電視的 HDMI 輸出解像度——App 無權改系統顯示模式，
 > 要 4K/1080p 輸出仍然要去電視設定。這樣做的好處是：不論電視輸出什麼，介面比例都一致。
 ## 內建線上更新（v6.1 起，v7.1 重寫）
+
+> **v9.9.2**：下載不再只靠 `github.com` 一條線。實測個別寬頻／盒子 DNS 只擋了這一條，查得到新版本但下載永遠失敗；現在會依次試 `github.com` → `api.github.com` 的資產位址 → 兩個 ghproxy 鏡像，同一條線斷了可以續傳，全失敗才報錯並列出每條線的原因。
 
 不用再手動搬 APK 去電視。設定 → 更新 → 開更新面板：
 
@@ -511,6 +513,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.2** | 線上更新下載改成**多線路**：github.com → `api.github.com` 資產位址（`Accept: application/octet-stream`）→ `ghproxy.net` → `gh-proxy.com`，逐條試、同一條線內可續傳，全部失敗才報錯，錯誤訊息列出每條線的失敗原因（HTTP 碼／timeout／TLS）；Release 資產被重建導致位元數／sha256 與 API 不符時，改為警告而不再當致命錯誤（安裝前的包名／版本／簽名／解析檢查照舊）；API 被限流或封鎖時，改由 Releases 頁轉址讀版本號。APK 464 KB |
 | **v9.9.1** | 新增簡體中文介面：`res/values-zh-rCN` 由繁體逐字轉出（304 條），設定 → 語言由三顆 chip 變四顆（跟隨系統／繁體中文／简体中文／English），`Lang.HANS` 走 `Locale.SIMPLIFIED_CHINESE`；系統語言是簡體時「跟隨系統」即自動用簡體；手機掃碼頁與安裝狀態改用 `Hans.kt` 字表轉簡體。APK 461 KB |
 | **v9.9** | 介面大改（極光玻璃）：背景改用自繪 `Backdrop`（三層底色漸層 + 右上／左下兩團極光光暈 + 底部暗角，一個 Drawable 畫完，不用疊 View）；應用卡改成 22dp 圓角玻璃卡（半透白縱向漸層 + 1px 細邊），聚焦時邊框換強調色、卡片浮起 10dp、圖示由 60dp 放大到 78dp；分類改膠囊列；品牌列重排成「圓角標記 + 標題／統計副行 + 四顆膠囊按鈕」並加一條極細發光分隔線；四套主題重配為極光青／霓虹紫／冰川藍／日落橙；啟動圖標與 TV banner 一併換新。APK 436 KB |
 | **v9.8** | 新增「手機端管理」（同一個掃碼頁，加 `/manage`）：瀏覽器列出電視上**全部**應用（連冇桌面圖示的預裝 App 都列），可搜尋、打開、強制停止、卸載（系統自己彈確認框）；另加「貼一條 APK 連結由電視自己下載並安裝」，電視冇瀏覽器／唔識下載都裝得。全程免 ADB、免 root、免裝手機 App |
