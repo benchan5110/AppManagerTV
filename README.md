@@ -3,17 +3,17 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-462%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-459%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
 設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
 以及內建線上更新，介面**繁體中文／English 可切換**。
 
-- **純 Android Framework，零第三方依賴** —— 沒有 Gradle、沒有支援庫、沒有廣告 SDK，整包 462 KB
+- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 459 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.5（versionCode 24）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.6（versionCode 25）｜minSdk 21 / targetSdk 34
 
 ![主界面](docs/main.png)
 
@@ -35,7 +35,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.5.apk`（約 462 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.6.apk`（約 459 KB）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -65,7 +65,7 @@
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 5/6/7 列或自動、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／English 三選一，選完即時重載介面（v7.0 新增） |
 | 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交系統安裝；設定頁可看更新暫存大小並一鍵清除（可關自動檢查） |
-| 工具（v9.5） | 推送中心（掃碼上傳 APK／圖片，手機頁同步顯示電視那邊的安裝狀態）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（六類逐項勾選）、設備診斷（可匯出 txt） |
+| 工具（v9.6） | 推送中心（掃碼上傳 APK／圖片，手機頁同步顯示電視那邊的安裝狀態）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（六類逐項勾選）、設備診斷（可匯出 txt） |
 
 ## 中英文切換（v7.0 起）
 
@@ -498,7 +498,8 @@ v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java
 
 | 版本 | 重點 |
 | --- | --- |
-| **v9.5** | 安裝雙通道自動補位：session 被系統回 `STATUS_FAILURE_INVALID` 等非阻塞錯誤時，自動改用系統安裝器重試一次（只試一次，`BLOCKED`／`ABORTED` 不重試）；`SessionParams.setSize()` 先報大小，避免部分 ROM 因 staging 未預留空間而回 `STATUS_FAILURE_STORAGE`；三條安裝入口（推送中心／APK 層／線上更新）都登記後備 uri |
+| **v9.6** | 建置系統改為 **Gradle + Kotlin DSL**（AGP 8.7.3、Kotlin 2.1.0、Gradle 8.11.1 wrapper），Java 原始碼一個字都沒改，`Lang` 先轉成 Kotlin 做混編樣板；release 開 R8，dex 由 2.26 MB 收窄回 209 KB，APK 459 KB（比純 Java 版細 3 KB）；同時刪掉自製的 `build.ps1`，`version.properties` 成為版本號單一來源，CI 改用 `gradlew` |
+| **v9.5** | 安裝雙通道自動補位'：session 被系統回 `STATUS_FAILURE_INVALID` 等非阻塞錯誤時，自動改用系統安裝器重試一次（只試一次，`BLOCKED`／`ABORTED` 不重試）；`SessionParams.setSize()` 先報大小，避免部分 ROM 因 staging 未預留空間而回 `STATUS_FAILURE_STORAGE`；三條安裝入口（推送中心／APK 層／線上更新）都登記後備 uri |
 | **v9.4** | 修「掃碼／下載後裝唔到」：`PackageInstaller` 的 `openWrite()` 交返嘅係管道，舊版對它 `fsync` 會拋 EINVAL，整個 session 即時作廢、退回 `ACTION_VIEW`，安裝器就只彈 "There was a problem parsing the package"；改為 fsync 只作盡力而為、寫入位元數對不上才放棄；APK 先複製到 `Android/data/.../files/apk` 再裝；session 真開唔成才退，且 API 29+ 改交公共 Downloads（MediaProvider）；手機上傳頁新增「電視安裝狀態」一欄，直接讀 `install_log.txt` |
 | **v9.3** | 安裝全過程落地日誌 `install_log.txt`（檔案大小／包名版本／session 開成未／系統 STATUS） |
 | **v9.2** | 安裝改走 session 先行（反推檔案＋該 APK 自己的包名），失敗才退回系統安裝器 |
@@ -594,7 +595,12 @@ v6 改成三個入口並存：
 
 ```
 AndroidManifest.xml
-build.ps1                     # 七步建置：aapt2 → javac → d8 → 塞 dex → zipalign → apksigner
+build.gradle.kts              # AGP 8.7.3 + Kotlin 2.1.0，release 開 R8 收窄
+settings.gradle.kts           # 倉庫宣告（google / mavenCentral）
+gradle.properties             # JVM 參數、關 AndroidX
+version.properties            # 版本號單一來源：versionCode / versionName
+proguard-rules.pro            # -keep 自己的包，其餘交給 R8
+gradlew / gradlew.bat         # Gradle 8.11.1 wrapper
 debug.keystore                # alias appmanager / 密碼 android（公開，只為本專案覆蓋安裝）
 res/layout/activity_main.xml  # 品牌列 + tabBar + GridView + 詳情層 + 安裝層 + 多選浮島
 res/values/*                  # 顏色、主題、繁體中文字串（301 條）
@@ -616,7 +622,7 @@ src/com/doubao/tvappmanager/
   ApkProvider.java    純 Framework ContentProvider，只放行 .apk
   Updater.java        查 Releases（含快取／markdown 清理）、續傳下載、三重校驗（v7.1 取代 UpdateChecker）
   InstallReceiver.java  PackageInstaller 成敗回報 → 可翻譯的 toast（v7.1 新增）
-  Lang.java           介面語言覆寫（AUTO／ZH／EN + Configuration 包裝，v7.0 新增）
+  Lang.kt             介面語言覆寫（AUTO／ZH／EN + Configuration 包裝，v7.0 新增；v9.6 改 Kotlin）
   UiScale.java        依電視真實解像度改寫 Resources 密度（v7.2 新增）
   SafeInstall.java    安裝前六關 preflight + 另存 Downloads（v7.4 新增）
   StorageRing.java    儲存空間環圖自繪 View（v8.0 新增）
@@ -637,13 +643,16 @@ src/com/doubao/tvappmanager/
 
 ```powershell
 cd AppManagerTV
-pwsh -NoProfile -File .\build.ps1
-# 產物：應用管家TV_v9.0.apk（檔名讀 AndroidManifest 的 versionName）
+.\gradlew.bat assembleRelease
+# 產物：build\outputs\apk\release\应用管家TV_v<版本>.apk
 ```
 
-`build.ps1` 不吃 Gradle，七步全部直接呼叫 SDK 工具。兩個踩過的坑已寫進腳本：
-`apksigner --out` 只餵 ASCII 路徑（中文檔名最後由 PowerShell 複製）、
-`jar.exe` 打包中文路徑會失敗（先寫 `$env:TEMP` 再改名）。
+第一次跑要由網路抓 Gradle 8.11.1、AGP 與 Kotlin 外掛（約 3 分鐘），之後改一行重編約 8 秒。
+`local.properties` 寫自己那部機的 `sdk.dir`（已列入 `.gitignore`），或者先設好 `ANDROID_HOME`。
+版本號只寫在 `version.properties`，Gradle 與產物檔名都讀它，不用手動同步兩處。
+
+舊的自製 `build.ps1`（aapt2 → javac → d8 → zipalign → apksigner 七步、不吃 Gradle）已在 v9.6 移除；
+它的兩個坑仍值得記住：`apksigner --out` 只餵 ASCII 路徑、`jar.exe` 打包中文路徑會失敗。
 
 **GitHub Actions**：push 到 `main` 會自動編譯驗證；打 `v*` tag 會建 Release 並上傳
 ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，所以另存一份）。
@@ -651,7 +660,7 @@ ASCII 名的 `appmanager-tv-v<ver>.apk`（GitHub 會把中文資產名截斷，�
 發版流程：
 
 ```bash
-# 先改 AndroidManifest.xml 的 versionCode / versionName
+# 先改 version.properties 的 versionCode / versionName
 git commit -am "v8.1: ..."
 git push
 git tag -a v8.1 -m "v8.1"
