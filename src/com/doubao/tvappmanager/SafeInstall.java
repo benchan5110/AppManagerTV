@@ -256,7 +256,8 @@ public final class SafeInstall {
         return r;
     }
 
-    /** 取某個已安裝套件的簽證書 SHA-256（十六進位小寫）。 */    public static String signerSha(Context ctx, String pkg) {
+    /** 取某個已安裝套件的簽證書 SHA-256（十六進位小寫）。 */
+    public static String signerSha(Context ctx, String pkg) {
         try {
             PackageInfo pi = ctx.getPackageManager()
                     .getPackageInfo(pkg, PackageManager.GET_SIGNATURES);

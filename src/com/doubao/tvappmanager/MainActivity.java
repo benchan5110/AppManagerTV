@@ -101,6 +101,8 @@ public class MainActivity extends Activity {
 
     private AppRepository repo;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    /** v9.9.4：session 交出去之後，等系統回報；冇回報就自己去看裝咗未。 */
+    private Runnable installWatch;
     private Theme theme;
     private IconLoader icons;
     private SharedPreferences prefs;
@@ -3026,10 +3028,17 @@ private void checkUpdate(final boolean userInitiated) {
      * 兩條都失敗就只告訴用戶檔案在哪裡（Downloads/AppManagerTV），叫他用檔案管理器手動裝。
      */
     private void handToInstaller(File apk, Uri exported) {
+        // v9.9.4 修正：以前只在「session 開唔成」之後才記 fallback_uri，於是
+        // session 交出去、系統後來非同步回 STATUS_FAILURE_INVALID 時，InstallReceiver
+        // 手上一條 uri 都冇，重試機制等於冇開——用戶就只見到「安裝失敗」四個字。
+        // 現在先記低，成敗都留一條後路。
+        Uri fallback = exported != null ? exported : ApkProvider.uriFor(apk);
+        rememberFallback(fallback);
         if (installBySession(apk)) {
             updState = UPD_INSTALLING;
             updStatusOverride = getString(R.string.upd_state_installing, apk.getName());
             renderUpdateUi();
+            scheduleInstallWatch();
             return;
         }
         Uri target = exported;
@@ -3038,12 +3047,13 @@ private void checkUpdate(final boolean userInitiated) {
             target = SafeInstall.exportToDownloads(this, apk,
                     "应用管家TV_v" + (updInfo == null ? "new" : updInfo.version) + ".apk");
         }
-        if (target == null) target = ApkProvider.uriFor(apk);
+        if (target == null) target = fallback;
         rememberFallback(target);
         if (installPackageUri(target)) {
             updState = UPD_INSTALLING;
             updStatusOverride = getString(R.string.upd_install_start);
             renderUpdateUi();
+            scheduleInstallWatch();
             return;
         }
         updState = UPD_ERROR;
@@ -3053,7 +3063,49 @@ private void checkUpdate(final boolean userInitiated) {
         toast(updError);
     }
 
-    /** 用 ACTION_INSTALL_PACKAGE（帶 MIME）交一個 content Uri 給系統安裝器。 */
+    /**
+     * v9.9.4：安裝結果的看門狗。
+     *
+     * <p>部分電視 ROM 的 packageinstaller 做完之後<b>唔會</b>送 STATUS 廣播（尤其
+     * 「未知來源」授權頁跳出去再回來那條路），UI 就永遠停在「正在安裝」。
+     * 這裡 70 秒後自己查一次 versionCode：升了就收成「已安裝」，冇升就給「手動安裝」提示。</p>
+     */
+    private void scheduleInstallWatch() {
+        cancelInstallWatch();
+        installWatch = new Runnable() {
+            @Override
+            public void run() {
+                installWatch = null;
+                if (dead) return;
+                if (updState != UPD_INSTALLING) return;
+                int now = -1;
+                try {
+                    now = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                } catch (Throwable ignored) { }
+                if (now > curCode) {
+                    updState = UPD_LATEST;
+                    updStatusOverride = null;
+                    renderUpdateUi();
+                    return;
+                }
+                InstallLog.add(MainActivity.this, "result", "70 秒內冇收到 session 回報，versionCode 仍是 " + now);
+                updState = UPD_ERROR;
+                updError = getString(R.string.upd_manual_hint);
+                updStatusOverride = null;
+                renderUpdateUi();
+            }
+        };
+        ui.postDelayed(installWatch, 70000);
+    }
+
+    private void cancelInstallWatch() {
+        if (installWatch != null) {
+            ui.removeCallbacks(installWatch);
+            installWatch = null;
+        }
+    }
+
+    /** 用系統安裝器交一個内容 Uri（帶 ClipData，ACTION_VIEW → ACTION_INSTALL_PACKAGE 兩級）。 */
     private boolean installPackageUri(Uri uri) {
         if (uri == null) return false;
         if (!canInstallApk()) {
@@ -3063,16 +3115,9 @@ private void checkUpdate(final boolean userInitiated) {
             return true;
         }
         pendingInstallUri = null;
-        try {
-            Intent i = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-            i.setDataAndType(uri, "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            i.putExtra(Intent.EXTRA_RETURN_RESULT, false);
-            startActivity(i);
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
+        // v9.9.4：統一走 SafeInstall.installerIntent —— 帶 ClipData 才有讀取授權，
+        // 舊版自己拼 ACTION_INSTALL_PACKAGE 冇 ClipData，部分 ROM 只抄到 0 B 就報 parse error。
+        return SafeInstall.launchInstaller(this, uri);
     }
 
     /** v7.4：把校驗結果碼翻成人話。 */
@@ -3126,11 +3171,12 @@ private void checkUpdate(final boolean userInitiated) {
     /** 一次 session 寫入。withSize=true 時先向系統報 APK 大小。 */
     private boolean sessionWrite(File apk, boolean withSize) {
         PackageInstaller.Session session = null;
+        PackageInstaller installer = null;
         InputStream in = null;
         OutputStream out = null;
         int id = -1;
         try {
-            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            installer = getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             // v9.7：不再 setAppPackageName，見上面方法註解
@@ -3166,7 +3212,7 @@ private void checkUpdate(final boolean userInitiated) {
             in = null;
             if (total != apk.length()) {
                 InstallLog.add(this, "session", "寫入 " + total + " B ≠ 檔案 " + apk.length() + " B，放棄");
-                abandon(installer, session);
+                abandon(installer, session, id);
                 return false;
             }
 
@@ -3186,23 +3232,35 @@ private void checkUpdate(final boolean userInitiated) {
         } catch (SecurityException se) {
             // 未開「安裝未知來源」時，createSession / commit 會拋這個
             InstallLog.add(this, "session", "SecurityException：" + se.getMessage());
-            abandon(null, session);
+            abandon(installer, session, id);
             return false;
         } catch (Throwable t) {
             InstallLog.add(this, "session", "開 session 失敗：" + t.getClass().getSimpleName()
                     + (t.getMessage() == null ? "" : (" · " + t.getMessage())));
             try { if (in != null) in.close(); } catch (Throwable ignored) { }
             try { if (out != null) out.close(); } catch (Throwable ignored) { }
-            abandon(null, session);
+            abandon(installer, session, id);
             return false;
         }
     }
 
-    /** 放棄一個 session（不留殘骸，免得佔住安裝器的名額）。 */
-    private static void abandon(PackageInstaller installer, PackageInstaller.Session session) {
-        if (session == null) return;
-        try { session.abandon(); } catch (Throwable ignored) { }
-        try { session.close(); } catch (Throwable ignored) { }
+    /**
+     * 放棄一個 session（不留殘骸，免得佔住安裝器的名額）。
+     *
+     * <p>v9.9.4 修正：舊版當 {@code openSession} 就已經拋錯時 {@code session} 係 null，
+     * 於是 {@code createSession} 建出嚟那個 session 一直冇人關，累積幾個之後
+     * {@code createSession} 會開始回 {@code STATUS_FAILURE_STORAGE}／直接拋
+     * "Too many sessions"。現在連 id 一齊收，按 id 收屍。</p>
+     */
+    private static void abandon(PackageInstaller installer, PackageInstaller.Session session, int id) {
+        if (session != null) {
+            try { session.abandon(); } catch (Throwable ignored) { }
+            try { session.close(); } catch (Throwable ignored) { }
+            return;
+        }
+        if (installer != null && id >= 0) {
+            try { installer.abandonSession(id); } catch (Throwable ignored) { }
+        }
     }
 
     private void openReleasePage() {
