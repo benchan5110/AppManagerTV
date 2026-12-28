@@ -1523,13 +1523,8 @@ public class MainActivity extends Activity {
             Uri pub = SafeInstall.exportToDownloads(this, file, file.getName());
             if (pub != null) fallback = pub;
         }
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(fallback, "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Throwable t) {
-            toast(getString(R.string.install_failed, t.getClass().getSimpleName()));
+        if (!SafeInstall.launchInstaller(this, fallback)) {
+            toast(getString(R.string.install_failed, "no-installer"));
         }
     }
 
@@ -3091,9 +3086,25 @@ private void checkUpdate(final boolean userInitiated) {
         return installBySession(apk, Updater.PKG);
     }
 
+    /**
+     * v9.7：安裝改為「兩次 session」——第一次報大小，第二次完全裸裝。
+     *
+     * <p>關鍵修正：<b>第三方 APK 不再呼叫 {@code setAppPackageName}</b>。普通 App
+     * （沒有 {@code INSTALL_PACKAGES} 特權）在很多 ROM 上設這個欄位，{@code createSession}
+     * 會直接拋 SecurityException／IllegalArgumentException，整個 session 就此開唔成，
+     * 程式於是退回系統安裝器，用戶就只見到那句
+     * "There was a problem parsing the package."。包名系統自己會由 APK 讀，唔需要我們報。</p>
+     */
     private boolean installBySession(File apk, String pkgName) {
         if (Build.VERSION.SDK_INT < 21) return false;
         if (apk == null || !apk.isFile() || apk.length() <= 0) return false;
+        if (sessionWrite(apk, true)) return true;
+        InstallLog.add(this, "session", "首次 session 未成，改為裸裝再試一次");
+        return sessionWrite(apk, false);
+    }
+
+    /** 一次 session 寫入。withSize=true 時先向系統報 APK 大小。 */
+    private boolean sessionWrite(File apk, boolean withSize) {
         PackageInstaller.Session session = null;
         InputStream in = null;
         OutputStream out = null;
@@ -3102,15 +3113,15 @@ private void checkUpdate(final boolean userInitiated) {
             PackageInstaller installer = getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            // v9.2：裝第三方的 APK 時用該 APK 自己的包名（系統靠它判斷覆蓋／降版），
-            // 只有裝自己才用 Updater.PKG。
-            if (pkgName != null && pkgName.length() > 0) params.setAppPackageName(pkgName);
-            // v9.5：先同系統講要幾多位元組，部分 ROM 靠這個預留 staging 空間，
-            // 唔報大小就會在 commit 時回 STATUS_FAILURE_STORAGE。
-            try { params.setSize(apk.length()); } catch (Throwable ignored) { }
+            // v9.7：不再 setAppPackageName，見上面方法註解
+            // v9.5：部分 ROM 靠大小預留 staging 空間，唔報會在 commit 回 STATUS_FAILURE_STORAGE
+            if (withSize) {
+                try { params.setSize(apk.length()); } catch (Throwable ignored) { }
+            }
             id = installer.createSession(params);
-            InstallLog.add(this, "session", "createSession id=" + id + " · pkg=" + pkgName
-                    + " · " + apk.getName() + " · " + apk.length() + " B");
+            InstallLog.add(this, "session", "createSession id=" + id
+                    + (withSize ? " · size=" + apk.length() : " · no-size")
+                    + " · " + apk.getName());
             session = installer.openSession(id);
             in = new FileInputStream(apk);
             out = session.openWrite("base.apk", 0, apk.length());
@@ -3880,9 +3891,15 @@ private void checkUpdate(final boolean userInitiated) {
         try {
             File dir = new File(getExternalFilesDir(null), "apk");
             if (!dir.isDirectory() && !dir.mkdirs()) return null;
+            // v9.7：上傳已經直接落這個目錄，唔需要再整檔複製一次
+            if (src != null && src.getParentFile() != null
+                    && src.getParentFile().getAbsolutePath().equals(dir.getAbsolutePath())) {
+                return src;
+            }
             String safe = name == null || name.length() == 0 ? "push.apk" : name;
             File dst = new File(dir, safe);
-            if (dst.exists() && dst.length() == src.length()) return dst;
+            // v9.7：同名舊檔（上次中斷留下的殘檔）一律清掉重寫，唔好重用
+            if (dst.exists()) dst.delete();
             InputStream in = new FileInputStream(src);
             OutputStream out = new FileOutputStream(dst);
             try {

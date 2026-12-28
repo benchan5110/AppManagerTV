@@ -300,6 +300,50 @@ public final class SafeInstall {
         return sha.substring(0, 12) + "…";
     }
 
+    // ------------------------------------------------------------------ 交安裝器
+
+    /**
+     * v9.7：交系統安裝器的 intent。三個地方一起補：
+     * <ol>
+     *   <li>{@code ClipData} —— 只靠 {@code FLAG_GRANT_READ_URI_PERMISSION}＋setData 在部分
+     *       ROM（尤其國產電視盒的舊 packageinstaller）收唔到讀取授權，InstallStaging 只抄到
+     *       0 個位元組，於是就報 "problem parsing the package"。帶 ClipData 才是官方建議做法；</li>
+     *   <li>{@code ACTION_VIEW} 打頭陣，失敗（無 activity）才退回舊的 {@code ACTION_INSTALL_PACKAGE}；</li>
+     *   <li>一律 {@code NEW_TASK}，由 Receiver 叫出來也不會拋。</li>
+     * </ol>
+     */
+    public static android.content.Intent installerIntent(Uri uri) {
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+        i.setDataAndType(uri, "application/vnd.android.package-archive");
+        i.setClipData(android.content.ClipData.newRawUri("", uri));
+        i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        return i;
+    }
+
+    /** 開系統安裝器；成功回 true。 */
+    public static boolean launchInstaller(Context ctx, Uri uri) {
+        if (ctx == null || uri == null) return false;
+        try {
+            ctx.startActivity(installerIntent(uri));
+            InstallLog.add(ctx, "install", "已交系統安裝器：" + uri);
+            return true;
+        } catch (Throwable first) {
+            try {
+                android.content.Intent i = installerIntent(uri);
+                i.setAction(android.content.Intent.ACTION_INSTALL_PACKAGE);
+                ctx.startActivity(i);
+                InstallLog.add(ctx, "install", "ACTION_VIEW 失敗，改 ACTION_INSTALL_PACKAGE 成功");
+                return true;
+            } catch (Throwable second) {
+                InstallLog.add(ctx, "install", "開安裝器失敗："
+                        + second.getClass().getSimpleName()
+                        + (second.getMessage() == null ? "" : (" · " + second.getMessage())));
+                return false;
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ 匯出
 
     /**

@@ -78,11 +78,8 @@ public class InstallReceiver extends BroadcastReceiver {
             if (u == null || u.length() == 0) return false;
             sp.edit().putBoolean("fallback_tried", true).apply();
             InstallLog.add(ctx, "retry", "session 回 " + status + "，改交系統安裝器：" + u);
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(android.net.Uri.parse(u), "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(i);
-            return true;
+            // v9.7：統一走 SafeInstall（帶 ClipData，ACTION_VIEW → ACTION_INSTALL_PACKAGE）
+            return SafeInstall.launchInstaller(ctx, android.net.Uri.parse(u));
         } catch (Throwable t) {
             InstallLog.add(ctx, "retry", "重試失敗：" + t.getClass().getSimpleName());
             return false;

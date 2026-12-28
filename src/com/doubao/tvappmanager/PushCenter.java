@@ -412,7 +412,12 @@ public final class PushCenter {
             }
         });
 
-        File dir = new File(ctx.getCacheDir(), "push");
+        // v9.7：直接落在 externalFilesDir/apk，唔再經 cacheDir 再複製一次 —— 大 APK 省一次
+        // 整檔 copy（幾秒），同時避開部分電視 ROM 在安裝器讀檔前清 cache 的行為。
+        File dir = ctx.getExternalFilesDir(null);
+        if (dir != null) dir = new File(dir, "apk");
+        else dir = new File(ctx.getCacheDir(), "push");
+        if (!dir.isDirectory() && !dir.mkdirs()) dir = new File(ctx.getCacheDir(), "push");
         if (!dir.isDirectory()) dir.mkdirs();
         File dst = new File(dir, apk ? uniqueApk(dir, name) : name);
         FileOutputStream fo = new FileOutputStream(dst);
