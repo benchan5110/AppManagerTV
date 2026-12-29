@@ -74,10 +74,8 @@ jobs:
         with:
           name: appmanager-tv-apk
           path: appmanager-tv-v*.apk
+          retention-days: 7
 
-      - name: 打 tag 時附到 Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: appmanager-tv-v*.apk
-          generate_release_notes: true
+      # Release 不在此自動發佈：一個 Release 要同時放 APK 與同版原始碼 zip，
+      # 由維護者本地出包後一次性建立（gh release create），避免每個 Release
+      # 出現兩份 APK（CI 一份＋手動一份）。CI 只負責驗證編譯與暫存 artifact。
