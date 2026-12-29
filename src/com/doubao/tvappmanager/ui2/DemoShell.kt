@@ -1,0 +1,3654 @@
+package com.doubao.tvappmanager.ui2
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import com.doubao.tvappmanager.AppEntry
+import com.doubao.tvappmanager.AppRepository
+import com.doubao.tvappmanager.ApkProvider
+import com.doubao.tvappmanager.Cleaner
+import com.doubao.tvappmanager.En
+import com.doubao.tvappmanager.IconLoader
+import com.doubao.tvappmanager.InstallLog
+import com.doubao.tvappmanager.LauncherHub
+import com.doubao.tvappmanager.Installer
+import com.doubao.tvappmanager.PushCenter
+import com.doubao.tvappmanager.QrCode
+import com.doubao.tvappmanager.QrView
+import com.doubao.tvappmanager.SafeInstall
+import com.doubao.tvappmanager.SettingsBackup
+import com.doubao.tvappmanager.Shapes
+import com.doubao.tvappmanager.Theme
+import com.doubao.tvappmanager.Ui
+import com.doubao.tvappmanager.UiScale
+import com.doubao.tvappmanager.Updater
+import java.io.File
+import java.io.FileOutputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 新版 UI 主殼（v9.9.9）。
+ *
+ * 版面：頂部膠囊分頁 → 左欄（機型 + 執行狀態）→ 右側內容區 → 底部提示列。
+ * 功能：五個分頁全部接真資料／真動作，設定層補齊舊版所有入口。
+ *
+ * 全部 Kotlin，冇任何 .java 檔。尺寸以 1920×1080 為基準換算。
+ */
+class DemoShell : Activity() {
+
+    private var t: Theme = Theme.byIndex(3)
+    private var scale = 1f
+    private var screenW = 1920
+    private var screenH = 1080
+    private var tabIndex = 0
+    private val tabNames = arrayOf("首頁", "清理", "應用", "桌面", "推送")
+    private val tabPills = ArrayList<TextView>()
+    private var host: FrameLayout? = null
+    private val views = arrayOfNulls<View>(5)
+
+    private lateinit var repo: AppRepository
+    private var icons: IconLoader? = null
+    private var apps: List<AppEntry> = ArrayList()
+    private var appAdapter: AppGridAdapter? = null
+    private var appsLoading = true
+    private var appsError: String? = null
+    private var startApplied = false
+    private var lastProblem = ""
+
+    // 左欄
+    private var tvMemValue: TextView? = null
+    private var tvMemPct: TextView? = null
+    private var tvStoreValue: TextView? = null
+    private var tvStorePct: TextView? = null
+    private var tvModel: TextView? = null
+    private var tvBrand: TextView? = null
+    private var tvIp: TextView? = null
+    private var tvHome: TextView? = null
+    private var tvClock: TextView? = null
+    private var memBarHost: LinearLayout? = null
+    private var storeBarHost: LinearLayout? = null
+
+    private val homeSubs = arrayOfNulls<TextView>(6)
+    private var memAvail = 0L
+    private var memTotal = 0L
+    private var storeFree = 0L
+    private var storeTotal = 0L
+
+    // 應用頁
+    private val filterChips = ArrayList<TextView>()
+    private var filterMode = 0
+    private var sortMode = 0
+    private var query = ""
+    private var shownApps: List<AppEntry> = ArrayList()
+    private var appGrid: GridView? = null
+    private var tvAppState: TextView? = null
+    private var tvSort: TextView? = null
+    private var tvMulti: TextView? = null
+    private var selectBar: LinearLayout? = null
+    private var tvSelectInfo: TextView? = null
+    private var selectMode = false
+    private val selected = HashSet<String>()
+    private val filterNames = arrayOf("全部", "第三方", "系統", "已停用", "最近", "收藏")
+    private val sortNames = arrayOf("名稱", "大小", "安裝時間")
+    private var favs: MutableSet<String> = HashSet()
+    private var recents: List<String> = ArrayList()
+
+    // 清理頁
+    private var cleanItems: List<Cleaner.Item> = ArrayList()
+    private var cleanListHost: LinearLayout? = null
+    private var cleanPermBar: View? = null
+    private var cleanSummary: TextView? = null
+    private var btnClean: TextView? = null
+    private var cacheBytes = 0L
+    private var pushBytes = 0L
+    private var apkBytes = 0L
+
+    private var tvBottomHint: TextView? = null
+
+    // 推送頁
+    private var qrHost: FrameLayout? = null
+    private var tvPushUrl: TextView? = null
+    private var pushCenter: PushCenter? = null
+    private var tvPushStatus: TextView? = null
+    private var tvPushLog: TextView? = null
+    private var btnPushToggle: TextView? = null
+    private val pushLogBuf = StringBuilder()
+    private var pushReady = false
+
+    // 圖層（設定／詳情／安裝／資訊）
+    private var rootView: FrameLayout? = null
+    private var overlay: FrameLayout? = null
+    private var overlayKind = ""
+    /** v9.9.16：啟動後第一次 onResume 唔重讀清單（onCreate 已經讀過一次）。 */
+    private var justCreated = false
+
+    private var updBusy = false
+    private var updCancel = false
+
+    private val clock = Handler(Looper.getMainLooper())
+    private val clockTick = object : Runnable {
+        override fun run() {
+            tvClock?.text = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+            clock.postDelayed(this, 20_000)
+        }
+    }
+
+    // ------------------------------------------------------------------ 生命週期
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val dm = resources.displayMetrics
+        screenW = if (dm.widthPixels > 0) dm.widthPixels else 1920
+        screenH = if (dm.heightPixels > 0) dm.heightPixels else 1080
+        scale = Math.min(screenW / 1920f, screenH / 1080f)
+        if (scale <= 0f) scale = 1f
+        t = Theme.byIndex(themeIndex())
+        langPref = prefInt("ui_lang", 0)
+        langIndex = resolveLang(langPref)
+        sortMode = prefInt("sort", 0).let { if (it < 0 || it > 2) 0 else it }
+        repo = AppRepository(this)
+        icons = IconLoader(packageManager)
+        val v = buildRoot()
+        rootView = v as FrameLayout
+        setContentView(v)
+        clock.post(clockTick)
+        justCreated = true
+        loadApps()
+        Thread({ sweepPushApks() }, "push-sweep").start()
+        if (prefBool("auto_update", true)) {
+            clock.postDelayed({ if (!isFinishing) { try { checkUpdate(false) } catch (ignored: Throwable) { } } }, 5000)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (justCreated) { justCreated = false; return }
+        val pend = pendingInstall
+        if (pend != null && pend.isFile && canInstallApk()) {
+            pendingInstall = null
+            installApkFile(pend)
+            return
+        }
+        // 由系統權限頁返回：重新掃描，讓下載夾的安裝包即刻出現
+        cleanPermBar?.let { bar ->
+            val need = needsAllFiles()
+            val was = bar.visibility == View.VISIBLE
+            bar.visibility = if (need) View.VISIBLE else View.GONE
+            if (was && !need) refreshClean()
+        }
+        // v9.9.16：由安裝器／系統設定頁／外部應用返嚟一律重讀清單。
+        // 之前裝完新 app 返嚟仍然係舊清單，睇落就似「裝完都冇出現」。
+        if (!appsLoading) loadApps()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_READ_STORAGE) {
+            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                toast("已授權，重新掃描安裝包")
+                refreshClean()
+            } else toast("未授權，下載夾的安裝包掃唔到")
+        }
+    }
+
+    override fun onDestroy() {
+        clock.removeCallbacksAndMessages(null)
+        icons?.shutdown()
+        try { pushCenter?.stop() } catch (ignored: Throwable) { }
+        super.onDestroy()
+    }
+
+    /**
+     * v9.9.16：清走推送收落嚟、超過 3 日嘅 APK。
+     *
+     * session 安裝時系統已經自己抄一份入 staging，原檔裝完就冇用；
+     * 之前唔清，每傳一個 200MB 嘅包就長住一份，佔空間又會被「垃圾清理」漏掉。
+     */
+    private fun sweepPushApks() {
+        try {
+            val base = getExternalFilesDir(null) ?: getCacheDir()
+            val dir = File(base, "apk")
+            if (!dir.isDirectory) return
+            val cutoff = System.currentTimeMillis() - 3L * 24L * 3600L * 1000L
+            val files = dir.listFiles() ?: return
+            var n = 0
+            var bytes = 0L
+            for (f in files) {
+                if (!f.isFile) continue
+                if (!f.name.lowercase(Locale.ROOT).endsWith(".apk")) continue
+                if (f.lastModified() >= cutoff) continue
+                bytes += f.length()
+                if (f.delete()) n++
+            }
+            if (n > 0) {
+                try {
+                    InstallLog.add(this, "push", "清走 $n 個舊推送 APK（${Ui.readableSize(bytes)}）")
+                } catch (ignored: Throwable) { }
+            }
+        } catch (ignored: Throwable) { }
+    }
+
+    override fun onBackPressed() {
+        if (overlay?.visibility == View.VISIBLE) { closeOverlay(); return }
+        if (selectMode) { exitSelect(); return }
+        if (tabIndex != 0) selectTab(0) else super.onBackPressed()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_MENU) {
+            if (overlay?.visibility == View.VISIBLE) closeOverlay() else openSettings()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    // ------------------------------------------------------------------ 尺寸與小工具
+
+    private fun s(v: Float): Int = Math.max(1, Math.round(v * scale))
+
+    private fun tint(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)
+
+    // ------------------------------------------------------------------ 偏好設定（沿用舊介面同一份 prefs）
+
+    private fun prefInt(key: String, def: Int): Int = try {
+        getSharedPreferences("appmgr", MODE_PRIVATE).getInt(key, def)
+    } catch (ignored: Throwable) { def }
+
+    private fun prefBool(key: String, def: Boolean): Boolean = try {
+        getSharedPreferences("appmgr", MODE_PRIVATE).getBoolean(key, def)
+    } catch (ignored: Throwable) { def }
+
+    private fun prefStr(key: String, def: String): String = try {
+        getSharedPreferences("appmgr", MODE_PRIVATE).getString(key, def) ?: def
+    } catch (ignored: Throwable) { def }
+
+    private fun savePref(key: String, value: Any) {
+        try {
+            val e = getSharedPreferences("appmgr", MODE_PRIVATE).edit()
+            when (value) {
+                is Int -> e.putInt(key, value)
+                is Boolean -> e.putBoolean(key, value)
+                else -> e.putString(key, value.toString())
+            }
+            e.apply()
+        } catch (ignored: Throwable) { }
+    }
+
+    /** 介面語言：pref 0 繁體、1 簡體、2 English、3 跟隨系統；實際用 langIndex（0/1/2）。 */
+    private var langPref = 0
+    private var langIndex = 0
+
+    /** 3 = 跟隨系統（依電視本身的語系決定繁／簡）。 */
+    private fun resolveLang(pref: Int): Int {
+        when (pref) {
+            1 -> return 1
+            2 -> return 2
+            3 -> {
+                val loc = try { resources.configuration.locales[0] } catch (e: Throwable) { Locale.getDefault() }
+                val cn = loc.country ?: ""
+                val language = loc.language ?: ""
+                if (language != "zh") return 2   // 系統唔係中文就用英文
+                return if (cn == "TW" || cn == "HK" || cn == "MO" || cn == "Hant") 0 else 1
+            }
+            else -> return 0
+        }
+    }
+
+    private fun langName(): String = when (langPref) {
+        3 -> "跟隨系統"
+        2 -> "English"
+        1 -> "简体中文"
+        else -> "繁體中文"
+    }
+
+    private fun z(text: String): String {
+        if (langIndex == 0 || text.isEmpty()) return text
+        if (langIndex == 2) return En.of(text)
+        val sb = StringBuilder(text.length)
+        for (ch in text) sb.append(T2S[ch] ?: ch)
+        return sb.toString()
+    }
+
+    /** 所有 TextView 都經這裡：設定一轉就直接全介面換字，唔需要逐句處理。 */
+    private inner class TrText(ctx: android.content.Context) : TextView(ctx) {
+        override fun setText(text: CharSequence?, type: BufferType?) {
+            super.setText(z(text?.toString() ?: ""), type)
+        }
+    }
+
+    private fun label(text: String, size: Float, color: Int, medium: Boolean = false): TextView {
+        val v = TrText(this)
+        v.text = text
+        v.setTextSize(TypedValue.COMPLEX_UNIT_PX, s(size).toFloat())
+        v.setTextColor(color)
+        v.includeFontPadding = false
+        v.typeface = if (medium) Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        else Typeface.create("sans-serif", Typeface.NORMAL)
+        return v
+    }
+
+    private fun hLine(): View {
+        val v = View(this)
+        v.setBackgroundDrawable(Shapes.hairline(this, t))
+        v.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, s(2f))
+        return v
+    }
+
+    private fun vSpace(h: Float): View {
+        val v = View(this)
+        v.layoutParams = LinearLayout.LayoutParams(1, s(h))
+        return v
+    }
+
+    /** 聚焦縮放 + 空 click（之後可以覆寫成真正的動作）。 */
+    private fun focusFocus(v: View, zoom: Float = 1.03f, lift: Boolean = true) {
+        v.isFocusable = true
+        v.setOnFocusChangeListener { view, has ->
+            view.animate().scaleX(if (has) zoom else 1f).scaleY(if (has) zoom else 1f)
+                .setDuration(110).start()
+            if (lift) view.elevation = if (has) s(14f).toFloat() else 0f
+        }
+        v.setOnClickListener { }
+    }
+
+    /** 通用按鈕：玻璃膠囊，聚焦整塊轉強調色。 */
+    private fun button(text: String, size: Float = 21f, primary: Boolean = false): TextView {
+        val b = label(text, size, if (primary) t.onAccent else t.textPrimary, true)
+        b.gravity = Gravity.CENTER
+        b.setBackgroundDrawable(if (primary) Shapes.roundRect(this, t.accent, 24f, 0, 0f)
+        else Shapes.buttonSelector(this, t))
+        focusFocus(b, 1.04f, false)
+        return b
+    }
+
+    private fun toast(msg: String) {
+        Toast.makeText(this, z(msg), Toast.LENGTH_SHORT).show()
+    }
+
+    /** 所有使用者動作都經這裡：出錯即時講出原因，唔會再「撳完冇反應」。 */
+    private fun act(tag: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            val msg = e.message ?: e.javaClass.simpleName
+            lastProblem = "$tag：$msg"
+            try { InstallLog.add(this, "ui", "$tag 失敗：${e.javaClass.name}: $msg") } catch (ignored: Throwable) { }
+            toast("$tag 出錯：$msg")
+        }
+    }
+
+    private fun firstFocusable(v: View): View? {
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                val c = v.getChildAt(i)
+                if (c.visibility != View.VISIBLE) continue
+                if (c.isFocusable) return c
+                val deeper = firstFocusable(c)
+                if (deeper != null) return deeper
+            }
+            return null
+        }
+        return if (v.isFocusable) v else null
+    }
+
+    private fun focusFirstIn(container: View) {
+        container.post { firstFocusable(container)?.requestFocus() }
+    }
+
+    private fun progress(pct: Float, color: Int): LinearLayout {
+        val trackLayout = LinearLayout(this)
+        trackLayout.orientation = LinearLayout.HORIZONTAL
+        trackLayout.setBackgroundDrawable(Shapes.roundRect(this, 0x1FFFFFFF, 6f, 0, 0f))
+        trackLayout.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, s(9f))
+        val w = Math.min(1f, Math.max(0.02f, pct))
+        val fill = View(this)
+        fill.setBackgroundDrawable(Shapes.roundRect(this, color, 6f, 0, 0f))
+        trackLayout.addView(fill, LinearLayout.LayoutParams(0, MATCH_PARENT, w))
+        trackLayout.addView(View(this), LinearLayout.LayoutParams(0, MATCH_PARENT, Math.max(0.001f, 1f - w)))
+        return trackLayout
+    }
+
+    // ------------------------------------------------------------------ 外殼
+
+    private fun buildRoot(): View {
+        val root = FrameLayout(this)
+        root.setBackgroundDrawable(Shapes.screenBg(this, t))
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(s(54f), s(30f), s(54f), s(26f))
+        root.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        col.addView(buildTopBar(), LinearLayout.LayoutParams(MATCH_PARENT, s(78f)))
+        col.addView(vSpace(10f))
+        col.addView(hLine())
+        col.addView(vSpace(16f))
+
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.HORIZONTAL
+        body.addView(buildLeft(), LinearLayout.LayoutParams(0, MATCH_PARENT, 25f))
+        body.addView(buildRight(), LinearLayout.LayoutParams(0, MATCH_PARENT, 75f).apply {
+            leftMargin = s(18f)
+        })
+        col.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        col.addView(vSpace(12f))
+        col.addView(buildBottom(), LinearLayout.LayoutParams(MATCH_PARENT, s(34f)))
+        return root
+    }
+
+    private fun buildTopBar(): View {
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+
+        val logo = ImageView(this)
+        try { logo.setImageDrawable(packageManager.getApplicationIcon(packageName)) } catch (ignored: Throwable) { }
+        logo.setBackgroundDrawable(Shapes.logoChip(this, t))
+        logo.setPadding(s(6f), s(6f), s(6f), s(6f))
+        logo.scaleType = ImageView.ScaleType.FIT_CENTER
+        bar.addView(logo, LinearLayout.LayoutParams(s(48f), s(48f)))
+
+        val brand = LinearLayout(this)
+        brand.orientation = LinearLayout.VERTICAL
+        brand.setPadding(s(14f), 0, 0, 0)
+        brand.addView(label("應用管家", 26f, t.textPrimary, true))
+        brand.addView(label("TV 版 · ${appVersionName()}", 15f, t.textDim))
+        bar.addView(brand, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+
+        val tabs = LinearLayout(this)
+        tabs.orientation = LinearLayout.HORIZONTAL
+        tabs.gravity = Gravity.CENTER_VERTICAL
+        for (i in tabNames.indices) {
+            val pill = buildTabPill(tabNames[i], i)
+            tabPills.add(pill)
+            tabs.addView(pill, LinearLayout.LayoutParams(s(128f), s(52f)).apply {
+                rightMargin = s(8f)
+            })
+        }
+        bar.addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { leftMargin = s(26f) })
+
+        bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+
+        val right = LinearLayout(this)
+        right.orientation = LinearLayout.HORIZONTAL
+        right.gravity = Gravity.CENTER_VERTICAL
+        tvIp = label("—", 18f, t.textDim)
+        tvClock = label("--:--", 18f, t.textDim)
+        right.addView(tvIp, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) })
+        right.addView(tvClock, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) })
+
+        val install = button("安裝 APK", 19f, false)
+        install.setOnClickListener { act("安裝") { openInstall() } }
+        right.addView(install, LinearLayout.LayoutParams(s(126f), s(46f)).apply { rightMargin = s(8f) })
+
+        val cfg = button("設定", 19f, false)
+        cfg.setOnClickListener { act("設定") { openSettings() } }
+        right.addView(cfg, LinearLayout.LayoutParams(s(96f), s(46f)))
+        bar.addView(right, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        return bar
+    }
+
+    private fun buildTabPill(name: String, index: Int): TextView {
+        val pill = label(name, 23f, t.textSecondary, true)
+        pill.gravity = Gravity.CENTER
+        pill.isFocusable = true
+        pill.setOnClickListener { act("切換分頁") { selectTab(index) } }
+        pill.setOnFocusChangeListener { v, has ->
+            v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).setDuration(110).start()
+            if (tabIndex != index) {
+                (v as TextView).setBackgroundDrawable(
+                    if (has) Shapes.roundRect(this, tint(t.accent, 0x26), 30f, t.accent, 2f)
+                    else Shapes.roundRect(this, 0x0FFFFFFF, 30f, 0x1FFFFFFF, 1f)
+                )
+            }
+        }
+        return pill
+    }
+
+    private fun paintTabs() {
+        for (i in tabPills.indices) {
+            val p = tabPills[i]
+            val on = i == tabIndex
+            p.setTextColor(if (on) t.onAccent else t.textSecondary)
+            p.setBackgroundDrawable(
+                if (on) Shapes.roundRect(this, t.accent, 30f, 0, 0f)
+                else Shapes.roundRect(this, 0x0FFFFFFF, 30f, 0x1FFFFFFF, 1f)
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------ 左欄
+
+    private fun buildLeft(): View {
+        val left = LinearLayout(this)
+        left.orientation = LinearLayout.VERTICAL
+
+        left.addView(buildDeviceCard(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        left.addView(vSpace(14f))
+        left.addView(buildStatusCard(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        left.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        left.addView(buildHintCard(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        return left
+    }
+
+    private fun panel(): LinearLayout {
+        val p = LinearLayout(this)
+        p.orientation = LinearLayout.VERTICAL
+        p.setBackgroundDrawable(Shapes.panelBg(this, t))
+        p.setPadding(s(22f), s(20f), s(22f), s(20f))
+        return p
+    }
+
+    private fun buildDeviceCard(): View {
+        val card = panel()
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val box = FrameLayout(this)
+        box.setBackgroundDrawable(Shapes.logoChip(this, t))
+        val img = ImageView(this)
+        try { img.setImageDrawable(packageManager.getApplicationIcon(packageName)) } catch (ignored: Throwable) { }
+        img.scaleType = ImageView.ScaleType.FIT_CENTER
+        img.setPadding(s(7f), s(7f), s(7f), s(7f))
+        box.addView(img, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        head.addView(box, LinearLayout.LayoutParams(s(54f), s(54f)))
+
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(s(14f), 0, 0, 0)
+        tvModel = label("載入中…", 23f, t.textPrimary, true)
+        tvModel!!.maxLines = 1
+        tvModel!!.ellipsize = android.text.TextUtils.TruncateAt.END
+        texts.addView(tvModel)
+        texts.addView(label("Android ${android.os.Build.VERSION.RELEASE ?: "—"}", 15f, t.textDim))
+        head.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        card.addView(head)
+
+        card.addView(vSpace(14f))
+        tvBrand = kvRow(card, "品牌", "—", true)
+        tvHome = kvRow(card, "當前桌面", "—", false)
+        return card
+    }
+
+    private fun kvRow(parent: LinearLayout, key: String, value: String, first: Boolean): TextView {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.addView(label(key, 16f, t.textDim))
+        val v = label(value, 17f, t.textPrimary, true)
+        v.maxLines = 1
+        v.ellipsize = android.text.TextUtils.TruncateAt.END
+        v.gravity = Gravity.END
+        row.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        parent.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(32f)).apply {
+            if (!first) topMargin = s(6f)
+        })
+        return v
+    }
+
+    private fun buildStatusCard(): View {
+        val card = panel()
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("運行狀態", 20f, t.textPrimary, true))
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(label("即時", 15f, t.textDim))
+        card.addView(head)
+
+        val memHead = LinearLayout(this)
+        memHead.orientation = LinearLayout.HORIZONTAL
+        memHead.gravity = Gravity.CENTER_VERTICAL
+        memHead.addView(label("內存", 16f, t.textSecondary))
+        memHead.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        tvMemPct = label("—", 14f, t.textDim)
+        memHead.addView(tvMemPct)
+        card.addView(memHead, LinearLayout.LayoutParams(MATCH_PARENT, s(28f)).apply { topMargin = s(12f) })
+
+        tvMemValue = label("—", 17f, t.textPrimary, true)
+        tvMemValue!!.maxLines = 1
+        tvMemValue!!.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(tvMemValue, LinearLayout.LayoutParams(MATCH_PARENT, s(26f)))
+        memBarHost = LinearLayout(this)
+        memBarHost!!.orientation = LinearLayout.VERTICAL
+        memBarHost!!.addView(progress(0.5f, t.accent), LinearLayout.LayoutParams(MATCH_PARENT, s(9f)))
+        card.addView(memBarHost, LinearLayout.LayoutParams(MATCH_PARENT, s(9f)).apply { topMargin = s(6f) })
+
+        val stHead = LinearLayout(this)
+        stHead.orientation = LinearLayout.HORIZONTAL
+        stHead.gravity = Gravity.CENTER_VERTICAL
+        stHead.addView(label("儲存", 16f, t.textSecondary))
+        stHead.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        tvStorePct = label("—", 14f, t.textDim)
+        stHead.addView(tvStorePct)
+        card.addView(stHead, LinearLayout.LayoutParams(MATCH_PARENT, s(28f)).apply { topMargin = s(14f) })
+
+        tvStoreValue = label("—", 17f, t.textPrimary, true)
+        tvStoreValue!!.maxLines = 1
+        tvStoreValue!!.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(tvStoreValue, LinearLayout.LayoutParams(MATCH_PARENT, s(26f)))
+        storeBarHost = LinearLayout(this)
+        storeBarHost!!.orientation = LinearLayout.VERTICAL
+        storeBarHost!!.addView(progress(0.25f, t.accent), LinearLayout.LayoutParams(MATCH_PARENT, s(9f)))
+        card.addView(storeBarHost, LinearLayout.LayoutParams(MATCH_PARENT, s(9f)).apply { topMargin = s(6f) })
+        return card
+    }
+
+    private fun buildHintCard(): View {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setBackgroundDrawable(Shapes.roundRect(this, 0x0FFFFFFF, 18f, 0x1AFFFFFF, 1f))
+        card.setPadding(s(16f), s(12f), s(16f), s(12f))
+        card.addView(label("方向鍵移動焦點 · 確定鍵進入\nMENU 開設定（主題 · 縮放 · 更新 · 備份）", 15f, t.textDim))
+        return card
+    }
+
+    // ------------------------------------------------------------------ 右欄
+
+    private fun buildRight(): View {
+        val right = LinearLayout(this)
+        right.orientation = LinearLayout.VERTICAL
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val bar = View(this)
+        bar.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 3f, 0, 0f))
+        head.addView(bar, LinearLayout.LayoutParams(s(6f), s(28f)))
+        val title = label("常用工具", 23f, t.textPrimary, true)
+        title.setPadding(s(12f), 0, 0, 0)
+        head.addView(title)
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(label("確定鍵進入 · 返回鍵退一層", 15f, t.textDim))
+        right.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, s(36f)))
+
+        right.addView(vSpace(10f))
+
+        host = FrameLayout(this)
+        right.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        paintTabs()
+        selectTab(0)
+        return right
+    }
+
+    private fun selectTab(index: Int) {
+        tabIndex = index
+        paintTabs()
+        val h = host ?: return
+        var target = views[index]
+        if (target == null) {
+            target = try {
+                when (index) {
+                    0 -> buildHome()
+                    1 -> buildClean()
+                    2 -> buildApps()
+                    3 -> buildDesktop()
+                    else -> buildPush()
+                }
+            } catch (e: Throwable) {
+                lastProblem = "建立分頁 $index 失敗：${e.message}"
+                try { InstallLog.add(this, "ui", lastProblem) } catch (ignored: Throwable) { }
+                buildErrorPage("分頁載入失敗", e)
+            }
+            views[index] = target
+        }
+        h.removeAllViews()
+        h.addView(target, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        paintBottomHint()
+        focusFirstIn(target)
+        // 應用頁：磁貼係自己可聚焦，頁面一出現就把焦點放到第一格，遙控唔會「唔知去邊」
+        if (index == 2) {
+            appGrid?.post { appGrid?.getChildAt(0)?.requestFocus() }
+        }
+    }
+
+    /** 分頁建立失敗時的替代頁：唔會白屏，會講原因。 */
+    private fun buildErrorPage(title: String, e: Throwable?) : View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.VERTICAL
+        wrap.setGravity(Gravity.CENTER)
+        wrap.setBackgroundDrawable(Shapes.panelBg(this, t))
+        wrap.setPadding(s(30f), s(26f), s(30f), s(26f))
+        wrap.addView(label(title, 26f, t.textPrimary, true))
+        wrap.addView(vSpace(10f))
+        val msg = label(e?.message ?: e?.javaClass?.name ?: "未知原因", 18f, t.textDim)
+        wrap.addView(msg)
+        wrap.addView(vSpace(16f))
+        val retry = button("重新嘗試", 20f, true)
+        retry.setOnClickListener { act("重試") { views[tabIndex] = null; selectTab(tabIndex) } }
+        wrap.addView(retry, LinearLayout.LayoutParams(s(220f), s(52f)))
+        return wrap
+    }
+
+    // ------------------------------------------------------------------ 首頁
+
+    private fun buildHome(): View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.VERTICAL
+        val tools = arrayOf(
+            arrayOf("↗", "一鍵加速", "結束後台進程 · 回收記憶體"),
+            arrayOf("▤", "垃圾清理", "快取 · 安裝包 · 縮圖 · 殘留"),
+            arrayOf("▦", "應用管理", "打開 · 備份 · 詳情 · 卸載"),
+            arrayOf("⇪", "推送中心", "手機掃碼上傳安裝包 / 壁紙"),
+            arrayOf("▣", "桌面管理", "預設桌面 · 已安裝桌面"),
+            arrayOf("◎", "設定與關於", "主題 · 縮放 · 更新 · 備份")
+        )
+        for (r in 0 until 3) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            for (c in 0 until 2) {
+                val idx = r * 2 + c
+                val card = toolCard(tools[idx][0], tools[idx][1], tools[idx][2], idx)
+                focusFocus(card, 1.02f)
+                card.setOnClickListener { act(tools[idx][1]) { onToolClick(idx) } }
+                row.addView(card, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply {
+                    if (c > 0) leftMargin = s(16f)
+                })
+            }
+            wrap.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
+                if (r > 0) topMargin = s(14f)
+            })
+        }
+        updateHomeSubs()
+        return wrap
+    }
+
+    private fun updateHomeSubs() {
+        if (memTotal > 0) homeSubs[0]?.text = "可用 ${Ui.readableSize(memAvail)} / 共 ${Ui.readableSize(memTotal)}"
+        val cleanSum = cacheBytes + pushBytes + apkBytes
+        if (cleanSum > 0) {
+            val tail = if (apkBytes > 0) " · 安裝包 ${Ui.readableSize(apkBytes)}" else ""
+            homeSubs[1]?.text = "快取 ${Ui.readableSize(cacheBytes)} · 推送殘留 ${Ui.readableSize(pushBytes)}$tail"
+        }
+        if (apps.isNotEmpty()) {
+            homeSubs[2]?.text = "已安裝 ${apps.size} 個 · 第三方 ${apps.count { !it.system }} 個"
+        } else if (!appsLoading) {
+            homeSubs[2]?.text = "讀唔到應用清單 · 入去睇原因"
+        }
+        val ip = tvIp?.text?.toString()
+        if (ip != null && ip != "—" && ip != "未連網") homeSubs[3]?.text = "http://$ip:8081"
+        homeSubs[4]?.text = "當前：${tvHome?.text ?: "—"}"
+        homeSubs[5]?.text = "Android ${android.os.Build.VERSION.RELEASE} · ${screenW}×$screenH"
+    }
+
+    private fun onToolClick(idx: Int) {
+        when (idx) {
+            0 -> accelerate()
+            1 -> selectTab(1)
+            2 -> selectTab(2)
+            3 -> selectTab(4)
+            4 -> selectTab(3)
+            else -> openSettings()
+        }
+    }
+
+    private fun toolCard(glyph: String, title: String, sub: String, idx: Int): View {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.setBackgroundDrawable(Shapes.cardSelector4(this, t))
+        card.setPadding(s(20f), s(16f), s(20f), s(16f))
+
+        val box = TextView(this)
+        box.text = glyph
+        box.setTextSize(TypedValue.COMPLEX_UNIT_PX, s(30f).toFloat())
+        box.setTextColor(t.accent)
+        box.gravity = Gravity.CENTER
+        box.setBackgroundDrawable(Shapes.logoChip(this, t))
+        card.addView(box, LinearLayout.LayoutParams(s(64f), s(64f)))
+
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(s(14f), 0, s(6f), 0)
+        texts.addView(label(title, 25f, t.textPrimary, true))
+        texts.addView(vSpace(6f))
+        val subView = label(sub, 17f, t.textDim)
+        subView.maxLines = 1
+        subView.ellipsize = android.text.TextUtils.TruncateAt.END
+        texts.addView(subView)
+        homeSubs[idx] = subView
+        card.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+        val chev = label("›", 28f, tint(t.accent, 0xCC), true)
+        card.addView(chev, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        return card
+    }
+
+    // ------------------------------------------------------------------ 應用頁
+
+    private fun gridCols(): Int {
+        val p = prefInt("cols", 0)
+        return if (p < 5 || p > 7) 6 else p
+    }
+
+    private fun cardH(): Float = when (prefInt("card_size", 1)) {
+        0 -> 94f
+        2 -> 132f
+        else -> 112f
+    }
+
+    private fun cardIcon(): Float = when (prefInt("card_size", 1)) {
+        0 -> 42f
+        2 -> 62f
+        else -> 50f
+    }
+
+    private fun buildApps(): View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.VERTICAL
+
+        // 第一行：篩選膠囊 + 狀態
+        val chips = LinearLayout(this)
+        chips.orientation = LinearLayout.HORIZONTAL
+        chips.gravity = Gravity.CENTER_VERTICAL
+        for (i in filterNames.indices) {
+            val chip = label("", 16f, t.textSecondary, true)
+            chip.gravity = Gravity.CENTER
+            chip.setPadding(s(15f), 0, s(15f), 0)
+            chip.setBackgroundDrawable(Shapes.chipSelector(this, t))
+            focusFocus(chip, 1.04f, false)
+            val mode = i
+            chip.setOnClickListener { act("篩選") { filterMode = mode; applyFilter() } }
+            filterChips.add(chip)
+            chips.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, s(42f)).apply {
+                if (i > 0) leftMargin = s(7f)
+            })
+        }
+        tvAppState = label("", 15f, t.textDim)
+        val chipRow = LinearLayout(this)
+        chipRow.orientation = LinearLayout.HORIZONTAL
+        chipRow.gravity = Gravity.CENTER_VERTICAL
+        chipRow.addView(chips, LinearLayout.LayoutParams(WRAP_CONTENT, s(42f)))
+        chipRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        chipRow.addView(tvAppState)
+        val bReload = button("重讀", 16f)
+        bReload.setOnClickListener { act("重讀清單") { loadApps(); toast("重新讀取應用清單…") } }
+        chipRow.addView(bReload, LinearLayout.LayoutParams(s(86f), s(38f)).apply { leftMargin = s(10f) })
+        wrap.addView(chipRow, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)))
+
+        wrap.addView(vSpace(10f))
+
+        // 第二行：搜尋 / 排序 / 多選 / 全部備份
+        val tools = LinearLayout(this)
+        tools.orientation = LinearLayout.HORIZONTAL
+        tools.gravity = Gravity.CENTER_VERTICAL
+        val bSearch = button("搜尋", 17f)
+        bSearch.setOnClickListener { act("搜尋") { showSearch() } }
+        tools.addView(bSearch, LinearLayout.LayoutParams(s(104f), s(40f)))
+
+        tvSort = button("排序·${sortNames[sortMode]}", 17f)
+        tvSort!!.setOnClickListener {
+            act("排序") {
+                sortMode = (sortMode + 1) % sortNames.size
+                savePref("sort", sortMode)
+                tvSort?.text = "排序·${sortNames[sortMode]}"
+                applyFilter()
+            }
+        }
+        tools.addView(tvSort, LinearLayout.LayoutParams(s(150f), s(40f)).apply { leftMargin = s(8f) })
+
+        tvMulti = button("多選", 17f)
+        tvMulti!!.setOnClickListener { act("多選") { if (selectMode) exitSelect() else enterSelect(null) } }
+        tools.addView(tvMulti, LinearLayout.LayoutParams(s(96f), s(40f)).apply { leftMargin = s(8f) })
+
+        val bBackupAll = button("批量備份", 17f)
+        bBackupAll.setOnClickListener { act("批量備份") { backupMany(shownApps) } }
+        tools.addView(bBackupAll, LinearLayout.LayoutParams(s(132f), s(40f)).apply { leftMargin = s(8f) })
+
+        val bRank = button("大小排行", 17f)
+        bRank.setOnClickListener { act("排行") { showRank() } }
+        tools.addView(bRank, LinearLayout.LayoutParams(s(132f), s(40f)).apply { leftMargin = s(8f) })
+
+        tools.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val bInstall = button("安裝 APK", 17f)
+        bInstall.setOnClickListener { act("安裝") { openInstall() } }
+        tools.addView(bInstall, LinearLayout.LayoutParams(s(126f), s(40f)))
+        wrap.addView(tools, LinearLayout.LayoutParams(MATCH_PARENT, s(40f)))
+
+        // 多選工具列（平常隱藏）
+        selectBar = LinearLayout(this)
+        selectBar!!.orientation = LinearLayout.HORIZONTAL
+        selectBar!!.gravity = Gravity.CENTER_VERTICAL
+        selectBar!!.visibility = View.GONE
+        tvSelectInfo = label("已選 0 個", 17f, t.textPrimary, true)
+        selectBar!!.addView(tvSelectInfo)
+        selectBar!!.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val bAll = button("全選", 16f)
+        bAll.setOnClickListener {
+            act("全選") {
+                selected.clear()
+                for (e in shownApps) selected.add(e.pkg)
+                appAdapter?.notifyDataSetChanged()
+                updateSelectInfo()
+            }
+        }
+        selectBar!!.addView(bAll, LinearLayout.LayoutParams(s(88f), s(38f)))
+        val bUnSel = button("卸載所選", 16f)
+        bUnSel.setOnClickListener { act("批量卸載") { batchUninstall() } }
+        selectBar!!.addView(bUnSel, LinearLayout.LayoutParams(s(130f), s(38f)))
+        val bBakSel = button("備份所選", 16f)
+        bBakSel.setOnClickListener { act("批量備份") { backupSelected() } }
+        selectBar!!.addView(bBakSel, LinearLayout.LayoutParams(s(130f), s(38f)).apply { leftMargin = s(8f) })
+        val bExit = button("取消", 16f)
+        bExit.setOnClickListener { act("取消多選") { exitSelect() } }
+        selectBar!!.addView(bExit, LinearLayout.LayoutParams(s(96f), s(38f)).apply { leftMargin = s(8f) })
+        wrap.addView(selectBar!!, LinearLayout.LayoutParams(MATCH_PARENT, s(38f)).apply { topMargin = s(8f) })
+
+        val grid = GridView(this)
+        grid.numColumns = gridCols()
+        grid.verticalSpacing = s(10f)
+        grid.horizontalSpacing = s(10f)
+        grid.stretchMode = GridView.STRETCH_COLUMN_WIDTH
+        grid.isVerticalScrollBarEnabled = false
+        appAdapter = AppGridAdapter()
+        grid.adapter = appAdapter
+        appGrid = grid
+        // 唔用 OnItemClickListener：TV 上子項自己聚焦時，GridView 的 mSelectedPosition 係 -1，
+        // DPAD 中央鍵唔一定會觸發 onItemClick，就會出現「撳落去冇反應」。改為磁貼自己收 click。
+        grid.isFocusable = false
+        wrap.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(10f) })
+
+        paintFilters()
+        applyFilter()
+        return wrap
+    }
+
+    private fun loadFavs() {
+        favs = HashSet()
+        val raw = prefStr("favs", "")
+        for (p in raw.split("|")) if (p.isNotEmpty()) favs.add(p)
+    }
+
+    private fun saveFavs() {
+        savePref("favs", favs.joinToString("|"))
+    }
+
+    private fun toggleFav(e: AppEntry): Boolean {
+        val on = if (!favs.remove(e.pkg)) { favs.add(e.pkg); true } else false
+        saveFavs()
+        applyFilter()
+        return on
+    }
+
+    private fun paintFilters() {
+        val counts = intArrayOf(apps.size, apps.count { !it.system }, apps.count { it.system },
+            apps.count { it.disabled }, apps.count { recents.contains(it.pkg) },
+            apps.count { favs.contains(it.pkg) })
+        for (i in filterChips.indices) {
+            val c = filterChips[i]
+            c.text = "${filterNames[i]} ${counts[i]}"
+            val on = i == filterMode
+            c.setTextColor(if (on) t.onAccent else t.textSecondary)
+            c.setBackgroundDrawable(
+                if (on) Shapes.roundRect(this, t.accent, 24f, 0, 0f) else Shapes.chipSelector(this, t)
+            )
+        }
+    }
+
+    private fun applyFilter() {
+        var list = when (filterMode) {
+            1 -> apps.filter { !it.system }
+            2 -> apps.filter { it.system }
+            3 -> apps.filter { it.disabled }
+            4 -> {
+                val idx = HashMap<String, Int>()
+                for ((i, p) in recents.withIndex()) idx[p] = i
+                apps.filter { idx.containsKey(it.pkg) }.sortedBy { idx[it.pkg] ?: 99 }
+            }
+            5 -> apps.filter { favs.contains(it.pkg) }
+            else -> apps
+        }
+        if (query.isNotEmpty()) {
+            val q = query.lowercase(Locale.ROOT)
+            list = list.filter { it.label.lowercase(Locale.ROOT).contains(q) || it.pkg.lowercase(Locale.ROOT).contains(q) }
+        }
+        if (filterMode != 4) {
+            list = when (sortMode) {
+                1 -> list.sortedByDescending { it.size }
+                2 -> list.sortedByDescending { it.installTime }
+                else -> list
+            }
+        }
+        shownApps = list
+        appAdapter?.notifyDataSetChanged()
+        paintFilters()
+        val state = when {
+            appsLoading -> "讀取中…"
+            appsError != null -> "讀取失敗：$appsError"
+            apps.isEmpty() -> "讀到 0 個應用"
+            else -> "顯示 ${shownApps.size} / 共 ${apps.size} 個"
+        }
+        tvAppState?.text = state
+        updateSelectInfo()
+        updateHomeSubs()
+    }
+
+    private fun enterSelect(first: AppEntry?) {
+        selectMode = true
+        selected.clear()
+        if (first != null) selected.add(first.pkg)
+        if (selectBar != null) selectBar!!.visibility = View.VISIBLE
+        tvMulti?.text = "完成"
+        appAdapter?.notifyDataSetChanged()
+        updateSelectInfo()
+    }
+
+    private fun exitSelect() {
+        selectMode = false
+        selected.clear()
+        if (selectBar != null) selectBar!!.visibility = View.GONE
+        tvMulti?.text = "多選"
+        appAdapter?.notifyDataSetChanged()
+        updateSelectInfo()
+    }
+
+    private fun toggleSelect(e: AppEntry) {
+        if (!selected.remove(e.pkg)) selected.add(e.pkg)
+        appAdapter?.notifyDataSetChanged()
+        updateSelectInfo()
+    }
+
+    private fun updateSelectInfo() {
+        tvSelectInfo?.text = "已選 ${selected.size} 個"
+    }
+
+    private fun showSearch() {
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+
+        val card = panel()
+        card.setPadding(s(26f), s(22f), s(26f), s(22f))
+        box.addView(card, FrameLayout.LayoutParams(s(760f), WRAP_CONTENT).apply { gravity = Gravity.CENTER })
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("搜尋應用", 24f, t.textPrimary, true))
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(label("${apps.size} 個可搜", 15f, t.textDim))
+        card.addView(head)
+        card.addView(vSpace(14f))
+
+        val input = EditText(this)
+        input.hint = "輸入名稱或包名…"
+        input.setTextSize(TypedValue.COMPLEX_UNIT_PX, s(22f).toFloat())
+        input.setTextColor(t.textPrimary)
+        input.setHintTextColor(t.textDim)
+        input.setSingleLine(true)
+        input.setBackgroundDrawable(Shapes.searchBox(this, t))
+        input.setPadding(s(18f), s(10f), s(18f), s(10f))
+        input.setText(query)
+        card.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, s(58f)))
+
+        val result = label(if (query.isEmpty()) "打到一半就即時篩選" else "關鍵字：$query", 16f, t.textDim)
+        card.addView(result, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val ok = button("套用", 19f, true)
+        ok.setOnClickListener {
+            act("搜尋") {
+                query = input.text.toString().trim()
+                dismissOverlayOnly()
+                applyFilter()
+                toast(if (query.isEmpty()) "已清除搜尋" else "篩選：$query")
+            }
+        }
+        val clear = button("清除", 19f)
+        clear.setOnClickListener {
+            act("清除搜尋") {
+                query = ""
+                input.setText("")
+                result.text = "打到一半就即時篩選"
+                applyFilter()
+            }
+        }
+        val cancel = button("取消", 19f)
+        cancel.setOnClickListener { act("取消搜尋") { dismissOverlayOnly() } }
+        row.addView(ok, LinearLayout.LayoutParams(0, s(48f), 1f))
+        row.addView(clear, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        row.addView(cancel, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(18f) })
+
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+                val kw = s?.toString()?.trim() ?: ""
+                result.text = if (kw.isEmpty()) "打到一半就即時篩選" else "將篩選：$kw"
+            }
+            override fun afterTextChanged(s: Editable?) { }
+        })
+
+        showLayer(box, "search")
+        input.post { input.requestFocus() }
+    }
+
+    private inner class AppGridAdapter : BaseAdapter() {
+
+        override fun getCount(): Int = shownApps.size
+
+        override fun getItem(position: Int): Any = shownApps[position]
+
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val e = shownApps[position]
+            val tile = LinearLayout(this@DemoShell)
+            tile.orientation = LinearLayout.VERTICAL
+            tile.gravity = Gravity.CENTER
+            tile.setBackgroundDrawable(
+                if (selected.contains(e.pkg)) Shapes.chipSelected(this@DemoShell, t)
+                else Shapes.cardSelector4(this@DemoShell, t)
+            )
+            tile.setPadding(s(8f), s(10f), s(8f), s(8f))
+            tile.layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, s(cardH()))
+            tile.isFocusable = true
+            tile.setOnFocusChangeListener { v, has ->
+                if (prefBool("anim", true)) {
+                    v.animate().scaleX(if (has) 1.03f else 1f).scaleY(if (has) 1.03f else 1f)
+                        .setDuration(100).start()
+                }
+            }
+            tile.setOnClickListener {
+                act("應用") { if (selectMode) toggleSelect(e) else showAppDetail(e) }
+            }
+
+            val icon = ImageView(this@DemoShell)
+            icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            tile.addView(icon, LinearLayout.LayoutParams(s(cardIcon()), s(cardIcon())))
+            icons?.load(e.info, icon)
+
+            val name = label(e.label, 16f,
+                if (e.disabled) t.textDim else t.textPrimary, true)
+            name.maxLines = 1
+            name.gravity = Gravity.CENTER
+            name.ellipsize = android.text.TextUtils.TruncateAt.END
+            tile.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, s(22f)).apply {
+                topMargin = s(8f)
+            })
+
+            if (favs.contains(e.pkg)) {
+                val star = label("★", 12f, t.accent, true)
+                star.gravity = Gravity.END
+                tile.addView(star, LinearLayout.LayoutParams(MATCH_PARENT, s(14f)))
+            }
+
+            if (selectMode) {
+                val mark = label(if (selected.contains(e.pkg)) "☑" else "☐", 16f,
+                    if (selected.contains(e.pkg)) t.accent else t.textDim, true)
+                mark.gravity = Gravity.END
+                tile.addView(mark, LinearLayout.LayoutParams(MATCH_PARENT, s(18f)))
+            }
+            return tile
+        }
+    }
+
+    private fun loadApps() {
+        appsLoading = true
+        appsError = null
+        applyFilter()
+        Thread {
+            var list: List<AppEntry> = ArrayList()
+            var err: String? = null
+            try {
+                list = repo.loadAll()
+            } catch (e: Throwable) {
+                err = e.message ?: e.javaClass.simpleName
+            }
+            if (list.isEmpty()) {
+                // 後備：直接問 PackageManager 邊些有入口，避免某些 ROM 限制 getInstalledPackages 就整個空白
+                val fb = fallbackApps()
+                if (fb.isNotEmpty()) list = fb
+            }
+            val snapshot = list
+            val error = err
+            runOnUiThread {
+                apps = snapshot
+                appsLoading = false
+                appsError = if (snapshot.isEmpty()) (error ?: "系統唔准讀取應用清單") else null
+                try { InstallLog.add(this, "apps", "讀到 ${snapshot.size} 個可開啟應用 · 錯誤=${error ?: "無"}") } catch (ignored: Throwable) { }
+                try { icons?.prefetch(snapshot, 40) } catch (ignored: Throwable) { }
+                loadFavs()
+                recents = try { repo.recentList() } catch (e: Throwable) { ArrayList() }
+                if (!startApplied) {
+                    startApplied = true
+                    filterMode = when (prefStr("start_cat", "全部")) {
+                        "第三方" -> 1
+                        "最近" -> 4
+                        "收藏" -> 5
+                        else -> 0
+                    }
+                }
+                applyFilter()
+                tvModel?.text = (android.os.Build.MODEL ?: "TV").uppercase(Locale.US)
+                tvBrand?.text = android.os.Build.MANUFACTURER ?: "—"
+                tvIp?.text = localIp() ?: "未連網"
+                var homeName = "未設定"
+                try {
+                    val cur = LauncherHub.currentPkg(this)
+                    for (h in LauncherHub.list(this)) if (h.pkg == cur) homeName = h.label
+                } catch (ignored: Throwable) { }
+                tvHome?.text = homeName
+                refreshStats()
+                refreshClean()
+                paintQr()
+            }
+        }.start()
+    }
+
+    /** 後備清單：queryIntentActivities 抓有 LAUNCHER / LEANBACK 入口的包。 */
+    private fun fallbackApps(): List<AppEntry> {
+        val out = ArrayList<AppEntry>()
+        val seen = HashSet<String>()
+        try {
+            val pm = packageManager
+            val intents = listOf(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+            )
+            for (it0 in intents) {
+                val ris = try { pm.queryIntentActivities(it0, 0) } catch (e: Throwable) { null } ?: continue
+                for (ri in ris) {
+                    val ai = ri.activityInfo?.applicationInfo ?: continue
+                    if (ai.packageName == packageName) continue
+                    if (!seen.add(ai.packageName)) continue
+                    var size = 0L
+                    try { size = File(ai.sourceDir).length() } catch (ignored: Throwable) { }
+                    val label = try { pm.getApplicationLabel(ai).toString() } catch (ignored: Throwable) { ai.packageName }
+                    out.add(AppEntry(ai, label, "", 0, !ai.enabled, 0L, size))
+                }
+            }
+        } catch (ignored: Throwable) { }
+        return out.sortedBy { it.label }
+    }
+
+    private fun reloadApps() {
+        loadApps()
+        views[2]?.let { focusFirstIn(it) }
+    }
+
+    // ------------------------------------------------------------------ 應用詳情
+
+    private fun showAppDetail(e: AppEntry) {
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+
+        val card = panel()
+        card.setPadding(s(28f), s(24f), s(28f), s(24f))
+        box.addView(card, FrameLayout.LayoutParams(s(780f), WRAP_CONTENT).apply { gravity = Gravity.CENTER })
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val icon = ImageView(this)
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        head.addView(icon, LinearLayout.LayoutParams(s(58f), s(58f)))
+        icons?.load(e.info, icon)
+        val nameCol = LinearLayout(this)
+        nameCol.orientation = LinearLayout.VERTICAL
+        nameCol.setPadding(s(16f), 0, 0, 0)
+        val nm = label(e.label, 25f, t.textPrimary, true)
+        nm.maxLines = 1
+        nm.ellipsize = android.text.TextUtils.TruncateAt.END
+        nameCol.addView(nm)
+        nameCol.addView(label(e.pkg, 14f, t.textDim))
+        head.addView(nameCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        card.addView(head)
+
+        card.addView(vSpace(14f))
+        card.addView(kvLine("版本", e.versionLabel()))
+        card.addView(kvLine("大小", Ui.readableSize(e.size)))
+        card.addView(kvLine("類型", if (e.system) "系統應用" else "第三方應用"))
+        card.addView(kvLine("狀態", if (e.disabled) "已停用" else "正常"))
+        card.addView(kvLine("安裝時間", Ui.date(e.installTime)))
+        card.addView(vSpace(16f))
+
+        val row1 = LinearLayout(this)
+        row1.orientation = LinearLayout.HORIZONTAL
+        val bOpen = button("打開", 20f, true)
+        bOpen.setOnClickListener { act("打開") { openApp(e) } }
+        val bInfo = button("應用資訊", 19f)
+        bInfo.setOnClickListener { act("應用資訊") { openAppInfo(e.pkg) } }
+        val bStop = button("強制停止", 19f)
+        bStop.setOnClickListener {
+            act("強制停止") {
+                val ok = repo.killBackground(e.pkg)
+                toast(if (ok) "已要求系統結束 ${e.label}" else "系統拒絕：${e.label}")
+            }
+        }
+        row1.addView(bOpen, LinearLayout.LayoutParams(0, s(52f), 1f))
+        row1.addView(bInfo, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(10f) })
+        row1.addView(bStop, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(10f) })
+        card.addView(row1, LinearLayout.LayoutParams(MATCH_PARENT, s(52f)))
+
+        val row2 = LinearLayout(this)
+        row2.orientation = LinearLayout.HORIZONTAL
+        val bBackup = button("備份 APK", 19f)
+        bBackup.setOnClickListener { act("備份 APK") { backupOne(e) } }
+        val bPerm = button("權限清單", 19f)
+        bPerm.setOnClickListener { act("權限") { showPermissions(e) } }
+        val bUn = button("卸載", 19f)
+        bUn.setOnClickListener { act("卸載") { uninstallPkg(e.pkg) } }
+        row2.addView(bBackup, LinearLayout.LayoutParams(0, s(52f), 1f))
+        row2.addView(bPerm, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(10f) })
+        row2.addView(bUn, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(10f) })
+        card.addView(row2, LinearLayout.LayoutParams(MATCH_PARENT, s(52f)).apply { topMargin = s(10f) })
+
+        val rowAdv = LinearLayout(this)
+        rowAdv.orientation = LinearLayout.HORIZONTAL
+        val bAdv = button("進階資訊", 19f)
+        bAdv.setOnClickListener { act("進階資訊") { showAdvancedInfo(e) } }
+        val bSize = button("佔用明細", 19f)
+        bSize.setOnClickListener {
+            act("佔用明細") {
+                val ai = e.info
+                val dataSize = Cleaner.sizeOf(File(ai.dataDir))
+                val ext = (ai.flags and android.content.pm.ApplicationInfo.FLAG_EXTERNAL_STORAGE) != 0
+                showInfoPanel(e.label + " · 佔用",
+                    "APK 本體：${Ui.readableSize(e.size)}\n" +
+                        "資料目錄：${Ui.readableSize(dataSize)}\n" +
+                        "安裝位置：${if (ext) "外部儲存" else "內部儲存"}")
+            }
+        }
+        rowAdv.addView(bAdv, LinearLayout.LayoutParams(0, s(48f), 1f))
+        rowAdv.addView(bSize, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        card.addView(rowAdv, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(10f) })
+
+        val row3 = LinearLayout(this)
+        row3.orientation = LinearLayout.HORIZONTAL
+        val bFav = button(if (favs.contains(e.pkg)) "取消收藏" else "收藏", 18f)
+        bFav.setOnClickListener {
+            act("收藏") {
+                val on = toggleFav(e)
+                bFav.text = if (on) "取消收藏" else "收藏"
+                toast(if (on) "已收藏 ${e.label}" else "已取消收藏 ${e.label}")
+            }
+        }
+        val bMulti = button("加入多選", 18f)
+        bMulti.setOnClickListener { act("多選") { dismissOverlayOnly(); enterSelect(e) } }
+        val bClose = button("關閉", 18f)
+        bClose.setOnClickListener { act("關閉") { dismissOverlayOnly(); views[tabIndex]?.let { focusFirstIn(it) } } }
+        row3.addView(bFav, LinearLayout.LayoutParams(0, s(48f), 1f))
+        row3.addView(bMulti, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        row3.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        card.addView(row3, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(10f) })
+
+        showLayer(box, "detail")
+        bOpen.requestFocus()
+    }
+
+    private fun kvLine(key: String, value: String): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.addView(label(key, 16f, t.textDim))
+        val v = label(value, 17f, t.textPrimary, true)
+        v.maxLines = 1
+        v.ellipsize = android.text.TextUtils.TruncateAt.END
+        v.gravity = Gravity.END
+        row.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        return row.also { it.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, s(34f)) }
+    }
+
+    private fun showPermissions(e: AppEntry) {
+        val lines = try { repo.permissionLines(e.pkg) } catch (ex: Throwable) { listOf("讀唔到：${ex.message}") }
+        showInfoPanel("${e.label} · 權限", lines.joinToString("\n"))
+    }
+
+    /**
+     * v9.9.12：詳情「進階資訊」——舊版 v8.0 的安裝來源、minSdk/targetSdk、首次安裝與最後更新、
+     * 簽名指紋、UID、資料目錄、CPU 架構、旗標，全部由系統公開 API 讀，唔需要額外權限。
+     */
+    private fun showAdvancedInfo(e: AppEntry) {
+        val sb = StringBuilder()
+        val pm = packageManager
+        var pi: android.content.pm.PackageInfo? = null
+        try { pi = pm.getPackageInfo(e.pkg, 0) } catch (ignored: Throwable) { }
+
+        sb.append("版本：").append(e.versionLabel()).append('\n')
+        sb.append("大小：").append(Ui.readableSize(e.size)).append('\n')
+        sb.append("類型：").append(if (e.system) "系統應用" else "第三方應用")
+        sb.append(if (e.disabled) " · 已停用\n" else "\n")
+
+        // 簽名指紋（SHA-256 前 32 位）
+        val sig = try { signingShaOf(e.pkg) } catch (ignored: Throwable) { null }
+        sb.append("簽名：").append(sig ?: "讀唔到").append('\n')
+
+        // 安裝來源
+        val src = try {
+            if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(e.pkg).installingPackageName
+            else pm.getInstallerPackageName(e.pkg)
+        } catch (ignored: Throwable) { null }
+        sb.append("安裝來源：").append(src ?: if (e.system) "系統預裝" else "未知（側載／檔案管理器）").append('\n')
+
+        if (pi != null) {
+            sb.append("首次安裝：").append(Ui.date(pi.firstInstallTime)).append('\n')
+            sb.append("最後更新：").append(Ui.date(pi.lastUpdateTime)).append('\n')
+        }
+
+        val ai = pi?.applicationInfo ?: e.info
+        if (Build.VERSION.SDK_INT >= 24) {
+            sb.append("minSdk / targetSdk：").append(ai.minSdkVersion).append(" / ").append(ai.targetSdkVersion).append('\n')
+        }
+        sb.append("UID：").append(ai.uid).append('\n')
+        sb.append("資料目錄：").append(ai.dataDir ?: "—").append('\n')
+        sb.append("CPU 架構：").append(Build.SUPPORTED_ABIS.firstOrNull() ?: "—").append('\n')
+
+        val flags = ArrayList<String>()
+        if (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0) flags.add("SYSTEM")
+        if (ai.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0) flags.add("已更新系統應用")
+        if (ai.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) flags.add("DEBUGGABLE")
+        if (ai.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP != 0) flags.add("允許備份")
+        if (ai.flags and android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP != 0) flags.add("大堆")
+        sb.append("旗標：").append(if (flags.isEmpty()) "—" else flags.joinToString(" · ")).append('\n')
+
+        sb.append("APK 路徑：").append(e.apkPath).append('\n')
+        sb.append("包名：").append(e.pkg)
+        showInfoPanel("${e.label} · 進階資訊", sb.toString())
+    }
+
+    /** 取某個包的簽名 SHA-256（小寫十六進位）。 */
+    private fun signingShaOf(pkg: String): String? {
+        val pm = packageManager
+        val pi = try {
+            pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNATURES)
+        } catch (e: Throwable) { return null }
+        val arr = pi.signatures ?: return null
+        val first = arr.firstOrNull() ?: return null
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val d = md.digest(first.toByteArray())
+        val sb = StringBuilder()
+        for (b in d) sb.append(String.format("%02x", b))
+        return sb.toString()
+    }
+
+    /** 應用大小排行：按 APK 實際佔用排前 15，長條越長代表越大（同一尺度換算）。 */
+    private fun showRank() {
+        val list = apps.sortedByDescending { it.size }.take(15)
+        if (list.isEmpty()) { toast("應用清單未載入"); return }
+        val max = Math.max(1L, list.first().size)
+        val total = list.sumOf { it.size }
+
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+        val card = panel()
+        card.setPadding(s(28f), s(22f), s(28f), s(22f))
+        card.addView(label("應用大小排行", 24f, t.textPrimary, true))
+        card.addView(vSpace(4f))
+        card.addView(label("依 APK 實際佔用排序，前 15 名 · 合計 ${Ui.readableSize(total)}", 15f, t.textDim))
+        card.addView(vSpace(12f))
+
+        val bars = LinearLayout(this)
+        bars.orientation = LinearLayout.VERTICAL
+        for ((i, e) in list.withIndex()) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            val nm = label(e.label, 16f, t.textPrimary, true)
+            nm.maxLines = 1
+            nm.ellipsize = android.text.TextUtils.TruncateAt.END
+            row.addView(nm, LinearLayout.LayoutParams(s(280f), WRAP_CONTENT))
+            val track = LinearLayout(this)
+            track.orientation = LinearLayout.HORIZONTAL
+            val w = Math.max(0.02f, e.size.toFloat() / max)
+            val fill = View(this)
+            fill.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 6f, 0, 0f))
+            track.addView(fill, LinearLayout.LayoutParams(0, MATCH_PARENT, w))
+            track.addView(View(this), LinearLayout.LayoutParams(0, MATCH_PARENT, Math.max(0.001f, 1f - w)))
+            row.addView(track, LinearLayout.LayoutParams(0, s(14f), 1f).apply { leftMargin = s(10f) })
+            row.addView(label(Ui.readableSize(e.size), 15f, t.textSecondary, true),
+                LinearLayout.LayoutParams(s(110f), WRAP_CONTENT).apply { leftMargin = s(10f) })
+            bars.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(34f)).apply {
+                if (i > 0) topMargin = s(4f)
+            })
+        }
+        val sv = ScrollView(this)
+        sv.addView(bars)
+        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val close = button("關閉", 19f, true)
+        close.setOnClickListener { act("關閉") { closeOverlay() } }
+        card.addView(close, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)).apply { topMargin = s(10f) })
+
+        box.addView(card, FrameLayout.LayoutParams(s(880f), s(740f)).apply { gravity = Gravity.CENTER })
+        showLayer(box, "rank")
+        close.requestFocus()
+    }
+
+    // ------------------------------------------------------------------ 批量 / 備份 / 卸載
+
+    private var uninstallQueue: List<String> = ArrayList()
+    private var uninstallTotal = 0
+    private var uninstallDone = 0
+
+    private fun batchUninstall() {
+        val list = selected.toList()
+        if (list.isEmpty()) { toast("未選任何應用"); return }
+        AlertDialog.Builder(this)
+            .setTitle(z("批量卸載 ${list.size} 個"))
+            .setMessage(z("會逐個彈系統確認，全部確認完才完成。"))
+            .setPositiveButton(z("開始")) { d, _ ->
+                d.dismiss()
+                uninstallQueue = list
+                uninstallTotal = list.size
+                uninstallDone = 0
+                nextUninstall()
+            }
+            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    private fun nextUninstall() {
+        val pkg = uninstallQueue.firstOrNull()
+        if (pkg == null) {
+            toast("批量卸載完成：$uninstallDone / $uninstallTotal")
+            exitSelect()
+            loadApps()
+            return
+        }
+        uninstallQueue = uninstallQueue.drop(1)
+        try {
+            startActivityForResult(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")), REQ_UNINSTALL)
+        } catch (e: Throwable) {
+            toast("跳唔到卸載頁：$pkg")
+            nextUninstall()
+        }
+    }
+
+    private fun backupSelected() {
+        val list = apps.filter { selected.contains(it.pkg) }
+        if (list.isEmpty()) { toast("未選任何應用"); return }
+        backupMany(list)
+    }
+
+    private fun backupMany(list: List<AppEntry>) {
+        if (list.isEmpty()) { toast("清單係空"); return }
+        toast("開始備份 ${list.size} 個 APK…")
+        Thread {
+            var ok = 0
+            var fail = 0
+            var bytes = 0L
+            for (e in list) {
+                try {
+                    val n = copyApkToBackup(e)
+                    bytes += n
+                    if (n > 0) ok++ else fail++
+                } catch (ignored: Throwable) { fail++ }
+            }
+            val msg = "備份完成：成功 $ok · 失敗 $fail · ${Ui.readableSize(bytes)}\n位置：Downloads/AppManagerTV/backup"
+            ui { toast(msg); InstallLog.add(this, "backup", msg.replace('\n', ' ')) }
+        }.start()
+    }
+
+    private fun backupOne(e: AppEntry) {
+        Thread {
+            val n = try { copyApkToBackup(e) } catch (ex: Throwable) { 0L }
+            ui {
+                toast(if (n > 0) "已備份 ${e.label}（${Ui.readableSize(n)}）→ Downloads/AppManagerTV/backup"
+                else "備份失敗：${e.label}")
+            }
+        }.start()
+    }
+
+    /** 把 APK（含 split）抄到 Downloads/AppManagerTV/backup，回傳總位元數。 */
+    private fun copyApkToBackup(e: AppEntry): Long {
+        val root = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AppManagerTV/backup")
+        if (!root.exists()) root.mkdirs()
+        var total = 0L
+        val srcs = ArrayList<String>()
+        srcs.add(e.apkPath)
+        e.info.splitSourceDirs?.forEach { srcs.add(it) }
+        for (p in srcs) {
+            val src = File(p)
+            if (!src.isFile) continue
+            val name = if (srcs.size == 1) e.fileName() else src.name
+            val dst = File(root, name)
+            var fin: java.io.InputStream? = null
+            var fout: FileOutputStream? = null
+            try {
+                fin = java.io.FileInputStream(src)
+                fout = FileOutputStream(dst)
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val r = fin.read(buf)
+                    if (r <= 0) break
+                    fout.write(buf, 0, r)
+                    total += r.toLong()
+                }
+            } finally {
+                try { fout?.flush(); fout?.close() } catch (ignored: Throwable) { }
+                try { fin?.close() } catch (ignored: Throwable) { }
+            }
+        }
+        return total
+    }
+
+    private fun uninstallPkg(pkg: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+        } catch (t: Throwable) {
+            toast("開唔到卸載頁")
+        }
+    }
+
+    private fun openApp(e: AppEntry) {
+        try {
+            var i = packageManager.getLaunchIntentForPackage(e.pkg)
+            if (i == null) {
+                // 只有 LEANBACK 入口的電視 App，getLaunchIntentForPackage 會回 null，改用清單內的元件直接拉起
+                for (cat in arrayOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
+                    val probe = Intent(Intent.ACTION_MAIN).addCategory(cat).setPackage(e.pkg)
+                    val list = try { packageManager.queryIntentActivities(probe, 0) } catch (ex: Throwable) { null }
+                    val act = list?.firstOrNull()?.activityInfo
+                    if (act != null && act.name != null) {
+                        i = Intent(Intent.ACTION_MAIN).addCategory(cat)
+                            .setComponent(android.content.ComponentName(act.packageName, act.name))
+                        break
+                    }
+                }
+            }
+            if (i == null) {
+                toast("${e.label} 冇可開啟的入口（多數係系統元件）")
+                return
+            }
+            startActivity(i)
+            try { repo.markRecent(e.pkg); recents = repo.recentList() } catch (ignored: Throwable) { }
+        } catch (t: Throwable) {
+            toast("開唔到：${t.javaClass.simpleName}")
+        }
+    }
+
+    private fun openAppInfo(pkg: String) {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+        } catch (t: Throwable) {
+            toast("開唔到系統應用資訊頁")
+        }
+    }
+
+    // ------------------------------------------------------------------ 安裝 APK
+
+    private data class ApkFile(val f: File, val label: String, val pkg: String, val ver: String, val size: Long)
+
+    private fun openInstall() {
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+
+        val card = panel()
+        card.setPadding(s(26f), s(22f), s(26f), s(22f))
+        box.addView(card, FrameLayout.LayoutParams(s(900f), s(760f)).apply { gravity = Gravity.CENTER })
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("安裝 APK", 24f, t.textPrimary, true))
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(label("掃描裝置／檔案選擇／手機推送", 15f, t.textDim))
+        card.addView(head)
+        card.addView(vSpace(12f))
+
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        val bScan = button("掃描裝置 APK", 18f, true)
+        val bPick = button("用檔案選擇", 18f)
+        val bAll = button("全部檔案權限", 18f)
+        val bClose = button("關閉", 18f)
+        val status = label("按「掃描裝置 APK」開始", 16f, t.textDim)
+        status.maxLines = 2
+        bar.addView(bScan, LinearLayout.LayoutParams(0, s(48f), 1f))
+        bar.addView(bPick, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        bar.addView(bAll, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        bar.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        card.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)))
+        card.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(12f) })
+
+        val listHost = LinearLayout(this)
+        listHost.orientation = LinearLayout.VERTICAL
+        val sv = ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
+        sv.addView(listHost)
+        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(12f) })
+
+        bClose.setOnClickListener { act("關閉") { dismissOverlayOnly(); views[tabIndex]?.let { focusFirstIn(it) } } }
+        bPick.setOnClickListener { act("選檔") { pickApkFile() } }
+        bAll.setOnClickListener { act("權限") { gotoAllFilesSettings() } }
+        bScan.setOnClickListener {
+            act("掃描") {
+                status.text = "掃描中…"
+                listHost.removeAllViews()
+                Thread {
+                    val found = scanApks()
+                    ui {
+                        status.text = if (found.isEmpty()) "冇搵到 APK（可試「全部檔案權限」或用檔案選擇）" else "搵到 ${found.size} 個 APK"
+                        renderApkList(listHost, found)
+                    }
+                }.start()
+            }
+        }
+
+        showLayer(box, "install")
+        bScan.requestFocus()
+    }
+
+    private fun renderApkList(host: LinearLayout, list: List<ApkFile>) {
+        host.removeAllViews()
+        for ((i, a) in list.withIndex()) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setBackgroundDrawable(Shapes.cardSelector4(this, t))
+            row.setPadding(s(18f), s(10f), s(18f), s(10f))
+
+            val col = LinearLayout(this)
+            col.orientation = LinearLayout.VERTICAL
+            val nm = label(a.label, 19f, t.textPrimary, true)
+            nm.maxLines = 1
+            nm.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            col.addView(nm)
+            val sub = label("${a.pkg.ifEmpty { "未知包名" }} · v${a.ver.ifEmpty { "?" }}" +
+                (if (a.pkg == packageName) " · 本應用" else ""), 14f, t.textDim)
+            sub.maxLines = 1
+            sub.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            col.addView(sub)
+            row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(label(Ui.readableSize(a.size), 18f, t.textSecondary, true))
+            focusFocus(row, 1.012f, false)
+            row.setOnClickListener { act("安裝") { confirmInstall(a) } }
+            host.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(76f)).apply {
+                if (i > 0) topMargin = s(9f)
+            })
+        }
+    }
+
+    private fun confirmInstall(a: ApkFile) {
+        var instCode = -1
+        var instVer = ""
+        if (a.pkg.isNotEmpty()) {
+            try {
+                val pi = packageManager.getPackageInfo(a.pkg, 0)
+                instCode = pi.versionCode
+                instVer = pi.versionName ?: ""
+            } catch (ignored: Throwable) { }
+        }
+        val newCode = try { packageManager.getPackageArchiveInfo(a.f.absolutePath, 0)?.versionCode ?: 0 } catch (e: Throwable) { 0 }
+        val cmp = when {
+            a.pkg.isEmpty() -> "⚠ 此檔不是有效的 APK（讀不到包名）"
+            instCode < 0 -> "新安裝"
+            newCode > instCode -> "由 ${instVer.ifEmpty { instCode.toString() }} 升到 ${a.ver}"
+            newCode == instCode -> "已安裝同版本 ${instVer.ifEmpty { instCode.toString() }}（重裝）"
+            else -> "降版：已裝 ${instVer.ifEmpty { instCode.toString() }}，此檔 ${a.ver}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(z(a.label))
+            .setMessage(z("${a.pkg.ifEmpty { "未知包名" }} · v${a.ver.ifEmpty { "?" }}\n${Ui.readableSize(a.size)}\n\n$cmp\n\n${a.f.absolutePath}"))
+            .setPositiveButton(z("安裝")) { d, _ ->
+                d.dismiss()
+                installApkFile(a.f)
+            }
+            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    /** 掃描常見目錄找 APK；讀唔到目錄就當搵唔到，唔會拋錯。 */
+    private fun scanApks(): List<ApkFile> {
+        val out = ArrayList<ApkFile>()
+        val seen = HashSet<String>()
+        val roots = ArrayList<File>()
+        try { roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)) } catch (ignored: Throwable) { }
+        try { getExternalFilesDir(null)?.let { roots.add(it) } } catch (ignored: Throwable) { }
+        roots.add(cacheDir)
+        roots.add(File("/storage/emulated/0"))
+        // USB 隨身碟／其他儲存卷（部分盒子掛在 /storage/XXXX-XXXX 或 /mnt/usb）
+        try {
+            val st = File("/storage")
+            val subs = st.listFiles()
+            if (subs != null) for (f in subs) if (f.isDirectory && f.name != "emulated" && f.name != "self") roots.add(f)
+        } catch (ignored: Throwable) { }
+        try {
+            val m = File("/mnt")
+            val subs = m.listFiles()
+            if (subs != null) for (f in subs) {
+                val n = f.name.lowercase(Locale.ROOT)
+                if (f.isDirectory && (n.contains("usb") || n.contains("media_rw") || n.contains("udisk"))) roots.add(f)
+            }
+        } catch (ignored: Throwable) { }
+        for (r in roots) walkApk(r, 0, out, seen)
+        return out.sortedByDescending { it.f.lastModified() }.take(80)
+    }
+
+    private fun walkApk(dir: File?, depth: Int, out: ArrayList<ApkFile>, seen: HashSet<String>) {
+        if (dir == null || depth > 2 || out.size > 120) return
+        val files = try { dir.listFiles() } catch (e: Throwable) { null } ?: return
+        for (f in files) {
+            if (f.isDirectory) {
+                val n = f.name
+                if (n.startsWith(".") || n == "Android" || n == "DCIM" || n == "Movies" || n == "Music"
+                    || n == "Pictures" || n == "Download") {
+                    if (n != "Download") continue
+                }
+                walkApk(f, depth + 1, out, seen)
+            } else if (f.name.lowercase(Locale.ROOT).endsWith(".apk")) {
+                val p = try { f.absolutePath } catch (ignored: Throwable) { "" }
+                if (p.isEmpty() || !seen.add(p)) continue
+                var label = f.name
+                var pkg = ""
+                var ver = ""
+                try {
+                    val pi = packageManager.getPackageArchiveInfo(p, 0)
+                    if (pi != null) {
+                        pkg = pi.packageName ?: ""
+                        ver = pi.versionName ?: pi.versionCode.toString()
+                        val ai = pi.applicationInfo
+                        if (ai != null) {
+                            ai.sourceDir = p
+                            ai.publicSourceDir = p
+                            label = try { packageManager.getApplicationLabel(ai).toString() } catch (ignored: Throwable) { f.name }
+                        }
+                    }
+                } catch (ignored: Throwable) { }
+                val size = try { f.length() } catch (ignored: Throwable) { 0L }
+                out.add(ApkFile(f, label, pkg, ver, size))
+            }
+        }
+    }
+
+    private var pendingInstall: File? = null
+
+    private fun canInstallApk(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 26) return true
+        return try { packageManager.canRequestPackageInstalls() } catch (ignored: Throwable) { true }
+    }
+
+    private fun gotoToggleUnknownSource() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (ignored: Throwable) { }
+    }
+
+    private fun gotoAllFilesSettings() {
+        if (Build.VERSION.SDK_INT < 30) {
+            try { requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), REQ_READ_STORAGE) }
+            catch (e: Throwable) { toast("呢部機唔支援讀取檔案授權") }
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: Throwable) {
+            try { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+            catch (e2: Throwable) { toast("呢部機冇提供全部檔案權限頁") }
+        }
+    }
+
+    private fun pickApkFile() {
+        try {
+            val i = Intent(Intent.ACTION_GET_CONTENT)
+            i.type = "application/vnd.android.package-archive"
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            startActivityForResult(Intent.createChooser(i, "選擇 APK"), REQ_PICK_APK)
+        } catch (e: Throwable) {
+            toast("呢部機冇檔案選擇器")
+        }
+    }
+
+    private fun installApkFile(f: File) {
+        if (!f.isFile) { toast("檔案唔存在"); return }
+        if (!canInstallApk()) {
+            pendingInstall = f
+            toast("請先允許「安裝未知應用」，授權後返回會自動續裝")
+            gotoToggleUnknownSource()
+            return
+        }
+        // v9.9.12：安全更新（預設開）——交安裝器前逐項核對結構、解析、包名、版本、簽名
+        if (prefBool("safe_update", true)) {
+            val r = try { SafeInstall.inspectAny(this, f) } catch (e: Throwable) { null }
+            if (r == null) { toast("安全校驗失敗：讀唔到檔案，已停止安裝"); return }
+            if (r.code != SafeInstall.OK) {
+                toast("安全校驗不過，已停止：${r.detail}")
+                try { InstallLog.add(this, "install", "拒絕 ${f.name}：${r.detail}") } catch (ignored: Throwable) { }
+                return
+            }
+            try { InstallLog.add(this, "install", "校驗通過 ${r.pkgName} ${r.versionName}") } catch (ignored: Throwable) { }
+        }
+        // v9.9.14：唔再抄去公共 Downloads（Android 10+ 拿到 MediaStore 連結，系統安裝器
+        // 讀唔到 → 「無法剖析套件／發生錯誤」）。改走 session，失敗即刻轉系統安裝器，
+        // 兩條通道都用自家 ApkProvider，檔案本身唔搬。
+        val src = f
+        val act0 = this
+        Thread({
+            val why = Installer.viaSession(act0, src)
+            if (why != null) {
+                act0.runOnUiThread { toast("改用系統安裝器（session：$why）") }
+                val ok = Installer.viaIntent(act0, src)
+                if (!ok) act0.runOnUiThread { toast("開唔到系統安裝器，可能被機型封鎖") }
+            }
+        }, "install").start()
+    }
+
+    // ------------------------------------------------------------------ 清理頁
+
+    private fun buildClean(): View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.VERTICAL
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("垃圾掃描", 23f, t.textPrimary, true))
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        cleanSummary = label("掃描中…", 18f, t.textDim)
+        head.addView(cleanSummary)
+        wrap.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, s(36f)))
+        wrap.addView(vSpace(12f))
+
+        cleanListHost = LinearLayout(this)
+        cleanListHost!!.orientation = LinearLayout.VERTICAL
+
+        // 掃唔到「下載」資料夾時的提示與授權入口（Android 11 起要「所有檔案存取」）
+        val permBar = LinearLayout(this)
+        permBar.orientation = LinearLayout.HORIZONTAL
+        permBar.gravity = Gravity.CENTER_VERTICAL
+        permBar.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x1A), 14f, tint(t.accent, 0x66), 1f))
+        permBar.setPadding(s(16f), s(6f), s(16f), s(6f))
+        permBar.addView(label("未開「所有檔案存取」，下載夾的安裝包掃唔到", 15f, t.textPrimary))
+        permBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val bPerm = button("開啟權限", 15f)
+        bPerm.setOnClickListener { act("權限") { gotoAllFilesSettings() } }
+        permBar.addView(bPerm, LinearLayout.LayoutParams(s(112f), s(34f)))
+        permBar.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
+        cleanPermBar = permBar
+        wrap.addView(permBar, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { bottomMargin = s(10f) })
+
+        val scroller = ScrollView(this)
+        scroller.isVerticalScrollBarEnabled = false
+        scroller.addView(cleanListHost, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        wrap.addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        val btns = arrayOf("一鍵加速", "重新掃描", "清理所選（—）")
+        for (i in btns.indices) {
+            val b = button(btns[i], 21f, i == 2)
+            when (i) {
+                0 -> b.setOnClickListener { act("一鍵加速") { accelerate() } }
+                1 -> b.setOnClickListener { act("重新掃描") { refreshClean(announce = true) } }
+                else -> { btnClean = b; b.setOnClickListener { act("清理") { cleanSelected() } } }
+            }
+            bar.addView(b, LinearLayout.LayoutParams(0, s(52f), 1f).apply {
+                if (i > 0) leftMargin = s(12f)
+            })
+        }
+        wrap.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(52f)).apply { topMargin = s(14f) })
+        refreshClean()
+        return wrap
+    }
+
+    private fun refreshClean(announce: Boolean = false) {
+        Thread {
+            var list: List<Cleaner.Item> = ArrayList()
+            try { list = Cleaner.scan(this) } catch (ignored: Throwable) { }
+            var snapshot = list
+            try { snapshot = mergeApkLeftovers(list) } catch (ignored: Throwable) { }
+            val snap = snapshot
+            runOnUiThread {
+                renderClean(snap)
+                cleanPermBar?.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
+                if (announce) toast("已重新掃描：${snap.size} 類垃圾")
+            }
+        }.start()
+    }
+
+    /**
+     * v9.9.11：補回「安裝包殘留」。
+     * Cleaner 原本只認「下載夾內放超過 3 日」的 APK，實機上剛剛裝完的副本（本 App 匯出目錄）永遠唔會出現，
+     * 用戶就會覺得「以前清得，而家冇咗」。呢度另外掃兩類，並同 Cleaner 已經收到嘅檔案去重：
+     *   1. 下載/AppManagerTV 內由本 App 匯出或推送留下的安裝包副本 —— 唔限日期；
+     *   2. 下載（含 Download）內放超過 1 日嘅 APK。
+     */
+    private fun mergeApkLeftovers(base: List<Cleaner.Item>): List<Cleaner.Item> {
+        val used = HashSet<String>()
+        for (it in base) for (f in it.targets) used.add(f.absolutePath)
+
+        val out = ArrayList<Cleaner.Item>(base)
+
+        // 1) 本 App 匯出的安裝包副本（不限日期）
+        val pub = try {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        } catch (e: Throwable) { null }
+        val ownDir = if (pub != null) File(pub, "AppManagerTV") else null
+        val ownFiles = ArrayList<File>()
+        if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles)
+        if (ownFiles.isNotEmpty()) {
+            val it0 = Cleaner.Item()
+            it0.kind = Cleaner.K_OLDAPK
+            it0.label = "安裝包殘留（本應用匯出）"
+            it0.detail = "下載/AppManagerTV · ${ownFiles.size} 個"
+            for (f in ownFiles) { it0.targets.add(f); it0.size += f.length() }
+            out.add(it0)
+        }
+
+        // 2) 下載 / Download 內超過 1 日的 APK
+        val dirs = ArrayList<File>()
+        if (pub != null) dirs.add(pub)
+        val dlCap = File(Environment.getExternalStorageDirectory(), "Download")
+        if (dlCap.absolutePath != pub?.absolutePath) dirs.add(dlCap)
+        val oldFiles = ArrayList<File>()
+        val cutoff = System.currentTimeMillis() - 24L * 3600L * 1000L
+        for (d in dirs) collectApkFiles(d, 0, cutoff, used, oldFiles)
+        if (oldFiles.isNotEmpty()) {
+            val it1 = Cleaner.Item()
+            it1.kind = Cleaner.K_OLDAPK
+            it1.label = "下載資料夾的安裝包"
+            it1.detail = "超過 1 日 · ${oldFiles.size} 個"
+            for (f in oldFiles) { it1.targets.add(f); it1.size += f.length() }
+            out.add(it1)
+        }
+        return out
+    }
+
+    private fun collectApkFiles(dir: File?, depth: Int, cutoff: Long, used: MutableSet<String>, out: ArrayList<File>) {
+        if (dir == null || depth > 2) return
+        val fs = try { dir.listFiles() } catch (e: Throwable) { null } ?: return
+        for (f in fs) {
+            if (f.isDirectory) { collectApkFiles(f, depth + 1, cutoff, used, out); continue }
+            if (!f.name.lowercase(Locale.ROOT).endsWith(".apk")) continue
+            if (cutoff != Long.MAX_VALUE && f.lastModified() > cutoff) continue
+            if (used.contains(f.absolutePath)) continue
+            used.add(f.absolutePath)
+            out.add(f)
+        }
+    }
+
+    /** Android 11 起要「所有檔案存取」才讀得到下載夾；10 或以下要一般讀取權限。 */
+    private fun needsAllFiles(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= 30) !Environment.isExternalStorageManager()
+            else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        } catch (e: Throwable) { false }
+    }
+
+    private fun renderClean(items: List<Cleaner.Item>) {
+        cleanItems = items
+        val host = cleanListHost ?: return
+        host.removeAllViews()
+        if (items.isEmpty()) {
+            val empty = label("目前冇搵到可以清嘅垃圾，部電視幾乾淨。", 21f, t.textDim)
+            empty.gravity = Gravity.CENTER
+            empty.setBackgroundDrawable(Shapes.roundRect(this, 0x0FFFFFFF, 20f, 0x1AFFFFFF, 1f))
+            host.addView(empty, LinearLayout.LayoutParams(MATCH_PARENT, s(180f)))
+            cleanSummary?.text = "0 類 · 0 B"
+            btnClean?.text = "清理所選（0 B）"
+            cacheBytes = 0; pushBytes = 0; apkBytes = 0
+            updateHomeSubs()
+            return
+        }
+        cacheBytes = items.filter { it.kind == Cleaner.K_CACHE }.sumOf { it.size }
+        pushBytes = items.filter { it.kind == Cleaner.K_PUSH }.sumOf { it.size }
+        apkBytes = items.filter { it.kind == Cleaner.K_OLDAPK }.sumOf { it.size }
+        for (i in items.indices) {
+            val item = items[i]
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setBackgroundDrawable(Shapes.cardSelector4(this, t))
+            row.setPadding(s(18f), s(10f), s(18f), s(10f))
+
+            val check = label(if (item.checked) "☑" else "☐", 23f,
+                if (item.checked) t.accent else t.textDim, true)
+            row.addView(check, LinearLayout.LayoutParams(s(34f), WRAP_CONTENT))
+
+            val texts = LinearLayout(this)
+            texts.orientation = LinearLayout.VERTICAL
+            texts.setPadding(s(12f), 0, s(12f), 0)
+            texts.addView(label(item.label, 19f, t.textPrimary, true))
+            texts.addView(vSpace(3f))
+            val detail = label(item.detail, 14f, t.textDim)
+            detail.maxLines = 1
+            detail.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            texts.addView(detail)
+            row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+            row.addView(label(Ui.readableSize(item.size), 18f, t.textSecondary, true))
+            focusFocus(row, 1.012f, false)
+            row.setOnClickListener {
+                act("勾選") {
+                    item.checked = !item.checked
+                    check.text = if (item.checked) "☑" else "☐"
+                    check.setTextColor(if (item.checked) t.accent else t.textDim)
+                    refreshCleanTotal()
+                }
+            }
+            host.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(82f)).apply {
+                if (i > 0) topMargin = s(10f)
+            })
+        }
+        refreshCleanTotal()
+        updateHomeSubs()
+    }
+
+    private fun refreshCleanTotal() {
+        val sum = cleanItems.sumOf { if (it.checked) it.size else 0L }
+        cleanSummary?.text = "${cleanItems.size} 類 · 可清理 ${Ui.readableSize(sum)}"
+        btnClean?.text = "清理所選（${Ui.readableSize(sum)}）"
+    }
+
+    private fun cleanSelected() {
+        val picked = cleanItems.filter { it.checked && it.size > 0 }
+        if (picked.isEmpty()) { toast("冇選中可清理的項目"); return }
+        Thread {
+            var freed = 0L
+            try { freed = Cleaner.clean(picked) } catch (ignored: Throwable) { }
+            val f = freed
+            runOnUiThread {
+                toast("已清理 ${Ui.readableSize(f)}")
+                refreshClean()
+                refreshStats()
+            }
+        }.start()
+    }
+
+    private fun accelerate() {
+        if (apps.isEmpty()) { toast("應用清單未載入，暫時唔可以加速"); return }
+        Thread {
+            var n = 0
+            try {
+                val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                for (e in apps) {
+                    if (e.system || e.pkg == packageName) continue
+                    try { am.killBackgroundProcesses(e.pkg); n++ } catch (ignored: Throwable) { }
+                }
+            } catch (ignored: Throwable) { }
+            System.gc()
+            val killed = n
+            runOnUiThread {
+                refreshStats()
+                toast(if (killed > 0) "已要求結束 $killed 個背景進程 · 現時可用 ${Ui.readableSize(memAvail)}"
+                else "暫時冇可結束的背景進程")
+            }
+        }.start()
+    }
+
+    // ------------------------------------------------------------------ 桌面頁
+
+    private fun buildDesktop(): View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.VERTICAL
+        wrap.addView(label("已安裝的桌面 · 確定鍵選擇操作（改預設會跳系統頁面確認）", 16f, t.textDim))
+        wrap.addView(vSpace(12f))
+
+        val list = LinearLayout(this)
+        list.orientation = LinearLayout.VERTICAL
+        try {
+            val homes = LauncherHub.list(this)
+            if (homes.isEmpty()) list.addView(label("沒有偵測到其他桌面", 21f, t.textDim))
+            for (i in homes.indices) {
+                val h = homes[i]
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setBackgroundDrawable(Shapes.cardSelector4(this, t))
+                row.setPadding(s(18f), s(10f), s(18f), s(10f))
+
+                val icon = ImageView(this)
+                icon.scaleType = ImageView.ScaleType.FIT_CENTER
+                if (h.icon != null) icon.setImageDrawable(h.icon)
+                row.addView(icon, LinearLayout.LayoutParams(s(42f), s(42f)))
+
+                val texts = LinearLayout(this)
+                texts.orientation = LinearLayout.VERTICAL
+                texts.setPadding(s(16f), 0, s(16f), 0)
+                texts.addView(label(h.label, 20f, t.textPrimary, true))
+                texts.addView(vSpace(3f))
+                texts.addView(label(h.pkg, 14f, t.textDim))
+                row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+                row.addView(label(if (h.current) "目前預設" else "點擊操作", 16f,
+                    if (h.current) t.accent else t.textSecondary, true))
+                focusFocus(row, 1.012f, false)
+                row.setOnClickListener { act("桌面") { showLauncherMenu(h) } }
+                list.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(72f)).apply {
+                    if (i > 0) topMargin = s(9f)
+                })
+            }
+        } catch (ignored: Throwable) { }
+        val scroller = ScrollView(this)
+        scroller.isFillViewport = false
+        scroller.isVerticalScrollBarEnabled = false
+        scroller.addView(list, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        wrap.addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val quick = LinearLayout(this)
+        quick.orientation = LinearLayout.HORIZONTAL
+        val qb = arrayOf("系統桌面設定", "清除目前預設", "重新整理清單")
+        for (i in qb.indices) {
+            val b = button(qb[i], 19f)
+            when (i) {
+                0 -> b.setOnClickListener { act("桌面設定") { openDefaultHomePage() } }
+                1 -> b.setOnClickListener { act("清除預設") { clearDefaultHome() } }
+                else -> b.setOnClickListener { act("重新整理") { views[3] = null; selectTab(3) } }
+            }
+            quick.addView(b, LinearLayout.LayoutParams(0, s(48f), 1f).apply {
+                if (i > 0) leftMargin = s(12f)
+            })
+        }
+        wrap.addView(quick, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(14f) })
+        return wrap
+    }
+
+    private fun clearDefaultHome() {
+        val pkg = try { LauncherHub.currentPkg(this) } catch (e: Throwable) { "" }
+        if (pkg.isEmpty()) { toast("讀唔到目前預設桌面"); return }
+        val ok = try { LauncherHub.clearDefault(this, pkg) } catch (e: Throwable) { false }
+        toast(if (ok) "已清除 $pkg 的預設桌面（可按 HOME 重新選擇）" else "系統唔允許直接清除，請用右邊的系統桌面設定")
+        views[3] = null
+        selectTab(3)
+    }
+
+    private fun showLauncherMenu(h: LauncherHub.Home) {
+        AlertDialog.Builder(this)
+            .setTitle(h.label)
+            .setMessage(h.pkg + if (h.current) "\n（目前預設桌面）" else "")
+            .setItems(arrayOf(z("設為預設桌面"), z("打開這個桌面"))) { d, which ->
+                d.dismiss()
+                if (which == 0) openDefaultHomePage()
+                else {
+                    try { startActivity(LauncherHub.openIntent(this, h.pkg)) }
+                    catch (t: Throwable) { toast("開唔到 ${h.label}") }
+                }
+            }
+            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    private fun openDefaultHomePage() {
+        try { startActivity(LauncherHub.settingsIntent(this)) }
+        catch (t: Throwable) { toast("呢部機冇提供預設桌面設定頁") }
+    }
+
+    // ------------------------------------------------------------------ 推送頁
+
+    private fun pushLog(line: String) {
+        pushLogBuf.insert(0, line + "\n")
+        if (pushLogBuf.length > 1400) pushLogBuf.setLength(1400)
+        tvPushLog?.text = pushLogBuf.toString().trim()
+    }
+
+    private fun buildPush(): View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.HORIZONTAL
+
+        val leftCard = panel()
+        qrHost = FrameLayout(this)
+        qrHost!!.setBackgroundDrawable(Shapes.roundRect(this, 0xFFFFFFFF.toInt(), 18f, 0, 0f))
+        val qrText = label("QR", 54f, 0xCC0A0C10.toInt(), true)
+        qrText.gravity = Gravity.CENTER
+        qrHost!!.addView(qrText, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        leftCard.addView(qrHost, LinearLayout.LayoutParams(s(196f), s(196f)))
+        leftCard.addView(vSpace(12f))
+        val urlText = label("http://—", 16f, t.accent, true)
+        urlText.maxLines = 1
+        leftCard.addView(urlText)
+        tvPushUrl = urlText
+        leftCard.addView(vSpace(6f))
+        leftCard.addView(label("手機同一個 Wi-Fi，掃碼或直接輸入上面地址。", 13f, t.textDim))
+        leftCard.addView(vSpace(10f))
+        val st = label("正在啟動推送服務…", 14f, t.textSecondary)
+        st.maxLines = 2
+        leftCard.addView(st)
+        tvPushStatus = st
+        leftCard.addView(vSpace(12f))
+        val toggle = button("停止推送", 17f)
+        toggle.setOnClickListener {
+            act("推送開關") {
+                if (pushCenter?.isRunning() == true) {
+                    try { pushCenter?.stop() } catch (ignored: Throwable) { }
+                    tvPushStatus?.text = "推送服務已停止"
+                    toggle.text = "開啟推送"
+                    pushReady = false
+                } else startPush()
+            }
+        }
+        leftCard.addView(toggle, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)))
+        btnPushToggle = toggle
+        wrap.addView(leftCard, LinearLayout.LayoutParams(0, WRAP_CONTENT, 34f))
+
+        val rightCard = panel()
+        rightCard.setPadding(s(26f), s(22f), s(26f), s(22f))
+        val rh = LinearLayout(this)
+        rh.orientation = LinearLayout.HORIZONTAL
+        rh.gravity = Gravity.CENTER_VERTICAL
+        rh.addView(label("最近推送", 20f, t.textPrimary, true))
+        rh.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        rh.addView(label("上傳 APK 會先檢查再問你裝唔裝", 14f, t.textDim))
+        rightCard.addView(rh, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        rightCard.addView(vSpace(12f))
+        val sv = ScrollView(this)
+        val log = label("等手機上傳…\n\n· 安裝包：收完即時檢查，再問你裝唔裝\n· 圖片：存到 圖片/AppManagerTV，可當壁紙", 15f, t.textSecondary)
+        log.setPadding(s(4f), s(4f), s(4f), s(4f))
+        log.setLineSpacing(s(4f).toFloat(), 1f)
+        sv.addView(log)
+        rightCard.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        tvPushLog = log
+        wrap.addView(rightCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 66f).apply {
+            leftMargin = s(18f)
+        })
+
+        if (pushCenter?.isRunning() == true) {
+            tvPushStatus?.text = "推送服務運行中"
+            // v9.9.14：之前重入推送頁只寫死狀態、冇補回地址，tvPushUrl 仍然是「http://—」，
+            // paintQr 見唔到 http 就直接 return → 二維碼一片空白，掃都冇得掃。
+            val u = try { pushCenter?.url() } catch (ignored: Throwable) { "" }
+            tvPushUrl?.text = if (!u.isNullOrEmpty()) u
+            else "http://${localIp() ?: "127.0.0.1"}:${pushCenter?.port() ?: 8080}"
+            paintQr()
+        } else startPush()
+        return wrap
+    }
+
+    private fun startPush() {
+        val pc = pushCenter ?: PushCenter(this).also { pushCenter = it }
+        pc.setRemote(object : PushCenter.Remote {
+            override fun appsJson(): String = remoteAppsJson()
+            override fun openApp(pkg: String): Boolean = remoteOpen(pkg)
+            override fun stopApp(pkg: String): Boolean = remoteStop(pkg)
+            override fun uninstallApp(pkg: String): Boolean = remoteUninstall(pkg)
+        })
+        pushReady = false
+        pushLogBuf.setLength(0)
+        tvPushStatus?.text = "正在啟動推送服務…"
+        btnPushToggle?.text = "停止推送"
+        tvPushLog?.text = ""
+        pc.start(object : PushCenter.Listener {
+            override fun onReady(url: String?, ip: String?, port: Int) {
+                runOnUiThread {
+                    pushReady = true
+                    tvPushUrl?.text = url ?: "http://${localIp() ?: "127.0.0.1"}:$port"
+                    tvPushStatus?.text = "推送服務已就緒 · 端口 $port"
+                    btnPushToggle?.text = "停止推送"
+                    paintQr()
+                    pushLog("服務已啟動：${url ?: ""}")
+                }
+            }
+
+            override fun onInfo(text: String?) {
+                if (text != null && text.startsWith("receiving:")) {
+                    runOnUiThread { tvPushStatus?.text = "接收中：${text.substring("receiving:".length)}" }
+                }
+            }
+
+            override fun onFile(file: File?, name: String?, apk: Boolean) {
+                val f = file ?: return
+                val n = if (name.isNullOrEmpty()) f.name else name
+                if (!apk) {
+                    val ok = PushCenter.keepImage(this@DemoShell, f, n)
+                    runOnUiThread { pushLog(if (ok) "已收壁紙：$n（圖片/AppManagerTV）" else "壁紙保存失敗：$n") }
+                    return
+                }
+                Thread({
+                    val r = SafeInstall.inspectAny(this@DemoShell, f)
+                    InstallLog.add(this@DemoShell, "push", "收到 $n · ${f.length()} B · 檢查=${r.code} · ${r.detail}")
+                    if (r.code != SafeInstall.OK) {
+                        val why = if (r.detail.isNullOrEmpty()) "解析不到" else r.detail
+                        runOnUiThread {
+                            pushLog("收到 $n，但唔可以裝：$why")
+                            toast("上傳的安裝包有問題：$why")
+                            tvPushStatus?.text = "安裝包有問題"
+                        }
+                        return@Thread
+                    }
+                    runOnUiThread {
+                        pushLog("收到 $n（${r.pkgName} ${r.versionName}）")
+                        tvPushStatus?.text = "準備安裝 ${r.pkgName}"
+                        installApkFile(f)
+                    }
+                }, "push-apk").start()
+            }
+
+            override fun onStopped() {
+                runOnUiThread {
+                    pushReady = false
+                    tvPushStatus?.text = "推送服務已停止"
+                    btnPushToggle?.text = "開啟推送"
+                }
+            }
+
+            override fun onFail(why: String?) {
+                val w = if (why.isNullOrEmpty()) "未知原因" else why
+                runOnUiThread {
+                    pushReady = false
+                    tvPushStatus?.text = "推送啟動失敗：$w"
+                    btnPushToggle?.text = "再試一次"
+                    pushLog("啟動失敗：$w")
+                }
+            }
+        })
+    }
+
+    private fun remoteAppsJson(): String {
+        val rows = ArrayList<String>()
+        try {
+            val pm = packageManager
+            val all = pm.getInstalledPackages(0)
+            for (pi in all) {
+                val ai = pi.applicationInfo ?: continue
+                var size = 0L
+                try {
+                    size = File(ai.sourceDir).length()
+                    ai.splitSourceDirs?.forEach { size += File(it).length() }
+                } catch (ignored: Throwable) { }
+                val sys = (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                val label = try { pm.getApplicationLabel(ai).toString() } catch (ignored: Throwable) { ai.packageName }
+                val ver = pi.versionName ?: pi.versionCode.toString()
+                rows.add("{\"n\":\"" + jsonEsc(label) + "\",\"p\":\"" + jsonEsc(ai.packageName)
+                    + "\",\"v\":\"" + jsonEsc(ver) + "\",\"s\":" + size
+                    + ",\"sys\":" + (if (sys) 1 else 0)
+                    + ",\"en\":" + (if (ai.enabled) 1 else 0) + "}")
+            }
+            rows.sort()
+        } catch (ignored: Throwable) { }
+        return "[" + rows.joinToString(",") + "]"
+    }
+
+    private fun jsonEsc(s: String?): String {
+        if (s == null) return ""
+        val b = StringBuilder(s.length + 8)
+        for (c in s) {
+            when {
+                c == '"' || c == '\\' -> b.append('\\').append(c)
+                c == '\n' || c == '\r' || c == '\t' || c.code < 32 -> b.append(' ')
+                else -> b.append(c)
+            }
+        }
+        return b.toString()
+    }
+
+    private fun remoteOpen(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        return try {
+            val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            runOnUiThread { try { startActivity(i) } catch (ignored: Throwable) { } }
+            true
+        } catch (ignored: Throwable) { false }
+    }
+
+    private fun remoteStop(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        return try {
+            (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(pkg)
+            true
+        } catch (ignored: Throwable) { false }
+    }
+
+    private fun remoteUninstall(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        if (pkg == packageName) return false
+        runOnUiThread {
+            try { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (ignored: Throwable) { toast("叫唔到系統卸載頁") }
+        }
+        return true
+    }
+
+    private fun paintQr() {
+        val h = qrHost ?: return
+        val url = tvPushUrl?.text?.toString() ?: return
+        if (!url.startsWith("http") || url.contains("—")) return
+        h.removeAllViews()
+        try {
+            val view = QrView(this)
+            view.setQr(QrCode.encode(url, QrCode.ECC_M))
+            view.setPadding(s(10f), s(10f), s(10f), s(10f))
+            h.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        } catch (ignored: Throwable) {
+            val fallback = label("QR", 54f, 0xCC0A0C10.toInt(), true)
+            fallback.gravity = Gravity.CENTER
+            h.addView(fallback, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+    }
+
+    // ------------------------------------------------------------------ 統計
+
+    private fun refreshStats() {
+        try {
+            val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val used = mi.totalMem - mi.availMem
+            val pct = if (mi.totalMem > 0) used.toFloat() / mi.totalMem else 0f
+            tvMemValue?.text = "可用 ${Ui.readableSize(mi.availMem)} / 共 ${Ui.readableSize(mi.totalMem)}"
+            tvMemPct?.text = "已用 ${Ui.readableSize(used)} · ${(pct * 100).toInt()}%"
+            memBarHost?.removeAllViews()
+            memBarHost?.addView(progress(pct, t.accent), LinearLayout.LayoutParams(MATCH_PARENT, s(9f)))
+            memAvail = mi.availMem
+            memTotal = mi.totalMem
+        } catch (ignored: Throwable) { }
+
+        try {
+            val st = android.os.StatFs(Environment.getDataDirectory().path)
+            val total = st.totalBytes
+            val free = st.availableBytes
+            val used = total - free
+            val pct = if (total > 0) used.toFloat() / total else 0f
+            tvStoreValue?.text = "剩 ${Ui.readableSize(free)} / 共 ${Ui.readableSize(total)}"
+            tvStorePct?.text = "已用 ${Ui.readableSize(used)} · ${(pct * 100).toInt()}%"
+            storeBarHost?.removeAllViews()
+            storeBarHost?.addView(progress(pct, t.accent), LinearLayout.LayoutParams(MATCH_PARENT, s(9f)))
+            storeFree = free
+            storeTotal = total
+        } catch (ignored: Throwable) { }
+        updateHomeSubs()
+    }
+
+    private fun localIp(): String? {
+        try {
+            val en = NetworkInterface.getNetworkInterfaces() ?: return null
+            for (ni in en) {
+                if (!ni.isUp || ni.isLoopback) continue
+                for (a in ni.inetAddresses) {
+                    if (a is Inet4Address && !a.isLoopbackAddress) {
+                        val ip = a.hostAddress ?: continue
+                        if (ip.startsWith("169.254.")) continue
+                        return ip
+                    }
+                }
+            }
+        } catch (ignored: Throwable) { }
+        return null
+    }
+
+    // ------------------------------------------------------------------ 圖層管理
+
+    private fun ui(block: () -> Unit) = runOnUiThread(block)
+
+    private fun showLayer(box: FrameLayout, kind: String) {
+        val root = rootView ?: return
+        if (overlay != null) { root.removeView(overlay); overlay = null }
+        root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        overlay = box
+        overlayKind = kind
+    }
+
+    private fun dismissOverlayOnly() {
+        val root = rootView ?: return
+        val ov = overlay ?: return
+        root.removeView(ov)
+        overlay = null
+        overlayKind = ""
+    }
+
+    private fun closeOverlay() {
+        val ov = overlay
+        if (ov == null) return
+        dismissOverlayOnly()
+        views.getOrNull(tabIndex)?.let { focusFirstIn(it) }
+    }
+
+    private fun openSettings() {
+        val root = rootView ?: return
+        val ov = FrameLayout(this)
+        ov.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        ov.isClickable = true
+
+        val shell = LinearLayout(this)
+        shell.orientation = LinearLayout.HORIZONTAL
+        shell.setBackgroundDrawable(Shapes.panelBg(this, t))
+        shell.setPadding(s(22f), s(18f), s(22f), s(18f))
+
+        // ------------------------------------------------ 分類（左）
+        val nav = LinearLayout(this)
+        nav.orientation = LinearLayout.VERTICAL
+        nav.addView(label("設定", 30f, t.textPrimary, true))
+        nav.addView(vSpace(3f))
+        nav.addView(label("v${appVersionName()} · Android ${android.os.Build.VERSION.RELEASE}", 13f, t.textDim))
+        nav.addView(vSpace(16f))
+
+        class Item(val title: String, val value: String, val hint: String, val run: () -> Unit)
+
+        val groups = LinkedHashMap<String, Pair<String, ArrayList<Item>>>()
+        fun g(name: String, hint: String): ArrayList<Item> {
+            val l = ArrayList<Item>()
+            groups[name] = Pair(hint, l)
+            return l
+        }
+        fun add(l: ArrayList<Item>, title: String, value: String, hint: String, run: () -> Unit) {
+            l.add(Item(title, value, hint) { act(title) { run() } })
+        }
+
+        val look = g("外觀", "配色、字級、語言與應用頁排版")
+        add(look, "主題", Theme.NAMES[themeIndex()], "12 套配色", { showThemePicker() })
+        add(look, "介面縮放", scaleName(), "整體大小", { showScalePicker() })
+        add(look, "語言", langName(), "繁中 · 简中 · English", {
+            pick("介面語言", arrayOf("繁體中文", "简体中文", "English", "跟隨系統"), langPref) { w ->
+                savePref("ui_lang", w)
+                langPref = w
+                langIndex = resolveLang(w)
+                recreate()
+            }
+        })
+        add(look, "每行卡片數", if (prefInt("cols", 0) == 0) "自動" else "${prefInt("cols", 0)} 列", "應用頁密度", {
+            pick("每行卡片數", arrayOf("自動", "5 列", "6 列", "7 列"), colsIndexOf()) { w ->
+                savePref("cols", intArrayOf(0, 5, 6, 7)[w])
+                closeOverlay()
+                rebuildApps()
+                openSettings()
+            }
+        })
+        add(look, "卡片顯示大小", sizeName(), "圖示與文字比例", {
+            pick("卡片顯示大小", arrayOf("小", "標準", "大"), prefInt("card_size", 1)) { w ->
+                savePref("card_size", w)
+                closeOverlay()
+                rebuildApps()
+                openSettings()
+            }
+        })
+        add(look, "聚焦動效", if (prefBool("anim", true)) "開" else "關", "選中時放大回彈", {
+            val now = !prefBool("anim", true)
+            savePref("anim", now)
+            closeOverlay()
+            openSettings()
+            toast(if (now) "聚焦動效已開" else "聚焦動效已關")
+        })
+
+        val apps = g("應用", "啟動分類與安裝前的安全校驗")
+        add(apps, "啟動時分類", prefStr("start_cat", "全部"), "開機先睇邊一類", {
+            val opts = arrayOf("全部", "第三方", "最近", "收藏")
+            val cur = opts.indexOfFirst { it == prefStr("start_cat", "全部") }.let { if (it < 0) 0 else it }
+            pick("啟動時分類", opts, cur) { w ->
+                savePref("start_cat", opts[w])
+                closeOverlay()
+                openSettings()
+            }
+        })
+        add(apps, "安全更新", if (prefBool("safe_update", true)) "開" else "關", "結構／包名／簽名核對", {
+            val now = !prefBool("safe_update", true)
+            savePref("safe_update", now)
+            closeOverlay()
+            openSettings()
+            toast(if (now) "安裝前會核對結構／解析／包名／版本／簽名" else "已關閉安裝前校驗")
+        })
+
+        val upd = g("更新", "GitHub 版本檢查與快取")
+        add(upd, "啟動時自動檢查", if (prefBool("auto_update", true)) "開" else "關", "背景靜默查新版", {
+            val now = !prefBool("auto_update", true)
+            savePref("auto_update", now)
+            closeOverlay()
+            openSettings()
+            toast(if (now) "啟動時會靜默檢查更新" else "已關閉自動檢查")
+        })
+        add(upd, "線上更新", "檢查最新版", "GitHub Release", { checkUpdate() })
+        add(upd, "清理更新快取", updateCacheText(), "刪掉暫存的 zip", { clearUpdateCache() })
+
+        val data = g("備份", "設定檔、應用清單與空間")
+        add(data, "備份設定", "匯出 JSON", "主題／語言／開關", { backupSettings() })
+        add(data, "還原設定", "由 JSON 匯入", "換機或重設後用", { pickSettingsFile() })
+        add(data, "匯出應用清單", "CSV", "名稱／包名／版本", { exportAppsCsv() })
+        add(data, "儲存空間", Ui.readableSize(storeFree) + " 可用", "三段環形明細", { showStorageInfo() })
+
+        val tools = g("工具", "診斷、自檢與說明")
+        add(tools, "設備診斷", "系統 / 記憶體 / 網絡", "可匯出報告", { showDeviceInfo() })
+        add(tools, "功能自檢", if (selfCheckFail < 0) "執行檢查" else if (selfCheckFail == 0) "全部通過" else "$selfCheckFail 項要注意", "逐項測接口", { selfCheck() })
+        add(tools, "問題回報", "崩潰與安裝日誌", "出錯時睇這裡", { showProblemReport() })
+        add(tools, "使用說明", "操作要點", "方向鍵／確定鍵", { showHelp() })
+
+        val about = g("關於", "版本、授權與來源")
+        add(about, "關於", "授權與來源", "MIT · 開源", { showAbout() })
+        add(about, "關閉設定", "返回介面", "或按 BACK", { closeOverlay() })
+
+        // ------------------------------------------------ 右：內容
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        val bodyTitle = label("", 27f, t.textPrimary, true)
+        val bodyHint = label("", 14f, t.textDim)
+        body.addView(bodyTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(bodyHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(3f) })
+        body.addView(vSpace(14f))
+        val scroller = ScrollView(this)
+        scroller.isVerticalScrollBarEnabled = false
+        val gridHost = LinearLayout(this)
+        gridHost.orientation = LinearLayout.VERTICAL
+        scroller.addView(gridHost)
+        body.addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val headRow = LinearLayout(this)
+        headRow.orientation = LinearLayout.HORIZONTAL
+        headRow.gravity = Gravity.CENTER_VERTICAL
+        val badge = label("⚙", 34f, t.accent, true)
+        badge.gravity = Gravity.CENTER
+        badge.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x1A), 16f, tint(t.accent, 0x55), 1f))
+        headRow.addView(badge, LinearLayout.LayoutParams(s(72f), s(72f)))
+        headRow.addView(View(this), LinearLayout.LayoutParams(s(16f), 1))
+        nav.addView(headRow, LinearLayout.LayoutParams(MATCH_PARENT, s(72f)))
+        nav.addView(vSpace(18f))
+
+        val navRows = ArrayList<LinearLayout>()
+        val navBars = ArrayList<View>()
+        val navLabels = ArrayList<TextView>()
+        val names = groups.keys.toList()
+
+        var render: (Int) -> Unit = { }
+
+        for ((i, name) in names.withIndex()) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.isFocusable = true
+            row.setPadding(s(12f), 0, s(12f), 0)
+            val bar = View(this)
+            bar.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 2f, 0, 0f))
+            bar.visibility = View.INVISIBLE
+            row.addView(bar, LinearLayout.LayoutParams(s(4f), s(22f)))
+            row.addView(View(this), LinearLayout.LayoutParams(s(12f), 1))
+            val lb = label(name, 18f, t.textSecondary, true)
+            row.addView(lb)
+            focusFocus(row, 1.02f, false)
+            row.setOnClickListener { act(name) { render(i) } }
+            navRows.add(row)
+            navBars.add(bar)
+            navLabels.add(lb)
+            nav.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(50f)).apply { topMargin = s(6f) })
+        }
+
+        nav.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val foot = label("方向鍵選擇 · 確定鍵進入", 13f, t.textDim)
+        nav.addView(foot)
+
+        render = render@{ idx ->
+            val name = names[idx]
+            val entry = groups[name] ?: return@render
+            bodyTitle.text = name
+            bodyHint.text = entry.first
+            for (i in navRows.indices) {
+                val on = i == idx
+                navBars[i].visibility = if (on) View.VISIBLE else View.INVISIBLE
+                navLabels[i].setTextColor(if (on) t.accent else t.textSecondary)
+                navRows[i].setBackgroundDrawable(
+                    if (on) Shapes.roundRect(this, tint(t.accent, 0x14), 12f, 0, 0f)
+                    else Shapes.cardSelector4(this, t)
+                )
+            }
+            gridHost.removeAllViews()
+            val items = entry.second
+            var first: View? = null
+            var i = 0
+            while (i < items.size) {
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                for (c in 0 until 2) {
+                    val idx2 = i + c
+                    if (idx2 < items.size) {
+                        val it0 = items[idx2]
+                        val card = settingCard(it0.title, it0.value, it0.hint) { it0.run() }
+                        if (first == null) first = card
+                        row.addView(card, LinearLayout.LayoutParams(0, s(104f), 1f).apply {
+                            if (c == 1) leftMargin = s(14f)
+                        })
+                    } else {
+                        row.addView(View(this), LinearLayout.LayoutParams(0, s(104f), 1f).apply {
+                            if (c == 1) leftMargin = s(14f)
+                        })
+                    }
+                }
+                gridHost.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(104f)).apply {
+                    if (i > 0) topMargin = s(14f)
+                })
+                i += 2
+            }
+            first?.requestFocus()
+        }
+
+        // v9.9.15：之前多包了一層 bodyWrap，右欄用 (0, MATCH_PARENT, weight) 塞進「垂直」容器，
+        // 垂直容器只認高度權重，闊度 0 就一直線都冇 —— 設定頁看起來就是「壞咗」。
+        // 現在右欄直接放進 shell（水平容器），闊度用權重分配，高度食滿。
+        shell.addView(nav, LinearLayout.LayoutParams(s(300f), MATCH_PARENT))
+        shell.addView(View(this), LinearLayout.LayoutParams(1, MATCH_PARENT).apply { leftMargin = s(18f) })
+        shell.addView(
+            body,
+            LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = s(18f) }
+        )
+
+        ov.addView(shell, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
+            setMargins(s(26f), s(22f), s(26f), s(22f))
+        })
+        showLayer(ov, "settings")
+        render(0)
+        navRows.firstOrNull()?.requestFocus()
+    }
+
+    /** 設定頁的卡片（右邊兩欄）。 */
+    private fun settingCard(title: String, value: String, hint: String, onClick: () -> Unit): View {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.isFocusable = true
+        card.setBackgroundDrawable(Shapes.cardSelector4(this, t))
+        card.setPadding(s(20f), s(12f), s(20f), s(12f))
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.addView(label(title, 18f, t.textPrimary, true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        card.addView(vSpace(4f))
+        val v = label(value, 16f, t.accent, true)
+        v.maxLines = 1
+        v.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val h = label(hint, 13f, t.textDim)
+        h.maxLines = 1
+        h.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(2f) })
+        focusFocus(card, 1.03f, false)
+        card.setOnClickListener { onClick() }
+        return card
+    }
+
+    private fun settingRow(title: String, value: String, onClick: () -> Unit): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.isFocusable = true
+        row.setBackgroundDrawable(Shapes.cardSelector4(this, t))
+        row.setPadding(s(20f), 0, s(20f), 0)
+        row.addView(label(title, 18f, t.textPrimary, true))
+        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val v = label(value, 16f, t.accent)
+        v.maxLines = 1
+        v.ellipsize = android.text.TextUtils.TruncateAt.END
+        row.addView(v)
+        row.addView(label(" ›", 22f, t.textDim, true))
+        focusFocus(row, 1.01f, false)
+        row.setOnClickListener { onClick() }
+        return row
+    }
+
+    private fun showInfoPanel(title: String, body: String) {
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+
+        val card = panel()
+        card.setPadding(s(26f), s(22f), s(26f), s(22f))
+        card.addView(label(title, 25f, t.textPrimary, true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        card.addView(vSpace(12f))
+        val sv = ScrollView(this)
+        val tv = label(body, 16f, t.textSecondary)
+        tv.setLineSpacing(s(5f).toFloat(), 1f)
+        sv.addView(tv)
+        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val close = button("關閉", 19f, true)
+        close.setOnClickListener { act("關閉") { closeOverlay() } }
+        card.addView(close, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(12f) })
+
+        box.addView(card, FrameLayout.LayoutParams(s(840f), s(700f)).apply { gravity = Gravity.CENTER })
+        showLayer(box, "info")
+        close.requestFocus()
+    }
+
+    private fun themeIndex(): Int {
+        val i = try { getSharedPreferences("appmgr", MODE_PRIVATE).getInt("theme_index", 3) }
+        catch (ignored: Throwable) { 3 }
+        return if (i < 0 || i >= Theme.count()) 3 else i
+    }
+
+    private fun scaleName(): String = when (UiScale.index(this)) {
+        UiScale.SMALL -> "小"
+        UiScale.NORMAL -> "標準"
+        UiScale.LARGE -> "大"
+        UiScale.OFF -> "關閉"
+        else -> "自動"
+    }
+
+    private fun showThemePicker() {
+        val cur = themeIndex()
+        AlertDialog.Builder(this)
+            .setTitle(z("主題"))
+            .setSingleChoiceItems(Theme.NAMES, cur) { d, which ->
+                d.dismiss()
+                try { getSharedPreferences("appmgr", MODE_PRIVATE).edit().putInt("theme_index", which).apply() }
+                catch (ignored: Throwable) { }
+                recreate()
+            }
+            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    private fun showScalePicker() {
+        val names = arrayOf("自動", "小", "標準", "大", "關閉")
+        val values = intArrayOf(UiScale.AUTO, UiScale.SMALL, UiScale.NORMAL, UiScale.LARGE, UiScale.OFF)
+        val cur = values.indexOfFirst { it == UiScale.index(this) }.let { if (it < 0) 0 else it }
+        AlertDialog.Builder(this)
+            .setTitle(z("介面縮放"))
+            .setSingleChoiceItems(names.map { z(it) }.toTypedArray(), cur) { d, which ->
+                d.dismiss()
+                UiScale.save(this, values[which])
+                recreate()
+            }
+            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    /** 通用單選（設定用）。 */
+    private fun pick(title: String, options: Array<String>, cur: Int, onPick: (Int) -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(z(title))
+            .setSingleChoiceItems(options.map { z(it) }.toTypedArray(), cur) { d, which ->
+                d.dismiss()
+                onPick(which)
+            }
+            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    private fun colsIndexOf(): Int = when (prefInt("cols", 0)) {
+        5 -> 1
+        6 -> 2
+        7 -> 3
+        else -> 0
+    }
+
+    private fun sizeName(): String = when (prefInt("card_size", 1)) {
+        0 -> "小"
+        2 -> "大"
+        else -> "標準"
+    }
+
+    private fun rebuildApps() {
+        views[2] = null
+        if (tabIndex == 2) selectTab(2)
+    }
+
+    private fun dirBytes(f: File?): Long = try {
+        if (f == null || !f.exists()) 0L else Cleaner.sizeOf(f)
+    } catch (e: Throwable) { 0L }
+
+    private fun showStorageInfo() {
+        val cache = dirBytes(cacheDir)
+        var upd = 0L
+        try {
+            val fs = cacheDir.listFiles()
+            if (fs != null) for (f in fs) if (f.name.startsWith("update")) upd += f.length()
+        } catch (ignored: Throwable) { }
+        val push = dirBytes(File(cacheDir, "push"))
+        val backup = try {
+            dirBytes(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AppManagerTV/backup"))
+        } catch (e: Throwable) { 0L }
+        val appBytes = apps.sumOf { it.size }
+        val total = Math.max(1L, storeTotal)
+        val free = Math.max(0L, storeFree)
+        val used = Math.max(0L, total - free)
+        val appsPart = Math.min(appBytes, used)
+        val other = Math.max(0L, used - appsPart)
+
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+        val card = panel()
+        card.setPadding(s(28f), s(22f), s(28f), s(22f))
+        card.addView(label("儲存空間", 25f, t.textPrimary, true))
+        card.addView(vSpace(10f))
+
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.HORIZONTAL
+
+        val ringBox = FrameLayout(this)
+        val ring = RingView(
+            this,
+            floatArrayOf(appsPart.toFloat() / total, other.toFloat() / total, free.toFloat() / total),
+            intArrayOf(t.accent, tint(t.accent, 0x88), tint(t.textDim, 0x33)),
+            Ui.readableSize(free),
+            "可用",
+            s(26f).toFloat(),
+            t.textPrimary,
+            t.textDim
+        )
+        ringBox.addView(ring, FrameLayout.LayoutParams(s(210f), s(210f)))
+        body.addView(ringBox, LinearLayout.LayoutParams(s(220f), s(220f)))
+
+        val legend = LinearLayout(this)
+        legend.orientation = LinearLayout.VERTICAL
+        legend.setPadding(s(18f), s(6f), 0, 0)
+        legend.addView(legendLine(t.accent, "應用程式", Ui.readableSize(appsPart) + " · " + pct(appsPart, total)))
+        legend.addView(legendLine(tint(t.accent, 0x88), "其他已用", Ui.readableSize(other) + " · " + pct(other, total)))
+        legend.addView(legendLine(tint(t.textDim, 0x33), "剩餘", Ui.readableSize(free) + " · " + pct(free, total)))
+        legend.addView(vSpace(12f))
+        legend.addView(label("共 " + Ui.readableSize(total) + " · 已用 " + Ui.readableSize(used), 16f, t.textSecondary))
+        legend.addView(vSpace(6f))
+        legend.addView(label("本應用快取 " + Ui.readableSize(cache) + " · 更新暫存 " + (if (upd > 0) Ui.readableSize(upd) else "無"), 15f, t.textDim))
+        legend.addView(label("推送殘留 " + Ui.readableSize(push) + " · APK 備份 " + (if (backup > 0) Ui.readableSize(backup) else "無"), 15f, t.textDim))
+        body.addView(legend, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        card.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, s(214f)))
+
+        card.addView(vSpace(10f))
+        card.addView(hLine())
+        card.addView(label("佔用最大的 " + Math.min(8, apps.size) + " 個應用（APK 本體）", 16f, t.textDim))
+        card.addView(vSpace(6f))
+        val top = LinearLayout(this)
+        top.orientation = LinearLayout.VERTICAL
+        var i = 0
+        for (e in apps.sortedByDescending { it.size }.take(8)) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            val nm = label(e.label, 16f, t.textPrimary)
+            nm.maxLines = 1
+            nm.ellipsize = android.text.TextUtils.TruncateAt.END
+            row.addView(nm, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(label(Ui.readableSize(e.size), 16f, t.textSecondary, true))
+            top.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(30f)).apply { if (i > 0) topMargin = s(2f) })
+            i++
+        }
+        card.addView(top)
+        card.addView(vSpace(10f))
+
+        val close = button("關閉", 19f, true)
+        close.setOnClickListener { act("關閉") { closeOverlay() } }
+        card.addView(close, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)))
+
+        box.addView(card, FrameLayout.LayoutParams(s(880f), WRAP_CONTENT).apply { gravity = Gravity.CENTER })
+        showLayer(box, "info")
+        close.requestFocus()
+    }
+
+    private fun pct(part: Long, total: Long): String {
+        val p = if (total <= 0) 0 else Math.round(part * 1000.0 / total) / 10.0
+        return p.toString() + "%"
+    }
+
+    private fun legendLine(color: Int, name: String, value: String): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val dot = View(this)
+        dot.setBackgroundDrawable(Shapes.roundRect(this, color, 5f, 0, 0f))
+        row.addView(dot, LinearLayout.LayoutParams(s(12f), s(12f)))
+        val nm = label(name, 16f, t.textPrimary, true)
+        row.addView(nm, LinearLayout.LayoutParams(s(88f), WRAP_CONTENT).apply { leftMargin = s(8f) })
+        val v = label(value, 15f, t.textSecondary)
+        v.maxLines = 1
+        v.ellipsize = android.text.TextUtils.TruncateAt.END
+        row.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, s(30f))
+        return row
+    }
+
+    /** 自繪環形圖：三段比例 + 中心大字（唔用第三方庫）。 */
+    private class RingView(
+        ctx: android.content.Context,
+        private val parts: FloatArray,
+        private val colors: IntArray,
+        private val centerTop: String,
+        private val centerSub: String,
+        private val stroke: Float,
+        private val textColor: Int,
+        private val subColor: Int
+    ) : View(ctx) {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val r = Math.min(w, h) / 2f - stroke
+            val cx = w / 2f
+            val cy = h / 2f
+
+            p.reset()
+            p.isAntiAlias = true
+            p.style = android.graphics.Paint.Style.STROKE
+            p.strokeWidth = stroke
+            p.color = 0x1A808080
+            canvas.drawCircle(cx, cy, r, p)
+
+            p.strokeCap = android.graphics.Paint.Cap.BUTT
+            var start = -90f
+            for (i in parts.indices) {
+                val sweep = 360f * parts[i].coerceAtLeast(0f)
+                if (sweep <= 0.3f) { start += sweep; continue }
+                p.color = if (i < colors.size) colors[i] else 0x33808080
+                canvas.drawArc(cx - r, cy - r, cx + r, cy + r, start, Math.max(0.5f, sweep - 1.5f), false, p)
+                start += sweep
+            }
+
+            p.style = android.graphics.Paint.Style.FILL
+            p.textAlign = android.graphics.Paint.Align.CENTER
+            p.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            p.color = textColor
+            p.textSize = stroke * 0.78f
+            canvas.drawText(centerTop, cx, cy + stroke * 0.12f, p)
+            p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            p.color = subColor
+            p.textSize = stroke * 0.46f
+            canvas.drawText(centerSub, cx, cy + stroke * 0.72f, p)
+        }
+    }
+
+    // ------------------------------------------------------------------ 更新
+
+    private fun updateCacheText(): String {
+        var bytes = 0L
+        try {
+            val fs = cacheDir.listFiles()
+            if (fs != null) for (f in fs) if (f.name.startsWith("update")) bytes += f.length()
+        } catch (ignored: Throwable) { }
+        return Ui.readableSize(bytes)
+    }
+
+    private fun clearUpdateCache() {
+        var n = 0
+        try {
+            val fs = cacheDir.listFiles()
+            if (fs != null) for (f in fs) {
+                if (f.name.startsWith("update") && f.isFile) { if (f.delete()) n++ }
+            }
+        } catch (ignored: Throwable) { }
+        toast("已清除 $n 個更新快取檔（${updateCacheText()}）")
+    }
+
+    private fun checkUpdate() = checkUpdate(true)
+
+    private fun checkUpdate(force: Boolean) {
+        if (updBusy) { if (force) toast("更新檢查或下載仍在進行"); return }
+        updBusy = true
+        updCancel = false
+        var dlg: AlertDialog? = null
+        if (force) {
+            dlg = AlertDialog.Builder(this)
+                .setTitle(z("線上更新"))
+                .setMessage(z("正在檢查 GitHub 最新版本…"))
+                .setNegativeButton(z("取消")) { d, _ -> updCancel = true; d.dismiss() }
+                .setCancelable(false)
+                .show()
+        }
+        Thread({
+            try {
+                val rel = Updater.fetch(this, force)
+                val cur = appVersionName()
+                if (Updater.compareVersion(rel.version, cur) <= 0) {
+                    ui { dlg?.dismiss(); updBusy = false; if (force) toast("已是最新版本 v$cur") }
+                    return@Thread
+                }
+                if (!rel.hasApk()) {
+                    ui { dlg?.dismiss(); updBusy = false; if (force) toast("最新版 v${rel.version} 冇附 APK 資產") }
+                    return@Thread
+                }
+                val r = rel
+                ui {
+                    dlg?.dismiss()
+                    updBusy = false
+                    if (force) showUpdateFound(r, cur) else {
+                        toast("發現新版本 v${r.version} · 設定 → 線上更新")
+                        try { InstallLog.add(this, "update", "自動檢查發現 v${r.version}") } catch (ignored: Throwable) { }
+                    }
+                }
+            } catch (e: Throwable) {
+                val msg = e.message ?: e.javaClass.simpleName
+                ui {
+                    dlg?.dismiss()
+                    updBusy = false
+                    if (force) toast("更新失敗：$msg")
+                }
+            }
+        }, "update-check").start()
+    }
+
+    private fun showUpdateFound(rel: Updater.Release, cur: String) {
+        val notes = Updater.cleanNotes(rel.notes)
+        val body = "目前 v$cur  →  最新 v${rel.version}\n\n" +
+            if (notes.isEmpty()) "（這個 release 沒有填說明）" else notes.take(1200)
+        AlertDialog.Builder(this)
+            .setTitle(z("發現新版本 v${rel.version}"))
+            .setMessage(z(body))
+            .setPositiveButton(z("下載並安裝")) { d, _ -> d.dismiss(); downloadAndInstall(rel) }
+            .setNeutralButton(z("Release 頁")) { d, _ -> d.dismiss(); openReleasePage() }
+            .setNegativeButton(z("稍後")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    private fun openReleasePage() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/benchan5110/AppManagerTV/releases/latest")))
+        } catch (e: Throwable) {
+            toast("開唔到瀏覽器")
+        }
+    }
+
+    private fun downloadAndInstall(rel: Updater.Release) {
+        if (updBusy) { toast("已經在下載"); return }
+        updBusy = true
+        updCancel = false
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(z("下載 v${rel.version}"))
+            .setMessage(z("開始下載…"))
+            .setNegativeButton(z("取消")) { d, _ -> updCancel = true; d.dismiss() }
+            .setCancelable(false)
+            .show()
+        Thread({
+            try {
+                val target = File(cacheDir, "update-${rel.version}.apk")
+                if (target.exists()) target.delete()
+                val started = System.currentTimeMillis()
+                Updater.download(rel, target, { pct, done, total ->
+                    val sec = Math.max(1L, (System.currentTimeMillis() - started) / 1000L)
+                    val speed = done / sec
+                    ui {
+                        dlg.setMessage(z(
+                            (if (pct >= 0) "下載中 $pct%\n" else "下載中\n") +
+                                "${Ui.readableSize(done)} / ${Ui.readableSize(total)}" +
+                                "\n${Ui.readableSize(speed)}/s"
+                        ))
+                    }
+                }, { updCancel })
+                Updater.checkZip(target)
+                ui {
+                    dlg.dismiss()
+                    updBusy = false
+                    toast("下載完成，交給系統安裝器")
+                    installApkFile(target)
+                }
+            } catch (e: Throwable) {
+                val msg = e.message ?: e.javaClass.simpleName
+                val cancelled = updCancel
+                ui {
+                    dlg.dismiss()
+                    updBusy = false
+                    if (!cancelled) toast("下載失敗：$msg")
+                }
+            }
+        }, "update-download").start()
+    }
+
+    // ------------------------------------------------------------------ 備份 / 診斷 / 說明
+
+    private fun backupSettings() {
+        Thread({
+            val r = try { "已匯出：" + SettingsBackup.exportSettings(this) }
+            catch (e: Throwable) { "匯出失敗：" + (e.message ?: e.javaClass.simpleName) }
+            ui { toast(r) }
+        }, "backup").start()
+    }
+
+    private fun pickSettingsFile() {
+        try {
+            val i = Intent(Intent.ACTION_GET_CONTENT)
+            i.type = "application/json"
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            startActivityForResult(Intent.createChooser(i, "選擇設定備份"), REQ_RESTORE)
+        } catch (e: Throwable) {
+            toast("呢部機冇檔案選擇器")
+        }
+    }
+
+    private fun exportAppsCsv() {
+        val copy = apps
+        if (copy.isEmpty()) { toast("清單未載入，請等一會再試"); return }
+        Thread({
+            val r = try { "已匯出：" + SettingsBackup.exportAppsCsv(this, copy) }
+            catch (e: Throwable) { "匯出失敗：" + (e.message ?: e.javaClass.simpleName) }
+            ui { toast(r) }
+        }, "csv").start()
+    }
+
+    private fun showDeviceInfo() {
+        val sb = StringBuilder()
+        sb.append("機型：").append(android.os.Build.MODEL ?: "—").append('\n')
+        sb.append("品牌：").append(android.os.Build.MANUFACTURER ?: "—").append('\n')
+        sb.append("系統：Android ").append(android.os.Build.VERSION.RELEASE)
+            .append("（API ").append(android.os.Build.VERSION.SDK_INT).append("）\n")
+        val dm = resources.displayMetrics
+        sb.append("螢幕：").append(dm.widthPixels).append("×").append(dm.heightPixels)
+            .append(" · ").append(dm.densityDpi).append(" dpi\n")
+        sb.append("記憶體：可用 ").append(Ui.readableSize(memAvail)).append(" / 共 ").append(Ui.readableSize(memTotal)).append('\n')
+        sb.append("儲存：剩 ").append(Ui.readableSize(storeFree)).append(" / 共 ").append(Ui.readableSize(storeTotal)).append('\n')
+        sb.append("區域網絡：").append(localIp() ?: "未連網").append('\n')
+        sb.append("已安裝應用：").append(apps.size).append(" 個（第三方 ")
+            .append(apps.count { !it.system }).append("）\n")
+        sb.append("預設桌面：").append(tvHome?.text ?: "—").append('\n')
+        sb.append("套件：").append(packageName).append('\n')
+        sb.append("版本：").append(appVersionName())
+        if (lastProblem.isNotEmpty()) sb.append("\n最近問題：").append(lastProblem)
+
+        // v9.9.13：補回舊版「一鍵匯出 txt」
+        val body = sb.toString()
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+        val card = panel()
+        card.setPadding(s(26f), s(22f), s(26f), s(22f))
+        card.addView(label("設備診斷", 25f, t.textPrimary, true))
+        card.addView(vSpace(12f))
+        val sv = ScrollView(this)
+        val tv = label(body, 16f, t.textSecondary)
+        tv.setLineSpacing(s(5f).toFloat(), 1f)
+        sv.addView(tv)
+        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val bExp = button("匯出報告", 19f)
+        bExp.setOnClickListener {
+            act("匯出報告") {
+                val ctx = this@DemoShell
+                Thread {
+                    val p = try {
+                        "已匯出：" + SettingsBackup.exportText(
+                            ctx, "device-report-" + System.currentTimeMillis() + ".txt", body, "text/plain")
+                    } catch (e: Throwable) {
+                        "匯出失敗：" + (e.message ?: e.javaClass.simpleName)
+                    }
+                    ui { toast(p) }
+                }.start()
+            }
+        }
+        val bClose = button("關閉", 19f, true)
+        bClose.setOnClickListener { act("關閉") { closeOverlay() } }
+        row.addView(bExp, LinearLayout.LayoutParams(0, s(48f), 1f))
+        row.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
+        card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(12f) })
+
+        box.addView(card, FrameLayout.LayoutParams(s(880f), s(660f)).apply { gravity = Gravity.CENTER })
+        showLayer(box, "info")
+        bClose.requestFocus()
+    }
+
+    private var selfCheckFail = -1
+
+    private fun selfCheck() {
+        val lines = ArrayList<String>()
+        var fail = 0
+        fun line(ok: Boolean, text: String) {
+            if (!ok) fail++
+            lines.add((if (ok) "✓ " else "✗ ") + text)
+        }
+        line(true, "介面版本 v${appVersionName()}")
+        line(apps.isNotEmpty(), "已讀到 ${apps.size} 個可開啟應用" + (if (apps.isEmpty() && appsError != null) "（${appsError}）" else ""))
+        line(if (android.os.Build.VERSION.SDK_INT >= 30)
+            try { Environment.isExternalStorageManager() } catch (e: Throwable) { false } else true,
+            "全部檔案存取權限（掃描 APK 需要）")
+        line(canInstallApk(), "「安裝未知應用」已授權")
+        line(pushCenter?.isRunning() == true, "推送服務運行中")
+        val crash = crashLogFile()
+        line(crash == null || crash.length() == 0L, "冇未處理崩潰記錄" + (if (crash != null) "（${crash.length()} B）" else ""))
+        line(storeTotal > 0, "儲存讀數正常（${Ui.readableSize(storeFree)} 可用）")
+        selfCheckFail = fail
+        showInfoPanel("功能自檢 · " + if (fail == 0) "全部通過" else "$fail 項要注意", lines.joinToString("\n"))
+    }
+
+    private fun crashLogFile(): File? {
+        return try {
+            val d = getExternalFilesDir(null) ?: filesDir
+            val f = File(d, "crash_log.txt")
+            if (f.isFile) f else null
+        } catch (e: Throwable) { null }
+    }
+
+    private fun showProblemReport() {
+        val sb = StringBuilder()
+        sb.append("最近問題：").append(if (lastProblem.isEmpty()) "（今次執行未見錯誤）" else lastProblem).append("\n\n")
+        val crash = crashLogFile()
+        if (crash == null) sb.append("崩潰日誌：冇（即係冇崩過）\n")
+        else {
+            sb.append("崩潰日誌：").append(crash.absolutePath).append("（").append(crash.length()).append(" B）\n")
+            try {
+                val text = crash.readText()
+                sb.append(text.takeLast(1800)).append('\n')
+            } catch (e: Throwable) { sb.append("讀唔到：").append(e.message).append('\n') }
+        }
+        val tail = try { InstallLog.tail(this, 25) } catch (e: Throwable) { "" }
+        if (tail.isNotEmpty()) { sb.append("\n安裝日誌（最近）：\n").append(tail) }
+        val body = sb.toString()
+
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+        val card = panel()
+        card.setPadding(s(26f), s(22f), s(26f), s(22f))
+        card.addView(label("問題回報", 25f, t.textPrimary, true))
+        card.addView(vSpace(10f))
+        val sv = ScrollView(this)
+        val tv = label(body, 14f, t.textSecondary)
+        tv.setLineSpacing(s(4f).toFloat(), 1f)
+        sv.addView(tv)
+        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val exp = button("匯出報告", 18f, true)
+        exp.setOnClickListener {
+            act("匯出報告") {
+                Thread({
+                    val p = try {
+                        SettingsBackup.exportText(this, "AppManagerTV-report.txt", body, "text/plain")
+                    } catch (e: Throwable) { "失敗：" + e.message }
+                    ui { toast("已匯出：$p") }
+                }, "report").start()
+            }
+        }
+        val clr = button("清除崩潰記錄", 18f)
+        clr.setOnClickListener {
+            act("清除崩潰") {
+                crashLogFile()?.delete()
+                try { InstallLog.clear(this) } catch (ignored: Throwable) { }
+                toast("已清除崩潰與安裝日誌")
+                lastProblem = ""
+            }
+        }
+        val close = button("關閉", 18f)
+        close.setOnClickListener { act("關閉") { closeOverlay() } }
+        row.addView(exp, LinearLayout.LayoutParams(0, s(46f), 1f))
+        row.addView(clr, LinearLayout.LayoutParams(0, s(46f), 1f).apply { leftMargin = s(10f) })
+        row.addView(close, LinearLayout.LayoutParams(0, s(46f), 1f).apply { leftMargin = s(10f) })
+        card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)).apply { topMargin = s(12f) })
+
+        box.addView(card, FrameLayout.LayoutParams(s(980f), s(720f)).apply { gravity = Gravity.CENTER })
+        showLayer(box, "report")
+        exp.requestFocus()
+    }
+
+    private fun showHelp() {
+        val text = """
+            遙控操作
+            · 方向鍵移動焦點，確定鍵（OK）進入，返回鍵退一層
+            · MENU 鍵 = 開／關設定
+
+            首頁
+            · 一鍵加速：結束第三方後台進程再回收記憶體
+            · 另外五格都是入口，直接跳到對應分頁
+
+            清理
+            · 掃描本應用快取、推送殘留、縮圖、舊安裝包
+            · 勾選後按「清理所選」真刪，會報實際釋放量
+
+            應用
+            · 全部／第三方／系統／已停用 即時篩選，可搜尋、可按名稱／大小／安裝時間排序
+            · 確定鍵＝詳情：打開、應用資訊、備份 APK、強制停止、權限清單、卸載
+            · 「多選」可批量卸載（逐個系統確認）或批量備份 APK
+
+            安裝 APK
+            · 頂欄「安裝 APK」：掃描裝置、檔案選擇、全部檔案權限
+            · 亦可由「推送」用手機上傳
+
+            桌面
+            · 列出已安裝桌面，可設預設、打開、清除目前預設
+
+            推送
+            · 手機同一個 Wi-Fi，掃碼或輸入網址
+            · 上傳 APK 會自動檢查再問你裝唔裝
+            · 上傳圖片會存到 圖片/AppManagerTV
+        """.trimIndent()
+        showInfoPanel("使用說明", text)
+    }
+
+    private fun showAbout() {
+        val sign = try { SafeInstall.signerSha(this, packageName) ?: "—" } catch (ignored: Throwable) { "—" }
+        val text = StringBuilder()
+        text.append("應用管家 TV · v").append(appVersionName()).append('\n')
+        text.append("套件：").append(packageName).append('\n')
+        text.append("簽名 SHA-256：\n").append(sign).append("\n\n")
+        text.append("全部 Kotlin 重寫，免電腦、免 ADB、免 root，只用普通權限。\n")
+        text.append("更新來源：GitHub benchan5110/AppManagerTV")
+        showInfoPanel("關於", text.toString())
+    }
+
+    private fun appVersionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "—"
+    } catch (ignored: Throwable) { "—" }
+
+    // ------------------------------------------------------------------ 底部
+
+    private fun buildBottom(): View {
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        val dot = label("＋", 19f, t.accent, true)
+        bar.addView(dot)
+        tvBottomHint = label("", 14f, t.textDim)
+        tvBottomHint!!.setPadding(s(10f), 0, 0, 0)
+        bar.addView(tvBottomHint!!, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(label("確定鍵進入 · 返回鍵退一層 · MENU 開設定", 13f, t.textDim))
+        paintBottomHint()
+        return bar
+    }
+
+    private fun paintBottomHint() {
+        val tips = arrayOf(
+            "首頁：六個常用工具，確定鍵即時執行。",
+            "清理：掃描快取、推送殘留、縮圖、舊安裝包，勾選後真刪。",
+            "應用：篩選／搜尋／排序／詳情／批量卸載／批量備份。",
+            "桌面：列已安裝桌面，可設預設或清除目前預設。",
+            "推送：本機 HTTP 服務，掃碼上傳 APK 或圖片。"
+        )
+        tvBottomHint?.text = tips.getOrNull(tabIndex) ?: ""
+    }
+
+    // ------------------------------------------------------------------ 結果回呼
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQ_UNINSTALL -> {
+                uninstallDone++
+                nextUninstall()
+            }
+            REQ_PICK_APK -> {
+                val uri = data?.data
+                if (uri == null) { toast("冇揀到檔案"); return }
+                Thread {
+                    val dst = File(cacheDir, "picked-${System.currentTimeMillis()}.apk")
+                    var ok = false
+                    try {
+                        val ins = contentResolver.openInputStream(uri)
+                        if (ins != null) {
+                            val out = FileOutputStream(dst)
+                            try {
+                                val buf = ByteArray(64 * 1024)
+                                while (true) {
+                                    val r = ins.read(buf)
+                                    if (r <= 0) break
+                                    out.write(buf, 0, r)
+                                }
+                                ok = true
+                            } finally {
+                                try { out.close() } catch (ignored: Throwable) { }
+                                try { ins.close() } catch (ignored: Throwable) { }
+                            }
+                        }
+                    } catch (e: Throwable) { ok = false }
+                    val good = ok && dst.isFile && dst.length() > 0
+                    ui {
+                        if (good) {
+                            val r = try { SafeInstall.inspectAny(this, dst) } catch (e: Throwable) { null }
+                            if (r != null && r.code != SafeInstall.OK) {
+                                toast("安裝包檢查唔過：${r.detail ?: "解析不到"}")
+                            } else {
+                                toast("已收到安裝包，交系統安裝器")
+                                installApkFile(dst)
+                            }
+                        } else toast("讀取檔案失敗")
+                    }
+                }.start()
+            }
+            REQ_RESTORE -> {
+                val uri = data?.data
+                if (uri == null) { toast("冇揀到備份檔"); return }
+                Thread {
+                    val r = try {
+                        val ins = contentResolver.openInputStream(uri)
+                        if (ins == null) "開唔到檔案" else {
+                            val n = SettingsBackup.importSettings(this, ins)
+                            try { ins.close() } catch (ignored: Throwable) { }
+                            "已還原 $n 項設定"
+                        }
+                    } catch (e: Throwable) { "還原失敗：" + (e.message ?: e.javaClass.simpleName) }
+                    ui { toast(r) }
+                }.start()
+            }
+        }
+    }
+
+    private companion object {
+        const val REQ_PICK_APK = 901
+        const val REQ_UNINSTALL = 902
+        const val REQ_RESTORE = 903
+        const val REQ_READ_STORAGE = 904
+
+        /** 繁→簡字元表（由本專案 values 與 values-zh-rCN 逐字比對產生，已剔除對錯不成立的條目）。 */
+        val T2S: Map<Char, Char> = mapOf(
+            '並' to '并', '佔' to '占', '來' to '来', '個' to '个', '側' to '侧', '備' to '备',
+            '傳' to '传', '儲' to '储', '內' to '内', '刪' to '删', '動' to '动', '務' to '务',
+            '匯' to '汇', '問' to '问', '啟' to '启', '單' to '单', '圖' to '图', '報' to '报',
+            '壞' to '坏', '夾' to '夹', '實' to '实', '寫' to '写', '尋' to '寻', '對' to '对',
+            '導' to '导', '帶' to '带', '強' to '强', '彈' to '弹', '後' to '后', '態' to '态',
+            '應' to '应', '掃' to '扫', '揀' to '拣', '換' to '换', '損' to '损', '搵' to '找',
+            '擇' to '择', '擋' to '挡', '敗' to '败', '數' to '数', '斷' to '断', '於' to '于',
+            '時' to '时', '暫' to '暂', '會' to '会', '條' to '条', '構' to '构', '標' to '标',
+            '樣' to '样', '機' to '机', '檔' to '档', '檢' to '检', '權' to '权', '沒' to '没',
+            '淨' to '净', '準' to '准', '瀏' to '浏', '為' to '为', '無' to '无', '狀' to '状',
+            '現' to '现', '畫' to '画', '發' to '发', '確' to '确', '碼' to '码', '稱' to '称',
+            '簡' to '简', '簽' to '签', '約' to '约', '級' to '级', '結' to '结', '絕' to '绝',
+            '絡' to '络', '給' to '给', '統' to '统', '經' to '经', '網' to '网', '線' to '线',
+            '縮' to '缩', '總' to '总', '繼' to '继', '續' to '续', '與' to '与', '舊' to '旧',
+            '蓋' to '盖', '號' to '号', '衝' to '冲', '裝' to '装', '裡' to '里', '視' to '视',
+            '覽' to '览', '觀' to '观', '計' to '计', '訊' to '讯', '記' to '记', '設' to '设',
+            '許' to '许', '診' to '诊', '詢' to '询', '試' to '试', '話' to '话', '誌' to '志',
+            '認' to '认', '語' to '语', '誤' to '误', '說' to '说', '請' to '请', '講' to '讲',
+            '證' to '证', '讀' to '读', '資' to '资', '載' to '载', '輸' to '输', '這' to '这',
+            '連' to '连', '進' to '进', '過' to '过', '選' to '选', '還' to '还', '邊' to '边',
+            '錄' to '录', '錯' to '错', '鍵' to '键', '鑰' to '钥', '長' to '长', '閉' to '闭',
+            '開' to '开', '間' to '间', '關' to '关', '階' to '阶', '際' to '际', '隨' to '随',
+            '電' to '电', '頁' to '页', '項' to '项', '預' to '预', '頭' to '头', '題' to '题',
+            '類' to '类', '顯' to '显', '餘' to '余', '驗' to '验', '體' to '体', '麼' to '么',
+            '剛' to '刚', '隻' to '只', '嚟' to '来'
+        )
+    }
+}

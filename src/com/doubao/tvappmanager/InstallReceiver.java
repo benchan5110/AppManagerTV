@@ -27,6 +27,22 @@ public class InstallReceiver extends BroadcastReceiver {
         String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         InstallLog.add(ctx, "result", "STATUS=" + status + (msg == null ? "" : (" · " + msg)));
 
+        // v9.9.14：第三方 session 唔會直接裝，系統會回「等你確認」並附一條 Intent，
+        // 要我們自己起確認頁 —— 唔處理就會靜靜卡住，用戶只見到「冇反應」。
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent go = (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (go != null) {
+                go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    ctx.startActivity(go);
+                    InstallLog.add(ctx, "result", "已起系統安裝確認頁");
+                } catch (Throwable t) {
+                    InstallLog.add(ctx, "result", "起確認頁失敗：" + t.getClass().getSimpleName());
+                }
+            }
+            return;
+        }
+
         if (status == PackageInstaller.STATUS_SUCCESS) {
             // 更新自己時進程通常已被取代，這個 toast 多數看不到；舊機/自裝其他包時才有用
             toast(ctx, ctx.getString(R.string.upd_install_ok));

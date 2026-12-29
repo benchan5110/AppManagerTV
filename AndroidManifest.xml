@@ -41,12 +41,15 @@
         android:largeHeap="true"
         android:theme="@style/AppTheme">
 
+        <!-- v9.9.6：舊介面（MainActivity）已整頁移除，全部功能由 ui2.DemoShell（純 Kotlin）接手。 -->
         <activity
-            android:name=".MainActivity"
+            android:name=".ui2.DemoShell"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode|smallestScreenSize"
             android:exported="true"
+            android:label="@string/app_name"
             android:launchMode="singleTask"
-            android:screenOrientation="landscape">
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

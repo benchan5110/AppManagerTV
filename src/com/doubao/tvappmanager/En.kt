@@ -1,0 +1,540 @@
+package com.doubao.tvappmanager
+
+/**
+ * v9.9.13：英文介面字表（全 Kotlin 常數，冇任何 .java）。
+ *
+ * 由 tools\gen_en.ps1 依 tools\en_exact_*.txt 與 tools\en_frag.txt 生成：
+ * · EXACT 逐條對應完整句子（先試這個，命中率最高、譯文最自然）
+ * · FRAG 逐段對應（應付含變數的組合句，長句優先，避免碎片錯序）
+ * 兩者都不命中時原樣返回，寧可夾中文都不亂譯。
+ */
+object En {
+
+    private val EXACT = HashMap<String, String>().apply {
+        put("等手機上傳…\n\n· 安裝包：收完即時檢查，再問你裝唔裝\n· 圖片：存到 圖片/AppManagerTV，可當壁紙", "Waiting for your phone…\n\n· APK: checked on arrival, then we ask before installing\n· Images: saved to Pictures/AppManagerTV, usable as wallpaper")
+        put("方向鍵移動焦點 · 確定鍵進入\nMENU 開設定（主題 · 縮放 · 更新 · 備份）", "D-pad moves focus · OK to enter\nMENU opens settings (theme · scale · update · backup)")
+        put("已安裝的桌面 · 確定鍵選擇操作（改預設會跳系統頁面確認）", "Installed launchers · press OK to act (changing default opens the system page)")
+        put("推送：本機 HTTP 服務，掃碼上傳 APK 或圖片。", "Push: a local HTTP service — scan the code to upload an APK or image.")
+        put("清理：掃描快取、推送殘留、縮圖、舊安裝包，勾選後真刪。", "Clean: scans cache, push leftovers, thumbnails and old installers; tick then delete.")
+        put("桌面：列已安裝桌面，可設預設或清除目前預設。", "Launchers: list installed launchers, set default or clear the current default.")
+        put("手機同一個 Wi-Fi，掃碼或直接輸入上面地址。", "Same Wi-Fi as the TV. Scan the code or type the address above.")
+        put("請先允許「安裝未知應用」，授權後返回會自動續裝", "Allow \"install unknown apps\" first; it resumes automatically when you come back")
+        put("未開「所有檔案存取」，下載夾的安裝包掃唔到", "\"All files access\" is off, so installers in Downloads cannot be scanned")
+        put("系統唔允許直接清除，請用右邊的系統桌面設定", "The system blocks clearing it directly — use the system launcher settings")
+        put("⚠ 此檔不是有效的 APK（讀不到包名）", "⚠ Not a valid APK (package name unreadable)")
+        put("安裝前會核對結構／解析／包名／版本／簽名", "Before installing it verifies structure / parse / package / version / signature")
+        put("目前冇搵到可以清嘅垃圾，部電視幾乾淨。", "Nothing to clean right now — the TV is pretty tidy.")
+        put("全部檔案存取權限（掃描 APK 需要）", "All files access (needed to scan APKs)")
+        put("會逐個彈系統確認，全部確認完才完成。", "Each app gets a system confirmation; it finishes when all are confirmed.")
+        put("安全校驗失敗：讀唔到檔案，已停止安裝", "Safety check failed: cannot read the file, install stopped")
+        put("（這個 release 沒有填說明）", "(this release has no notes)")
+        put("首頁：六個常用工具，確定鍵即時執行。", "Home: six everyday tools, OK runs them instantly.")
+        put("上傳 APK 會先檢查再問你裝唔裝", "Uploaded APKs are checked first, then we ask before installing")
+        put("開唔到系統安裝器，可能被機型封鎖", "Cannot open the system installer — this model may block it")
+        put("讀唔到應用清單 · 入去睇原因", "Cannot read the app list · open it to see why")
+        put("應用清單未載入，暫時唔可以加速", "App list not loaded, cannot boost yet")
+        put("崩潰日誌：冇（即係冇崩過）\n", "Crash log: none (never crashed)\n")
+        put("確定鍵進入 · 返回鍵退一層", "OK enters · BACK goes up one level")
+        put("手機掃碼上傳安裝包 / 壁紙", "Scan to send an APK / wallpaper from your phone")
+        put("未授權，下載夾的安裝包掃唔到", "Not granted, so installers in Downloads cannot be scanned")
+        put("結束後台進程 · 回收記憶體", "End background processes · reclaim memory")
+        put("掃描裝置／檔案選擇／手機推送", "Scan device / pick a file / push from phone")
+        put("按「掃描裝置 APK」開始", "Press \"Scan device APKs\" to start")
+        put("呢部機冇提供全部檔案權限頁", "This device has no all-files-access page")
+        put("已收到安裝包，交系統安裝器", "APK received, handing it to the system installer")
+        put("呢部機冇提供預設桌面設定頁", "This device has no default-launcher settings page")
+        put("預設桌面 · 已安裝桌面", "Default launcher · installed launchers")
+        put("呢部機唔支援讀取檔案授權", "This device does not support storage permission")
+        put("清單未載入，請等一會再試", "List not loaded yet, try again in a moment")
+        put("下載完成，交給系統安裝器", "Download finished, handing it to the system installer")
+        put("未知（側載／檔案管理器）", "Unknown (sideload / file manager)")
+        put("安裝包殘留（本應用匯出）", "Leftover installers (exported by this app)")
+        put("更新檢查或下載仍在進行", "An update check or download is still running")
+        put("暫時冇可結束的背景進程", "No background processes to end right now")
+        put("已授權，重新掃描安裝包", "Granted — rescanning installers")
+        put("開唔到系統應用資訊頁", "Cannot open the system app-info page")
+        put("已清除崩潰與安裝日誌", "Crash and install logs cleared")
+        put("系統唔准讀取應用清單", "The system does not allow reading the app list")
+        put("（今次執行未見錯誤）", "(no errors in this run)")
+        put("啟動時會靜默檢查更新", "Checks for updates quietly on launch")
+        put("呢部機冇檔案選擇器", "This device has no file picker")
+        put("打到一半就即時篩選", "Filters as you type")
+        put("沒有偵測到其他桌面", "No other launchers detected")
+        put("正在啟動推送服務…", "Starting the push service…")
+        put("讀唔到目前預設桌面", "Cannot read the current default launcher")
+        put("已關閉安裝前校驗", "Pre-install verification turned off")
+        put("叫唔到系統卸載頁", "Cannot open the system uninstall page")
+        put("冇未處理崩潰記錄", "No unhandled crash records")
+        put("輸入名稱或包名…", "Type a name or package…")
+        put("推送服務運行中", "Push service running")
+        put("開（逐項校驗）", "On (verify each step)")
+        put("已更新系統應用", "Updated system app")
+        put("應用清單未載入", "App list not loaded")
+        put("關（直接安裝）", "Off (install directly)")
+        put("推送服務已停止", "Push service stopped")
+        put("崩潰與安裝日誌", "Crash and install logs")
+        put("已關閉自動檢查", "Auto-check turned off")
+        put("聚焦動效已關", "Focus animation off")
+        put("未選任何應用", "No app selected")
+        put("應用大小排行", "App size ranking")
+        put("系統桌面設定", "System launcher settings")
+        put("清除目前預設", "Clear current default")
+        put("重新整理清單", "Refresh list")
+        put("分頁載入失敗", "Page failed to load")
+        put("設為預設桌面", "Set as default launcher")
+        put("打開這個桌面", "Open this launcher")
+        put("卡片顯示大小", "Card size")
+        put("聚焦動效已開", "Focus animation on")
+        put("清除崩潰記錄", "Clear crash log")
+        put("匯出應用清單", "Export app list")
+        put("安裝包有問題", "Problem with the installer")
+        put("開唔到瀏覽器", "Cannot open a browser")
+        put("讀取檔案失敗", "Failed to read the file")
+        put("備份 APK", "Back up APK")
+        put("選擇設定備份", "Pick a settings backup")
+        put("清理更新快取", "Clear update cache")
+        put("全部檔案權限", "All files access")
+        put("匯出失敗：", "Export failed: ")
+        put("開唔到檔案", "Cannot open the file")
+        put("授權與來源", "Licence and sources")
+        put("下載並安裝", "Download and install")
+        put("儲存：剩 ", "Storage: ")
+        put("開始下載…", "Starting download…")
+        put("崩潰日誌：", "Crash log: ")
+        put("每行卡片數", "Cards per row")
+        put("預設桌面：", "Default launcher: ")
+        put("啟動時分類", "Startup filter")
+        put("冇揀到檔案", "No file picked")
+        put("區域網絡：", "Local network: ")
+        put("已經在下載", "Already downloading")
+        put("最近問題：", "Latest problem: ")
+        put("還原失敗：", "Restore failed: ")
+        put("安裝來源：", "Installed from: ")
+        put("已清除搜尋", "Search cleared")
+        put("設定與關於", "Settings and about")
+        put("第三方應用", "Third-party app")
+        put("資料目錄：", "Data dir: ")
+        put("最後更新：", "Last updated: ")
+        put("檔案唔存在", "File does not exist")
+        put("首次安裝：", "First installed: ")
+        put("搜尋應用", "Search apps")
+        put("清除搜尋", "Clear search")
+        put("取消搜尋", "Cancel search")
+        put("系統應用", "System app")
+        put("最近推送", "Recent pushes")
+        put("強制停止", "Force stop")
+        put("開啟推送", "Start push")
+        put("權限清單", "Permissions")
+        put("其他已用", "Other used")
+        put("應用程式", "Apps")
+        put("返回介面", "Back to UI")
+        put("關閉設定", "Close settings")
+        put("操作要點", "How to use")
+        put("使用說明", "Help")
+        put("問題回報", "Report a problem")
+        put("進階資訊", "Advanced info")
+        put("全部通過", "All passed")
+        put("執行檢查", "Run check")
+        put("功能自檢", "Self-test")
+        put("讀取中…", "Reading…")
+        put("取消多選", "Cancel multi-select")
+        put("批量卸載", "Batch uninstall")
+        put("佔用明細", "Usage details")
+        put("安裝時間", "Installed")
+        put("跟隨系統", "Follow system")
+        put("简体中文", "简体中文")
+        put("繁體中文", "繁體中文")
+        put("應用管家", "App Manager")
+        put("清除崩潰", "Clear crash log")
+        put("匯出報告", "Export report")
+        put("切換分頁", "Switch tab")
+        put("載入中…", "Loading…")
+        put("當前桌面", "Current launcher")
+        put("運行狀態", "Running status")
+        put("常用工具", "Quick tools")
+        put("未知原因", "Unknown reason")
+        put("重新嘗試", "Try again")
+        put("一鍵加速", "One-tap boost")
+        put("垃圾清理", "Junk clean")
+        put("應用管理", "App manager")
+        put("推送中心", "Push centre")
+        put("桌面管理", "Launchers")
+        put("重讀清單", "Reload list")
+        put("已匯出：", "Exported: ")
+        put("批量備份", "Batch backup")
+        put("大小排行", "Size ranking")
+        put("卸載所選", "Uninstall selected")
+        put("備份所選", "Back up selected")
+        put("設備診斷", "Device info")
+        put("應用資訊", "App info")
+        put("儲存空間", "Storage")
+        put("推送開關", "Push switch")
+        put("停止推送", "Stop push")
+        put("重新整理", "Refresh")
+        put("聚焦動效", "Focus animation")
+        put("清除預設", "Clear default")
+        put("點擊操作", "Press to act")
+        put("目前預設", "Current default")
+        put("允許備份", "Backup allowed")
+        put("解析不到", "Cannot parse")
+        put("開啟權限", "Grant access")
+        put("介面語言", "Language")
+        put("垃圾掃描", "Junk scan")
+        put("介面縮放", "UI scale")
+        put("掃描中…", "Scanning…")
+        put("再試一次", "Try again")
+        put("清單係空", "The list is empty")
+        put("重新掃描", "Rescan")
+        put("系統預裝", "Preinstalled")
+        put("桌面設定", "Launcher settings")
+        put("取消收藏", "Remove favourite")
+        put("還原設定", "Restore settings")
+        put("加入多選", "Add to selection")
+        put("備份設定", "Back up settings")
+        put("線上更新", "Online update")
+        put("安全更新", "Safe update")
+        put("包名：", "Package: ")
+        put("版本：", "Version: ")
+        put("機型：", "Model: ")
+        put("旗標：", "Flags: ")
+        put("品牌：", "Brand: ")
+        put("螢幕：", "Screen: ")
+        put("失敗：", "Failed: ")
+        put("新安裝", "New install")
+        put("大小：", "Size: ")
+        put("套件：", "Package: ")
+        put("類型：", "Type: ")
+        put("未連網", "Offline")
+        put("未設定", "Not set")
+        put("簽名：", "Signature: ")
+        put("讀唔到", "Unreadable")
+        put("第三方", "Third-party")
+        put("已停用", "Disabled")
+        put("內存", "RAM")
+        put("儲存", "Storage")
+        put("即時", "Instant")
+        put("系統", "System")
+        put("應用", "Apps")
+        put("品牌", "Brand")
+        put("桌面", "Launcher")
+        put("勾選", "Tick")
+        put("推送", "Push")
+        put("設定", "Settings")
+        put("安裝", "Install")
+        put("全部", "All")
+        put("大小", "Size")
+        put("名稱", "Name")
+        put("收藏", "Favourites")
+        put("最近", "Recent")
+        put("清理", "Clean")
+        put("重試", "Retry")
+        put("搜尋", "Search")
+        put("選檔", "Pick file")
+        put("關閉", "Close")
+        put("卸載", "Uninstall")
+        put("關於", "About")
+        put("權限", "Permissions")
+        put("可用", "Available")
+        put("剩餘", "Free")
+        put("共 ", "Total ")
+        put("打開", "Open")
+        put("正常", "OK")
+        put("狀態", "Status")
+        put("類型", "Type")
+        put("版本", "Version")
+        put("掃描", "Scan")
+        put("標準", "Standard")
+        put("套用", "Apply")
+        put("清除", "Clear")
+        put("完成", "Done")
+        put("開始", "Start")
+        put("主題", "Theme")
+        put("篩選", "Filter")
+        put("重讀", "Reload")
+        put("語言", "Language")
+        put("排序", "Sort")
+        put("多選", "Select")
+        put("自動", "Auto")
+        put("全選", "Select all")
+        put("取消", "Cancel")
+        put("稍後", "Later")
+        put("大堆", "Large heap")
+        put("排行", "Ranking")
+        put("首頁", "Home")
+        put("小", "Small")
+        put("無", "None")
+        put("關", "Off")
+        put("開", "On")
+        put("大", "Large")
+        put("5 列", "5 columns")
+        put("6 列", "6 columns")
+        put("7 列", "7 columns")
+        put("全部 Kotlin 重寫，免電腦、免 ADB、免 root，只用普通權限。\n", "Rewritten entirely in Kotlin. No PC, no ADB, no root — ordinary permissions only.\n")
+        put("更新來源：GitHub benchan5110/AppManagerTV", "Update source: GitHub benchan5110/AppManagerTV")
+        put("冇搵到 APK（可試「全部檔案權限」或用檔案選擇）", "No APK found (try \"All files access\" or pick a file)")
+        put("應用：篩選／搜尋／排序／詳情／批量卸載／批量備份。", "Apps: filter / search / sort / details / batch uninstall / batch backup.")
+        put("確定鍵進入 · 返回鍵退一層 · MENU 開設定", "OK to enter · BACK goes up · MENU opens settings")
+        put("快取 · 安裝包 · 縮圖 · 殘留", "Cache · installers · thumbnails · leftovers")
+        put("正在檢查 GitHub 最新版本…", "Checking GitHub for the latest version…")
+        put("打開 · 備份 · 詳情 · 卸載", "Open · backup · details · uninstall")
+        put("主題 · 縮放 · 更新 · 備份", "Theme · scale · update · backup")
+        put("\n安裝日誌（最近）：\n", "\nInstall log (latest):\n")
+        put("簽名 SHA-256：\n", "Signature SHA-256:\n")
+        put("系統 / 記憶體 / 網絡", "System / RAM / network")
+        put("檢查 GitHub 最新版", "Check GitHub for the latest")
+        put(" 個應用（APK 本體）", " apps (APK itself)")
+        put("「安裝未知應用」已授權", "\"Install unknown apps\" granted")
+        put("系統：Android ", "System: Android ")
+        put("應用管家 TV · v", "App Manager TV · v")
+        put("\n（目前預設桌面）", "\n(current default launcher)")
+        put(" · APK 備份 ", " · APK backup ")
+        put("Release 頁", "Release page")
+        put("下載資料夾的安裝包", "Installers in Downloads")
+        put("由 JSON 匯入", "Import from JSON")
+        put("清理所選（0 B）", "Clean selected (0 B)")
+        put("0 類 · 0 B", "0 groups · 0 B")
+        put("重新讀取應用清單…", "Re-reading the app list…")
+        put("冇選中可清理的項目", "Nothing selected to clean")
+        put("啟動時自動檢查更新", "Check for updates on launch")
+        put(" · 更新暫存 ", " · update cache ")
+        put("掃描裝置 APK", "Scan device APKs")
+        put("讀到 0 個應用", "Read 0 apps")
+        put(" · 已停用\n", " · disabled\n")
+        put("\n最近問題：", "\nLatest problem:")
+        put(" 個（第三方 ", " third-party)")
+        put("功能自檢 · ", "Self-test · ")
+        put("清理所選（—）", "Clean selected (—)")
+        put("記憶體：可用 ", "RAM: ")
+        put("CPU 架構：", "CPU architecture: ")
+        put(", 0)} 列", ", 0)} columns")
+        put("APK 路徑：", "APK path: ")
+        put("匯出 JSON", "Export JSON")
+        put("安裝 APK", "Install APK")
+        put("已安裝應用：", "Installed apps: ")
+        put("選擇 APK", "Pick APK")
+        put("本應用快取 ", "App cache ")
+        put("冇揀到備份檔", "No backup file picked")
+        put("佔用最大的 ", "Largest ")
+        put(" · 已用 ", " · used ")
+        put("已選 0 個", "0 selected")
+        put("開唔到卸載頁", "Cannot open the uninstall page")
+        put(" · 本應用", " · this app")
+        put("推送殘留 ", "Push leftovers ")
+        put(" / 共 ", " / ")
+        put("下載中\n", "Downloading\n")
+        put(" · 佔用", " · usage")
+        put("用檔案選擇", "Pick a file")
+        put("讀唔到：", "Unreadable: ")
+        put(" 可用", " available")
+        put("外觀", "Appearance")
+        put("更新", "Update")
+        put("備份", "Backup")
+        put("工具", "Tools")
+        put("配色、字級、語言與應用頁排版", "Colours, type sizes, language and app grid")
+        put("12 套配色", "12 palettes")
+        put("整體大小", "Overall size")
+        put("應用頁密度", "App grid density")
+        put("圖示與文字比例", "Icon and text ratio")
+        put("選中時放大回彈", "Zooms and bounces when focused")
+        put("啟動分類與安裝前的安全校驗", "Start filter and pre-install checks")
+        put("開機先睇邊一類", "Which filter opens first")
+        put("結構／包名／簽名核對", "Structure / package / signature checks")
+        put("GitHub 版本檢查與快取", "GitHub release check and cache")
+        put("背景靜默查新版", "Silently checks for new builds")
+        put("檢查最新版", "Check the latest build")
+        put("刪掉暫存的 zip", "Delete staged zips")
+        put("設定檔、應用清單與空間", "Settings, app list and storage")
+        put("主題／語言／開關", "Theme / language / toggles")
+        put("換機或重設後用", "For a new box or after a reset")
+        put("名稱／包名／版本", "Name / package / version")
+        put("三段環形明細", "Three-segment ring breakdown")
+        put("診斷、自檢與說明", "Diagnostics, self-check and help")
+        put("可匯出報告", "Can export a report")
+        put("逐項測接口", "Tests every interface")
+        put("出錯時睇這裡", "Look here when something breaks")
+        put("方向鍵／確定鍵", "D-pad / OK key")
+        put("版本、授權與來源", "Version, licence and sources")
+        put("MIT · 開源", "MIT · open source")
+        put("或按 BACK", "or press BACK")
+        put("方向鍵選擇 · 確定鍵進入", "D-pad to move · OK to open")
+        put("改用系統安裝器", "Switching to the system installer")
+    }
+
+    private val FRAG: Array<Array<String>> = arrayOf(
+        arrayOf("ACTION_VIEW 失敗，改 ACTION_INSTALL_PACKAGE 成功", "ACTION_VIEW failed; ACTION_INSTALL_PACKAGE worked"),
+        arrayOf("\n位置：Downloads/AppManagerTV/backup", "\nLocation: Downloads/AppManagerTV/backup"),
+        arrayOf("）→ Downloads/AppManagerTV/backup", ") → Downloads/AppManagerTV/backup"),
+        arrayOf("依 APK 實際佔用排序，前 15 名 · 合計 ", "Sorted by real APK usage, top 15 · total "),
+        arrayOf("sha256 與 Release 報的不符", "sha256 differs from what the release says"),
+        arrayOf("（資產被重建過，改以 APK 自身為準）", "(asset was rebuilt, trusting the APK itself)"),
+        arrayOf(" 的預設桌面（可按 HOME 重新選擇）", " default launcher (press HOME to choose again)"),
+        arrayOf("下載/AppManagerTV · ", "Downloads/AppManagerTV · "),
+        arrayOf(" 冇可開啟的入口（多數係系統元件）", " has no launchable entry (usually a system component)"),
+        arrayOf("（圖片/AppManagerTV）", " (Pictures/AppManagerTV)"),
+        arrayOf(" ≠ Release 報的 ", " ≠ reported by the release "),
+        arrayOf(" 個背景進程 · 現時可用 ", " background processes · now available "),
+        arrayOf("推送服務已就緒 · 端口 ", "Push service ready · port "),
+        arrayOf(" 個可開啟應用 · 錯誤=", " launchable apps · error="),
+        arrayOf("，請用右邊的系統桌面設定", " — use the system launcher settings"),
+        arrayOf(" · 設定 → 線上更新", " · Settings → Online update"),
+        arrayOf("安全校驗不過，已停止：", "Safety check failed, stopped: "),
+        arrayOf("找不到 release", "release not found"),
+        arrayOf("下載資料夾的舊 APK", "Old APKs in Downloads"),
+        arrayOf(" 冇附 APK 資產", " has no APK asset"),
+        arrayOf("上傳的安裝包有問題：", "Problem with the uploaded APK: "),
+        arrayOf("超過 3 日的安裝包", "Installers older than 3 days"),
+        arrayOf("下載資料夾的安裝包", "Installers in Downloads"),
+        arrayOf("不是有效的 APK", "not a valid APK"),
+        arrayOf(" 類 · 可清理 ", " groups · cleanable "),
+        arrayOf("  →  最新 v", "  →  latest v"),
+        arrayOf(" 個 · 第三方 ", " · third-party "),
+        arrayOf("sha256 不符", "sha256 mismatch"),
+        arrayOf("超過 3 日 · ", "Older than 3 days · "),
+        arrayOf("超過 1 日 · ", "Older than 1 day · "),
+        arrayOf("自動檢查發現 v", "Auto-check found v"),
+        arrayOf("App 外部暫存", "App external cache"),
+        arrayOf("已交系統安裝器：", "Handed to the system installer: "),
+        arrayOf("內容不是 APK", "content is not an APK"),
+        arrayOf("本 App 快取", "App cache"),
+        arrayOf("安裝包檢查唔過：", "Installer check failed: "),
+        arrayOf("備份完成：成功 ", "Backup done: "),
+        arrayOf(" 個更新快取檔（", " update cache files ("),
+        arrayOf(" · 推送殘留 ", " · push leftovers "),
+        arrayOf("已要求系統結束 ", "Asked the system to stop "),
+        arrayOf("已是最新版本 v", "Already latest v"),
+        arrayOf("推送啟動失敗：", "Push failed to start: "),
+        arrayOf("發現新版本 v", "New version found v"),
+        arrayOf(" 個 APK…", " APKs…"),
+        arrayOf("跳唔到卸載頁：", "Cannot open uninstall page: "),
+        arrayOf("批量卸載完成：", "Batch uninstall done: "),
+        arrayOf("APK 本體：", "APK: "),
+        arrayOf("開安裝器失敗：", "Cannot open the installer: "),
+        arrayOf("已安裝同版本 ", "Same version installed "),
+        arrayOf("壁紙保存失敗：", "Wallpaper save failed: "),
+        arrayOf("版本不比目前新", "not newer than the installed version"),
+        arrayOf("儲存讀數正常（", "Storage reads fine ("),
+        arrayOf("，但唔可以裝：", ", but cannot install: "),
+        arrayOf("沒有附 APK", "no APK attached"),
+        arrayOf("TV 版 · ", "TV · "),
+        arrayOf(" 個可開啟應用", " launchable apps"),
+        arrayOf(" · 進階資訊", " · advanced info"),
+        arrayOf(" · 安裝包 ", " · installers "),
+        arrayOf("本應用快取 ", "App cache "),
+        arrayOf("已重新掃描：", "Rescanned: "),
+        arrayOf("已要求結束 ", "Asked to end "),
+        arrayOf("系統縮圖快取", "Thumbnail cache"),
+        arrayOf("降版：已裝 ", "Downgrade: installed "),
+        arrayOf(" · 檢查=", " · check="),
+        arrayOf("已取消收藏 ", "Removed favourite "),
+        arrayOf(" · 失敗 ", " · failed "),
+        arrayOf("服務已啟動：", "Service started: "),
+        arrayOf(" 個 APK", " APKs"),
+        arrayOf("介面版本 v", "UI version v"),
+        arrayOf("批量卸載 ", "Batch uninstall "),
+        arrayOf("沒有版本號", "no version number"),
+        arrayOf("安裝位置：", "Install location: "),
+        arrayOf("開始備份 ", "Backing up "),
+        arrayOf("系統拒絕：", "System refused: "),
+        arrayOf("讀取失敗：", "Read failed: "),
+        arrayOf("資料目錄：", "Data dir: "),
+        arrayOf("最新版 v", "Latest v"),
+        arrayOf("備份失敗：", "Backup failed: "),
+        arrayOf("啟動失敗：", "Start failed: "),
+        arrayOf("建立分頁 ", "Building page "),
+        arrayOf("安裝失敗：", "Install failed: "),
+        arrayOf("準備安裝 ", "Preparing to install "),
+        arrayOf("更新失敗：", "Update failed: "),
+        arrayOf("推送殘留 ", "Push leftovers "),
+        arrayOf("已收壁紙：", "Wallpaper saved: "),
+        arrayOf(" 項要注意", " items need attention"),
+        arrayOf(" · 權限", " · permissions"),
+        arrayOf("檔案不完整", "incomplete file"),
+        arrayOf("校驗通過 ", "Verified "),
+        arrayOf("更新暫存 ", "Update cache "),
+        arrayOf("下載不完整", "incomplete download"),
+        arrayOf("清理所選（", "Clean selected ("),
+        arrayOf("下載失敗：", "Download failed: "),
+        arrayOf("冇 APK", "No APK"),
+        arrayOf(" / 共 ", " / "),
+        arrayOf("關鍵字：", "Keyword: "),
+        arrayOf(" 類垃圾", " junk groups"),
+        arrayOf("網絡錯誤", "network error"),
+        arrayOf("解析失敗", "parse failed"),
+        arrayOf("包名不符", "package mismatch"),
+        arrayOf("簽名不符", "signature mismatch"),
+        arrayOf("空間不足", "not enough space"),
+        arrayOf("檔案損壞", "file damaged"),
+        arrayOf("接收中：", "Receiving: "),
+        arrayOf(" 項設定", " settings"),
+        arrayOf("將篩選：", "Will filter: "),
+        arrayOf("開唔到：", "Cannot open: "),
+        arrayOf(" 出錯：", " failed: "),
+        arrayOf("讀唔到：", "Unreadable: "),
+        arrayOf("已匯出：", "Exported: "),
+        arrayOf("已還原 ", "Restored "),
+        arrayOf(" 個可搜", " searchable"),
+        arrayOf("已收藏 ", "Favourited "),
+        arrayOf("（重裝）", " (reinstall)"),
+        arrayOf(" 可用）", " available)"),
+        arrayOf("位元數 ", "bytes "),
+        arrayOf("，此檔 ", ", this file "),
+        arrayOf("已讀到 ", "Found "),
+        arrayOf("推送暫存", "Push cache"),
+        arrayOf("已清除 ", "Cleared "),
+        arrayOf("已清理 ", "Cleaned "),
+        arrayOf(" 升到 ", " to "),
+        arrayOf(" 失敗：", " failed: "),
+        arrayOf("開唔到 ", "Cannot open "),
+        arrayOf("下載中 ", "Downloading "),
+        arrayOf("下載 v", "Download v"),
+        arrayOf("已備份 ", "Backed up "),
+        arrayOf(" 個應用", " apps"),
+        arrayOf(" 個檔案", " files"),
+        arrayOf("已安裝 ", "Installed "),
+        arrayOf("目前 v", "Current v"),
+        arrayOf("空檔案", "empty file"),
+        arrayOf("錯誤 ", "Error "),
+        arrayOf("極光青", "Aurora Teal"),
+        arrayOf("冰川藍", "Glacier Blue"),
+        arrayOf("當前：", "Current: "),
+        arrayOf("日落橙", "Sunset Orange"),
+        arrayOf("霓虹紫", "Neon Violet"),
+        arrayOf("讀到 ", "Read "),
+        arrayOf("快取 ", "Cache "),
+        arrayOf("篩選：", "Filter: "),
+        arrayOf("排序·", "Sort · "),
+        arrayOf("失敗：", " failed: "),
+        arrayOf("搵到 ", "Found "),
+        arrayOf("拒絕 ", "Rejected "),
+        arrayOf("顯示 ", "Showing "),
+        arrayOf("收到 ", "Received "),
+        arrayOf("已選 ", "Selected "),
+        arrayOf("可用 ", "Available "),
+        arrayOf("已選 ", "Selected "),
+        arrayOf("已用 ", "Used "),
+        arrayOf(" 個", " "),
+        arrayOf("剩 ", "Free "),
+        arrayOf("學習", "Learn"),
+        arrayOf("共 ", "Total "),
+        arrayOf(" 個", " "),
+        arrayOf("由 ", "From "),
+        arrayOf("限流", "rate limited"),
+        arrayOf("）", ")"),
+        arrayOf("（", "("),
+        arrayOf("；", "; "),
+        arrayOf("：", ": "),
+    )
+
+    /** 逐條對照；唔命中就逐段換；仍然唔中就保留原文。 */
+    @JvmStatic
+    fun of(text: String?): String {
+        if (text.isNullOrEmpty()) return text ?: ""
+        val hit = EXACT[text]
+        if (hit != null) return hit
+        var out: String = text
+        for (f in FRAG) {
+            if (out.indexOf(f[0]) >= 0) out = out.replace(f[0], f[1])
+        }
+        return out
+    }
+}

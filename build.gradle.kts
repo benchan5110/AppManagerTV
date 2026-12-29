@@ -22,6 +22,8 @@ android {
         versionName = ver.getProperty("versionName").trim()
     }
 
+    // v9.9.7：示範 flavor 已移除 —— 新 UI 就是唯一介面，只出一套正式包。
+
     // 沿用原有目錄結構（src/ res/ AndroidManifest.xml 都在 repo 根），不必搬檔
     sourceSets {
         getByName("main") {
