@@ -2014,11 +2014,10 @@ class DemoShell : Activity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
-        // v9.9.18：原本第一顆是「一鍵加速」，與首頁第一格完全一樣 → 改為全選／全不選，
-        // 同「清理所選」配成一條完整流程（加速仍然留在首頁）。
-        val bAllClean = button("全選／全不選", 19f)
-        bAllClean.setOnClickListener { act("全選") { toggleCleanAll() } }
-        bar.addView(bAllClean, LinearLayout.LayoutParams(0, s(52f), 1f))
+        // v9.9.19：按用家要求，第一顆還原為「一鍵加速」（上一版改成的全選／全不選已撤回）。
+        val bBoost = button("一鍵加速", 19f)
+        bBoost.setOnClickListener { act("一鍵加速") { accelerate() } }
+        bar.addView(bBoost, LinearLayout.LayoutParams(0, s(52f), 1f))
         val bRescan = button("重新掃描", 19f)
         bRescan.setOnClickListener { act("重新掃描") { refreshClean(announce = true) } }
         bar.addView(bRescan, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(12f) })
@@ -2178,15 +2177,6 @@ class DemoShell : Activity() {
         val sum = cleanItems.sumOf { if (it.checked) it.size else 0L }
         cleanSummary?.text = "${cleanItems.size} 類 · 可清理 ${Ui.readableSize(sum)}"
         btnClean?.text = "清理所選（${Ui.readableSize(sum)}）"
-    }
-
-    /** v9.9.18：全選／全不選一鍵切換（清理頁左下角按鈕）。 */
-    private fun toggleCleanAll() {
-        if (cleanItems.isEmpty()) { toast("暫時冇可清理的項目"); return }
-        val allOn = cleanItems.all { it.checked }
-        for (it in cleanItems) it.checked = !allOn
-        renderClean(cleanItems)
-        toast(if (allOn) "已全部取消勾選" else "已全選 ${cleanItems.size} 類")
     }
 
     private fun cleanSelected() {
@@ -3554,8 +3544,7 @@ class DemoShell : Activity() {
 
             清理
             · 掃描本應用快取、推送殘留、縮圖、舊安裝包
-            · 左下「全選／全不選」一次勾好，再按「清理所選」真刪，會報實際釋放量
-            · 一鍵加速留在首頁第一格
+            · 左下「一鍵加速」＝首頁第一格，同一個動作；勾選後按「清理所選」真刪，會報實際釋放量
 
             應用
             · 全部／第三方／系統／已停用 即時篩選，可搜尋、可按名稱／大小／安裝時間排序
