@@ -518,7 +518,8 @@ class DemoShell : Activity() {
         right.addView(tvIp, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) })
         right.addView(tvClock, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) })
 
-        val install = button("安裝 APK", 19f, false)
+        // v9.9.18：主要動作用強調色，一眼分得出「裝 APK」同「設定」。
+        val install = button("安裝 APK", 19f, true)
         install.setOnClickListener { act("安裝") { openInstall() } }
         right.addView(install, LinearLayout.LayoutParams(s(126f), s(46f)).apply { rightMargin = s(8f) })
 
@@ -933,18 +934,16 @@ class DemoShell : Activity() {
         tvMulti!!.setOnClickListener { act("多選") { if (selectMode) exitSelect() else enterSelect(null) } }
         tools.addView(tvMulti, LinearLayout.LayoutParams(s(96f), s(40f)).apply { leftMargin = s(8f) })
 
-        val bBackupAll = button("批量備份", 17f)
-        bBackupAll.setOnClickListener { act("批量備份") { backupMany(shownApps) } }
-        tools.addView(bBackupAll, LinearLayout.LayoutParams(s(132f), s(40f)).apply { leftMargin = s(8f) })
-
         val bRank = button("大小排行", 17f)
         bRank.setOnClickListener { act("排行") { showRank() } }
         tools.addView(bRank, LinearLayout.LayoutParams(s(132f), s(40f)).apply { leftMargin = s(8f) })
 
+        // v9.9.18：原本這裡是「安裝 APK」，同頂欄常駐的按鈕一模一樣 → 改為安裝記錄。
+        val bLog = button("安裝記錄", 17f)
+        bLog.setOnClickListener { act("安裝記錄") { showInstallLog() } }
+        tools.addView(bLog, LinearLayout.LayoutParams(s(132f), s(40f)).apply { leftMargin = s(8f) })
+
         tools.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val bInstall = button("安裝 APK", 17f)
-        bInstall.setOnClickListener { act("安裝") { openInstall() } }
-        tools.addView(bInstall, LinearLayout.LayoutParams(s(126f), s(40f)))
         wrap.addView(tools, LinearLayout.LayoutParams(MATCH_PARENT, s(40f)))
 
         // 多選工具列（平常隱藏）
@@ -2015,18 +2014,18 @@ class DemoShell : Activity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
-        val btns = arrayOf("一鍵加速", "重新掃描", "清理所選（—）")
-        for (i in btns.indices) {
-            val b = button(btns[i], 21f, i == 2)
-            when (i) {
-                0 -> b.setOnClickListener { act("一鍵加速") { accelerate() } }
-                1 -> b.setOnClickListener { act("重新掃描") { refreshClean(announce = true) } }
-                else -> { btnClean = b; b.setOnClickListener { act("清理") { cleanSelected() } } }
-            }
-            bar.addView(b, LinearLayout.LayoutParams(0, s(52f), 1f).apply {
-                if (i > 0) leftMargin = s(12f)
-            })
-        }
+        // v9.9.18：原本第一顆是「一鍵加速」，與首頁第一格完全一樣 → 改為全選／全不選，
+        // 同「清理所選」配成一條完整流程（加速仍然留在首頁）。
+        val bAllClean = button("全選／全不選", 19f)
+        bAllClean.setOnClickListener { act("全選") { toggleCleanAll() } }
+        bar.addView(bAllClean, LinearLayout.LayoutParams(0, s(52f), 1f))
+        val bRescan = button("重新掃描", 19f)
+        bRescan.setOnClickListener { act("重新掃描") { refreshClean(announce = true) } }
+        bar.addView(bRescan, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(12f) })
+        val bGo = button("清理所選（—）", 19f, true)
+        btnClean = bGo
+        bGo.setOnClickListener { act("清理") { cleanSelected() } }
+        bar.addView(bGo, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(12f) })
         wrap.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(52f)).apply { topMargin = s(14f) })
         refreshClean()
         return wrap
@@ -2181,6 +2180,15 @@ class DemoShell : Activity() {
         btnClean?.text = "清理所選（${Ui.readableSize(sum)}）"
     }
 
+    /** v9.9.18：全選／全不選一鍵切換（清理頁左下角按鈕）。 */
+    private fun toggleCleanAll() {
+        if (cleanItems.isEmpty()) { toast("暫時冇可清理的項目"); return }
+        val allOn = cleanItems.all { it.checked }
+        for (it in cleanItems) it.checked = !allOn
+        renderClean(cleanItems)
+        toast(if (allOn) "已全部取消勾選" else "已全選 ${cleanItems.size} 類")
+    }
+
     private fun cleanSelected() {
         val picked = cleanItems.filter { it.checked && it.size > 0 }
         if (picked.isEmpty()) { toast("冇選中可清理的項目"); return }
@@ -2276,11 +2284,11 @@ class DemoShell : Activity() {
                 1 -> b.setOnClickListener { act("清除預設") { clearDefaultHome() } }
                 else -> b.setOnClickListener { act("重新整理") { views[3] = null; selectTab(3) } }
             }
-            quick.addView(b, LinearLayout.LayoutParams(0, s(48f), 1f).apply {
+            quick.addView(b, LinearLayout.LayoutParams(0, s(52f), 1f).apply {
                 if (i > 0) leftMargin = s(12f)
             })
         }
-        wrap.addView(quick, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(14f) })
+        wrap.addView(quick, LinearLayout.LayoutParams(MATCH_PARENT, s(52f)).apply { topMargin = s(14f) })
         return wrap
     }
 
@@ -2736,7 +2744,8 @@ class DemoShell : Activity() {
 
         val about = g("關於", "版本、授權與來源")
         add(about, "關於", "授權與來源", "MIT · 開源", { showAbout() })
-        add(about, "關閉設定", "返回介面", "或按 BACK", { closeOverlay() })
+        // v9.9.18：原本這格是「關閉設定」，同 BACK 鍵重複 → 改為重設介面偏好。
+        add(about, "重設介面偏好", "主題／縮放／排版", "還原出廠外觀", { confirmResetLook() })
 
         // ------------------------------------------------ 右：內容
         val body = LinearLayout(this)
@@ -3484,6 +3493,55 @@ class DemoShell : Activity() {
         exp.requestFocus()
     }
 
+    private fun showInstallLog() {
+        val tail = try { InstallLog.tail(this, 40) } catch (e: Throwable) { "" }
+        val body = if (tail.isEmpty())
+            "暫時未有安裝或推送記錄。\n\n由檔案安裝、手機推送、裝完或失敗，都會逐行寫入這裡。"
+        else tail
+
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+        val card = panel()
+        card.setPadding(s(26f), s(22f), s(26f), s(22f))
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("安裝記錄", 25f, t.textPrimary, true))
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(label("最近 40 行 · 安裝／推送／錯誤", 14f, t.textDim))
+        card.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        card.addView(vSpace(10f))
+
+        val sv = ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
+        val tv = label(body, 14f, t.textSecondary)
+        tv.setLineSpacing(s(4f).toFloat(), 1f)
+        sv.addView(tv)
+        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val clr = button("清空記錄", 18f)
+        clr.setOnClickListener {
+            act("清空記錄") {
+                try { InstallLog.clear(this) } catch (ignored: Throwable) { }
+                tv.text = "已清空。之後的安裝與推送會重新記錄。"
+                toast("已清空安裝記錄")
+            }
+        }
+        val close = button("關閉", 18f, true)
+        close.setOnClickListener { act("關閉") { closeOverlay() } }
+        row.addView(clr, LinearLayout.LayoutParams(0, s(46f), 1f))
+        row.addView(close, LinearLayout.LayoutParams(0, s(46f), 1f).apply { leftMargin = s(12f) })
+        card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)).apply { topMargin = s(12f) })
+
+        box.addView(card, FrameLayout.LayoutParams(s(980f), s(700f)).apply { gravity = Gravity.CENTER })
+        showLayer(box, "installlog")
+        close.requestFocus()
+    }
+
     private fun showHelp() {
         val text = """
             遙控操作
@@ -3496,12 +3554,14 @@ class DemoShell : Activity() {
 
             清理
             · 掃描本應用快取、推送殘留、縮圖、舊安裝包
-            · 勾選後按「清理所選」真刪，會報實際釋放量
+            · 左下「全選／全不選」一次勾好，再按「清理所選」真刪，會報實際釋放量
+            · 一鍵加速留在首頁第一格
 
             應用
             · 全部／第三方／系統／已停用 即時篩選，可搜尋、可按名稱／大小／安裝時間排序
             · 確定鍵＝詳情：打開、應用資訊、備份 APK、強制停止、權限清單、卸載
-            · 「多選」可批量卸載（逐個系統確認）或批量備份 APK
+            · 「多選」→「全選」→「備份所選」＝批量備份；「卸載所選」＝批量卸載
+            · 「安裝記錄」睇最近 40 行安裝／推送日誌，唔使再入問題回報搵
 
             安裝 APK
             · 頂欄「安裝 APK」：掃描裝置、檔案選擇、全部檔案權限
@@ -3529,6 +3589,24 @@ class DemoShell : Activity() {
         showInfoPanel("關於", text.toString())
     }
 
+    /** v9.9.18：設定 → 關於 → 重設介面偏好（只碰外觀，唔會清語言、收藏、排序）。 */
+    private fun confirmResetLook() {
+        AlertDialog.Builder(this)
+            .setTitle(z("重設介面偏好"))
+            .setMessage(z("主題、介面縮放、每行卡片數、卡片大小、聚焦動效 全部還原預設？語言、收藏與其他開關不受影響。"))
+            .setPositiveButton(z("還原")) { d, _ ->
+                d.dismiss()
+                savePref("theme_index", 0)
+                savePref("cols", 0)
+                savePref("card_size", 1)
+                savePref("anim", true)
+                toast("已還原介面預設")
+                recreate()
+            }
+            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+            .show()
+    }
+
     private fun appVersionName(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName ?: "—"
     } catch (ignored: Throwable) { "—" }
@@ -3553,7 +3631,7 @@ class DemoShell : Activity() {
         val tips = arrayOf(
             "首頁：六個常用工具，確定鍵即時執行。",
             "清理：掃描快取、推送殘留、縮圖、舊安裝包，勾選後真刪。",
-            "應用：篩選／搜尋／排序／詳情／批量卸載／批量備份。",
+            "應用：篩選／搜尋／排序／詳情／多選批量／安裝記錄。",
             "桌面：列已安裝桌面，可設預設或清除目前預設。",
             "推送：本機 HTTP 服務，掃碼上傳 APK 或圖片。"
         )
