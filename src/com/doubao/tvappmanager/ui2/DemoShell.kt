@@ -132,6 +132,13 @@ class DemoShell : Activity() {
     private var pushBytes = 0L
     private var apkBytes = 0L
 
+    // v9.9.21：清理頁五個固定分類的桶代號（唔再用 Cleaner 內部 kind，避免名目浮動）
+    private val K_CLEAN_CACHE = 0
+    private val K_CLEAN_PUSH = 1
+    private val K_CLEAN_THUMB = 2
+    private val K_CLEAN_APK = 3
+    private val K_CLEAN_ORPHAN = 4
+
     private var tvBottomHint: TextView? = null
 
     // 推送頁
@@ -801,7 +808,7 @@ class DemoShell : Activity() {
         val cleanSum = cacheBytes + pushBytes + apkBytes
         if (cleanSum > 0) {
             val tail = if (apkBytes > 0) " · 安裝包 ${Ui.readableSize(apkBytes)}" else ""
-            homeSubs[1]?.text = "快取 ${Ui.readableSize(cacheBytes)} · 推送殘留 ${Ui.readableSize(pushBytes)}$tail"
+            homeSubs[1]?.text = "快取 ${Ui.readableSize(cacheBytes)} · 上傳殘留 ${Ui.readableSize(pushBytes)}$tail"
         }
         if (apps.isNotEmpty()) {
             homeSubs[2]?.text = "已安裝 ${apps.size} 個 · 第三方 ${apps.count { !it.system }} 個"
@@ -1997,7 +2004,7 @@ class DemoShell : Activity() {
         permBar.gravity = Gravity.CENTER_VERTICAL
         permBar.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x1A), 14f, tint(t.accent, 0x66), 1f))
         permBar.setPadding(s(16f), s(6f), s(16f), s(6f))
-        permBar.addView(label("未開「所有檔案存取」，下載夾的安裝包掃唔到", 15f, t.textPrimary))
+        permBar.addView(label("未開「所有檔案存取」，安裝包與卸載殘留都掃唔到", 15f, t.textPrimary))
         permBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val bPerm = button("開啟權限", 15f)
         bPerm.setOnClickListener { act("權限") { gotoAllFilesSettings() } }
@@ -2035,62 +2042,132 @@ class DemoShell : Activity() {
             var list: List<Cleaner.Item> = ArrayList()
             try { list = Cleaner.scan(this) } catch (ignored: Throwable) { }
             var snapshot = list
-            try { snapshot = mergeApkLeftovers(list) } catch (ignored: Throwable) { }
+            try { snapshot = buildCleanBuckets(list) } catch (ignored: Throwable) { }
             val snap = snapshot
             runOnUiThread {
                 renderClean(snap)
                 cleanPermBar?.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
-                if (announce) toast("已重新掃描：${snap.size} 類垃圾")
+                if (announce) toast("已重新掃描：${snap.count { it.size > 0 }} 類有嘢清")
             }
         }.start()
     }
 
     /**
-     * v9.9.11：補回「安裝包殘留」。
-     * Cleaner 原本只認「下載夾內放超過 3 日」的 APK，實機上剛剛裝完的副本（本 App 匯出目錄）永遠唔會出現，
-     * 用戶就會覺得「以前清得，而家冇咗」。呢度另外掃兩類，並同 Cleaner 已經收到嘅檔案去重：
-     *   1. 下載/AppManagerTV 內由本 App 匯出或推送留下的安裝包副本 —— 唔限日期；
-     *   2. 下載（含 Download）內放超過 1 日嘅 APK。
+     * v9.9.21：清理頁改成固定五類（用家指定）：
+     * 本應用快取 / 上傳殘留 / 縮圖快取 / 安裝包 / 卸載殘留。
+     *
+     * 舊版把 Cleaner 的內部六類原樣列出來（推送暫存、更新暫存、App 外部暫存…），
+     * 名目浮動、每次都唔同，看落去一頭霧水。現在細項統一收進五個固定桶，
+     * 桶內 targets 照舊交 Cleaner.clean() 遞迴刪；桶本身永遠都顯示（冇嘢清就寫冇嘢可以清）。
      */
-    private fun mergeApkLeftovers(base: List<Cleaner.Item>): List<Cleaner.Item> {
+    private fun buildCleanBuckets(base: List<Cleaner.Item>): List<Cleaner.Item> {
         val used = HashSet<String>()
-        for (it in base) for (f in it.targets) used.add(f.absolutePath)
 
-        val out = ArrayList<Cleaner.Item>(base)
+        val cache = Cleaner.Item().apply { kind = K_CLEAN_CACHE; label = "本應用快取" }
+        val push = Cleaner.Item().apply { kind = K_CLEAN_PUSH; label = "上傳殘留" }
+        val thumb = Cleaner.Item().apply { kind = K_CLEAN_THUMB; label = "縮圖快取" }
+        val apk = Cleaner.Item().apply { kind = K_CLEAN_APK; label = "安裝包" }
+        val orphan = Cleaner.Item().apply { kind = K_CLEAN_ORPHAN; label = "卸載殘留" }
 
-        // 1) 本 App 匯出的安裝包副本（不限日期）
+        val cacheParts = ArrayList<String>()
+        for (it in base) {
+            when (it.kind) {
+                Cleaner.K_CACHE -> {
+                    // 快取目錄逐個仔項目加（跳過 push，佢屬於「上傳殘留」桶，避免重複計算）
+                    for (t in it.targets) {
+                        if (t.isDirectory) {
+                            val kids = try { t.listFiles() } catch (e: Throwable) { null }
+                            if (kids != null && kids.isNotEmpty()) {
+                                for (k in kids) if (k.name != "push") addCleanTarget(cache, k, used)
+                            } else addCleanTarget(cache, t, used)
+                        } else addCleanTarget(cache, t, used)
+                    }
+                    if (it.size > 0) cacheParts.add("快取")
+                }
+                Cleaner.K_UPDATE -> { for (t in it.targets) addCleanTarget(cache, t, used); if (it.size > 0) cacheParts.add("更新暫存") }
+                Cleaner.K_EXTERNAL -> { for (t in it.targets) addCleanTarget(cache, t, used); if (it.size > 0) cacheParts.add("外部暫存") }
+                Cleaner.K_PUSH -> for (t in it.targets) addCleanTarget(push, t, used)
+                Cleaner.K_THUMB -> for (t in it.targets) addCleanTarget(thumb, t, used)
+                Cleaner.K_OLDAPK -> for (t in it.targets) addCleanTarget(apk, t, used)
+                else -> for (t in it.targets) addCleanTarget(cache, t, used)
+            }
+        }
+        cache.detail = if (cache.targets.isEmpty()) "冇嘢可以清"
+        else cacheParts.joinToString(" · ") + " · ${cache.targets.size} 個位置"
+        push.detail = if (push.targets.isEmpty()) "冇嘢可以清"
+        else "已上傳但未保留的暫存 · ${push.targets.size} 個位置"
+        thumb.detail = if (thumb.targets.isEmpty()) "冇嘢可以清"
+        else "DCIM/.thumbnails · 相簿會自己重建"
+
+        // 安裝包：本應用匯出的副本（不限日期）＋ 下載夾內放超過 1 日的 APK
         val pub = try {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         } catch (e: Throwable) { null }
         val ownDir = if (pub != null) File(pub, "AppManagerTV") else null
         val ownFiles = ArrayList<File>()
         if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles)
-        if (ownFiles.isNotEmpty()) {
-            val it0 = Cleaner.Item()
-            it0.kind = Cleaner.K_OLDAPK
-            it0.label = "安裝包殘留（本應用匯出）"
-            it0.detail = "下載/AppManagerTV · ${ownFiles.size} 個"
-            for (f in ownFiles) { it0.targets.add(f); it0.size += f.length() }
-            out.add(it0)
-        }
-
-        // 2) 下載 / Download 內超過 1 日的 APK
+        val dlFiles = ArrayList<File>()
         val dirs = ArrayList<File>()
         if (pub != null) dirs.add(pub)
         val dlCap = File(Environment.getExternalStorageDirectory(), "Download")
         if (dlCap.absolutePath != pub?.absolutePath) dirs.add(dlCap)
-        val oldFiles = ArrayList<File>()
         val cutoff = System.currentTimeMillis() - 24L * 3600L * 1000L
-        for (d in dirs) collectApkFiles(d, 0, cutoff, used, oldFiles)
-        if (oldFiles.isNotEmpty()) {
-            val it1 = Cleaner.Item()
-            it1.kind = Cleaner.K_OLDAPK
-            it1.label = "下載資料夾的安裝包"
-            it1.detail = "超過 1 日 · ${oldFiles.size} 個"
-            for (f in oldFiles) { it1.targets.add(f); it1.size += f.length() }
-            out.add(it1)
+        for (d in dirs) collectApkFiles(d, 0, cutoff, used, dlFiles)
+        for (f in ownFiles) addCleanTarget(apk, f, used)
+        for (f in dlFiles) addCleanTarget(apk, f, used)
+        apk.detail = when {
+            apk.targets.isEmpty() -> "冇嘢可以清"
+            ownFiles.isNotEmpty() && dlFiles.isNotEmpty() -> "本應用匯出 ${ownFiles.size} 個 · 下載夾 ${dlFiles.size} 個"
+            ownFiles.isNotEmpty() -> "本應用匯出 ${ownFiles.size} 個"
+            else -> "下載夾放超過 1 日 · ${dlFiles.size} 個"
         }
-        return out
+
+        // 卸載殘留：Android/data 與 Android/obb 內「套件已經唔在機」的資料夾
+        val orphanFiles = ArrayList<File>()
+        val readable = scanOrphanDirs(used, orphanFiles)
+        for (f in orphanFiles) addCleanTarget(orphan, f, used)
+        orphan.detail = when {
+            orphan.targets.isNotEmpty() -> "已卸載應用的資料夾 · ${orphan.targets.size} 個"
+            !readable && needsAllFiles() -> "要開「所有檔案存取」先掃得到"
+            !readable -> "系統封鎖，讀唔到 Android/data"
+            else -> "冇嘢可以清"
+        }
+
+        return arrayListOf(cache, push, thumb, apk, orphan)
+    }
+
+    private fun addCleanTarget(dst: Cleaner.Item, f: File, used: MutableSet<String>) {
+        if (!used.add(f.absolutePath)) return
+        val sz = try { Cleaner.sizeOf(f) } catch (e: Throwable) { 0L }
+        if (sz <= 0L) return
+        dst.targets.add(f)
+        dst.size += sz
+    }
+
+    /** 掃 Android/data 與 Android/obb 內「套件已不存在」的資料夾；回傳係唔係讀得到（Android 11+ 要所有檔案存取）。 */
+    private fun scanOrphanDirs(used: MutableSet<String>, out: ArrayList<File>): Boolean {
+        val installed = HashSet<String>()
+        try {
+            for (pi in packageManager.getInstalledPackages(0)) installed.add(pi.packageName)
+        } catch (ignored: Throwable) { }
+        val sd = try { Environment.getExternalStorageDirectory() } catch (e: Throwable) { null } ?: return false
+        var readable = false
+        for (sub in arrayOf("Android/data", "Android/obb")) {
+            val root = File(sd, sub)
+            val kids = try { root.listFiles() } catch (e: Throwable) { null }
+            if (kids == null) continue
+            readable = true
+            for (f in kids) {
+                if (!f.isDirectory) continue
+                val pkg = f.name
+                if (pkg.isEmpty() || pkg == packageName) continue
+                if (pkg == "media" || pkg == "0" || pkg.startsWith(".")) continue
+                if (installed.contains(pkg)) continue
+                if (!used.add(f.absolutePath)) continue
+                out.add(f)
+            }
+        }
+        return readable
     }
 
     private fun collectApkFiles(dir: File?, depth: Int, cutoff: Long, used: MutableSet<String>, out: ArrayList<File>) {
@@ -2129,9 +2206,9 @@ class DemoShell : Activity() {
             updateHomeSubs()
             return
         }
-        cacheBytes = items.filter { it.kind == Cleaner.K_CACHE }.sumOf { it.size }
-        pushBytes = items.filter { it.kind == Cleaner.K_PUSH }.sumOf { it.size }
-        apkBytes = items.filter { it.kind == Cleaner.K_OLDAPK }.sumOf { it.size }
+        cacheBytes = items.filter { it.kind == K_CLEAN_CACHE }.sumOf { it.size }
+        pushBytes = items.filter { it.kind == K_CLEAN_PUSH }.sumOf { it.size }
+        apkBytes = items.filter { it.kind == K_CLEAN_APK }.sumOf { it.size }
         for (i in items.indices) {
             val item = items[i]
             val row = LinearLayout(this)
@@ -2155,7 +2232,8 @@ class DemoShell : Activity() {
             texts.addView(detail)
             row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
-            row.addView(label(Ui.readableSize(item.size), 18f, t.textSecondary, true))
+            row.addView(label(Ui.readableSize(item.size), 18f,
+                if (item.size > 0) t.textSecondary else t.textDim, true))
             focusFocus(row, 1.012f, false)
             row.setOnClickListener {
                 act("勾選") {
@@ -2182,12 +2260,18 @@ class DemoShell : Activity() {
     private fun cleanSelected() {
         val picked = cleanItems.filter { it.checked && it.size > 0 }
         if (picked.isEmpty()) { toast("冇選中可清理的項目"); return }
+        val want = picked.sumOf { it.size }
         Thread {
             var freed = 0L
             try { freed = Cleaner.clean(picked) } catch (ignored: Throwable) { }
             val f = freed
+            val w = want
             runOnUiThread {
-                toast("已清理 ${Ui.readableSize(f)}")
+                if (f + 64L * 1024L < w) {
+                    toast("已清理 ${Ui.readableSize(f)}，部分刪唔到（開「所有檔案存取」再試）")
+                } else {
+                    toast("已清理 ${Ui.readableSize(f)}")
+                }
                 refreshClean()
                 refreshStats()
             }
@@ -3055,7 +3139,7 @@ class DemoShell : Activity() {
         legend.addView(label("共 " + Ui.readableSize(total) + " · 已用 " + Ui.readableSize(used), 16f, t.textSecondary))
         legend.addView(vSpace(6f))
         legend.addView(label("本應用快取 " + Ui.readableSize(cache) + " · 更新暫存 " + (if (upd > 0) Ui.readableSize(upd) else "無"), 15f, t.textDim))
-        legend.addView(label("推送殘留 " + Ui.readableSize(push) + " · APK 備份 " + (if (backup > 0) Ui.readableSize(backup) else "無"), 15f, t.textDim))
+        legend.addView(label("上傳殘留 " + Ui.readableSize(push) + " · APK 備份 " + (if (backup > 0) Ui.readableSize(backup) else "無"), 15f, t.textDim))
         body.addView(legend, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         card.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, s(214f)))
 
@@ -3543,7 +3627,9 @@ class DemoShell : Activity() {
             · 另外五格都是入口，直接跳到對應分頁
 
             清理
-            · 掃描本應用快取、推送殘留、縮圖、舊安裝包
+            · 固定五類：本應用快取、上傳殘留、縮圖快取、安裝包、卸載殘留
+            · 本應用快取＝快取＋更新暫存＋外部暫存；安裝包＝本應用匯出的副本＋下載夾放超過 1 日的 APK
+            · 卸載殘留＝Android/data、Android/obb 內已卸載應用的資料夾（Android 11 起要「所有檔案存取」）
             · 左下「一鍵加速」＝首頁第一格，同一個動作；勾選後按「清理所選」真刪，會報實際釋放量
 
             應用
@@ -3619,7 +3705,7 @@ class DemoShell : Activity() {
     private fun paintBottomHint() {
         val tips = arrayOf(
             "首頁：六個常用工具，確定鍵即時執行。",
-            "清理：掃描快取、推送殘留、縮圖、舊安裝包，勾選後真刪。",
+            "清理：五類固定掃描（快取／上傳殘留／縮圖／安裝包／卸載殘留），勾選後真刪。",
             "應用：篩選／搜尋／排序／詳情／多選批量／安裝記錄。",
             "桌面：列已安裝桌面，可設預設或清除目前預設。",
             "推送：本機 HTTP 服務，掃碼上傳 APK 或圖片。"
