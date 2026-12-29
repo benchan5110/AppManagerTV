@@ -62,7 +62,7 @@ object Installer {
                 return "寫入 session 失敗（0 位元組）"
             }
             // 交系統安裝器 fallback 用的 URI 先擺好，session 被否決時 Receiver 會自動接力
-            rememberFallback(ctx, ApkProvider.uriFor(apk).toString())
+            rememberFallback(ctx, ApkProvider.uriFor(apk).toString(), apk)
             val flags = if (Build.VERSION.SDK_INT >= 31)
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             else PendingIntent.FLAG_UPDATE_CURRENT
@@ -95,12 +95,13 @@ object Installer {
         }
     }
 
-    /** 記住後備 URI，並清掉上一次的「已重試」旗標。 */
-    private fun rememberFallback(ctx: Context, uri: String) {
+    /** 記住後備 URI 與源檔路徑，並清掉上一次的「已重試」旗標。 */
+    private fun rememberFallback(ctx: Context, uri: String, apk: File) {
         try {
             ctx.getSharedPreferences("appmgr", Context.MODE_PRIVATE).edit()
                 .putString("fallback_uri", uri)
                 .putBoolean("fallback_tried", false)
+                .putString("last_apk_path", apk.absolutePath)
                 .apply()
         } catch (ignored: Throwable) { }
     }

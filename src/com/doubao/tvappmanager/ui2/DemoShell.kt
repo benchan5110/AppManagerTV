@@ -150,6 +150,10 @@ class DemoShell : Activity() {
     private var overlayKind = ""
     /** v9.9.16：啟動後第一次 onResume 唔重讀清單（onCreate 已經讀過一次）。 */
     private var justCreated = false
+    /** v9.9.17：設定頁記住上次開到邊個分類，改完設定唔會跳返第一個。 */
+    private var settingsGroup = 0
+    /** v9.9.17：上次讀應用清單嘅時間，用嚟擋掉密集 resume 造成嘅重複掃描。 */
+    private var lastAppsLoad = 0L
 
     private var updBusy = false
     private var updCancel = false
@@ -172,6 +176,12 @@ class DemoShell : Activity() {
         scale = Math.min(screenW / 1920f, screenH / 1080f)
         if (scale <= 0f) scale = 1f
         t = Theme.byIndex(themeIndex())
+        // v9.9.17：舊版 ui_lang=2 代表「跟隨系統」，v9.9.13 之後 2 變成 English。
+        // 升級上嚟嘅舊用戶一次性遷成 3（跟隨系統），免得無故變英文。
+        if (!prefBool("lang_migrated", false)) {
+            if (prefInt("ui_lang", 0) == 2) savePref("ui_lang", 3)
+            savePref("lang_migrated", true)
+        }
         langPref = prefInt("ui_lang", 0)
         langIndex = resolveLang(langPref)
         sortMode = prefInt("sort", 0).let { if (it < 0 || it > 2) 0 else it }
@@ -207,7 +217,8 @@ class DemoShell : Activity() {
         }
         // v9.9.16：由安裝器／系統設定頁／外部應用返嚟一律重讀清單。
         // 之前裝完新 app 返嚟仍然係舊清單，睇落就似「裝完都冇出現」。
-        if (!appsLoading) loadApps()
+        // v9.9.17：2 秒內嘅重複 resume 唔再掃一次（低階盒子掃全清單要時間）。
+        if (!appsLoading && System.currentTimeMillis() - lastAppsLoad > 2000L) loadApps()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -1217,6 +1228,7 @@ class DemoShell : Activity() {
 
     private fun loadApps() {
         appsLoading = true
+        lastAppsLoad = System.currentTimeMillis()
         appsError = null
         applyFilter()
         Thread {
@@ -2356,7 +2368,7 @@ class DemoShell : Activity() {
         rh.gravity = Gravity.CENTER_VERTICAL
         rh.addView(label("最近推送", 20f, t.textPrimary, true))
         rh.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        rh.addView(label("上傳 APK 會先檢查再問你裝唔裝", 14f, t.textDim))
+        rh.addView(label("上傳 APK 會先檢查，再交系統確認安裝", 14f, t.textDim))
         rightCard.addView(rh, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         rightCard.addView(vSpace(12f))
         val sv = ScrollView(this)
@@ -2621,7 +2633,7 @@ class DemoShell : Activity() {
         views.getOrNull(tabIndex)?.let { focusFirstIn(it) }
     }
 
-    private fun openSettings() {
+    private fun openSettings(startGroup: Int = settingsGroup) {
         val root = rootView ?: return
         val ov = FrameLayout(this)
         ov.setBackgroundColor(tint(t.bgBottom, 0xF2))
@@ -2666,24 +2678,21 @@ class DemoShell : Activity() {
         add(look, "每行卡片數", if (prefInt("cols", 0) == 0) "自動" else "${prefInt("cols", 0)} 列", "應用頁密度", {
             pick("每行卡片數", arrayOf("自動", "5 列", "6 列", "7 列"), colsIndexOf()) { w ->
                 savePref("cols", intArrayOf(0, 5, 6, 7)[w])
-                closeOverlay()
-                rebuildApps()
-                openSettings()
+                                rebuildApps()
+                openSettings(settingsGroup)
             }
         })
         add(look, "卡片顯示大小", sizeName(), "圖示與文字比例", {
             pick("卡片顯示大小", arrayOf("小", "標準", "大"), prefInt("card_size", 1)) { w ->
                 savePref("card_size", w)
-                closeOverlay()
-                rebuildApps()
-                openSettings()
+                                rebuildApps()
+                openSettings(settingsGroup)
             }
         })
         add(look, "聚焦動效", if (prefBool("anim", true)) "開" else "關", "選中時放大回彈", {
             val now = !prefBool("anim", true)
             savePref("anim", now)
-            closeOverlay()
-            openSettings()
+            openSettings(settingsGroup)
             toast(if (now) "聚焦動效已開" else "聚焦動效已關")
         })
 
@@ -2693,15 +2702,13 @@ class DemoShell : Activity() {
             val cur = opts.indexOfFirst { it == prefStr("start_cat", "全部") }.let { if (it < 0) 0 else it }
             pick("啟動時分類", opts, cur) { w ->
                 savePref("start_cat", opts[w])
-                closeOverlay()
-                openSettings()
+                openSettings(settingsGroup)
             }
         })
         add(apps, "安全更新", if (prefBool("safe_update", true)) "開" else "關", "結構／包名／簽名核對", {
             val now = !prefBool("safe_update", true)
             savePref("safe_update", now)
-            closeOverlay()
-            openSettings()
+            openSettings(settingsGroup)
             toast(if (now) "安裝前會核對結構／解析／包名／版本／簽名" else "已關閉安裝前校驗")
         })
 
@@ -2709,8 +2716,7 @@ class DemoShell : Activity() {
         add(upd, "啟動時自動檢查", if (prefBool("auto_update", true)) "開" else "關", "背景靜默查新版", {
             val now = !prefBool("auto_update", true)
             savePref("auto_update", now)
-            closeOverlay()
-            openSettings()
+            openSettings(settingsGroup)
             toast(if (now) "啟動時會靜默檢查更新" else "已關閉自動檢查")
         })
         add(upd, "線上更新", "檢查最新版", "GitHub Release", { checkUpdate() })
@@ -2793,6 +2799,7 @@ class DemoShell : Activity() {
         render = render@{ idx ->
             val name = names[idx]
             val entry = groups[name] ?: return@render
+            settingsGroup = idx
             bodyTitle.text = name
             bodyHint.text = entry.first
             for (i in navRows.indices) {
@@ -2848,8 +2855,10 @@ class DemoShell : Activity() {
             setMargins(s(26f), s(22f), s(26f), s(22f))
         })
         showLayer(ov, "settings")
-        render(0)
-        navRows.firstOrNull()?.requestFocus()
+        // v9.9.17：保留上次停留嘅分類，改完設定原地重繪，唔會彈返去應用頁再開過。
+        val start = if (startGroup in names.indices) startGroup else 0
+        render(start)
+        navRows.getOrNull(start)?.requestFocus()
     }
 
     /** 設定頁的卡片（右邊兩欄）。 */

@@ -52,6 +52,23 @@ public class InstallReceiver extends BroadcastReceiver {
                 File part = new File(f.getAbsolutePath() + ".part");
                 if (part.exists()) part.delete();
             } catch (Throwable ignored) { }
+            // v9.9.17：推送／選檔裝完，源檔即刻清走（session 已經自己抄一份，唔再需要留底）
+            try {
+                android.content.SharedPreferences sp =
+                        ctx.getSharedPreferences("appmgr", Context.MODE_PRIVATE);
+                String path = sp.getString("last_apk_path", null);
+                if (path != null && path.length() > 0) {
+                    File src = new File(path);
+                    if (src.exists() && src.isFile()) {
+                        long len = src.length();
+                        if (src.delete()) {
+                            InstallLog.add(ctx, "cleanup", "裝完清走源檔：" + src.getName()
+                                    + " · " + len + " B");
+                        }
+                    }
+                    sp.edit().remove("last_apk_path").apply();
+                }
+            } catch (Throwable ignored) { }
             return;
         }
 

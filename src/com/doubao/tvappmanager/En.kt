@@ -358,6 +358,8 @@ object En {
         put("或按 BACK", "or press BACK")
         put("方向鍵選擇 · 確定鍵進入", "D-pad to move · OK to open")
         put("改用系統安裝器", "Switching to the system installer")
+        put("上傳 APK 會先檢查，再交系統確認安裝", "APKs are checked first, then handed to the system to confirm")
+        put("裝完清走源檔", "Source file removed after install")
     }
 
     private val FRAG: Array<Array<String>> = arrayOf(
