@@ -159,6 +159,8 @@ class DemoShell : Activity() {
     private var spaceSelInfo: TextView? = null
     /** v9.9.45：「全選重複副本」快捷鍵與清理後標記。 */
     private var spaceDupToggle: TextView? = null
+    // v9.9.48：空資料夾段標題右邊嘅「全選空資料夾／取消全選」快捷鍵
+    private var spaceEmptyToggle: TextView? = null
     private var spaceCleaned = false
 
     private var tvBottomHint: TextView? = null
@@ -4820,13 +4822,37 @@ class DemoShell : Activity() {
             add(spaceSelectRow("B:" + it.path, it.name, rel(it.path), Ui.readableSize(it.size)), 6f)
         }
 
-        // 2) 空資料夾
-        header("空資料夾 · ${rep.emptyTotal}")
+        // 2) 空資料夾（v9.9.48：段標題右邊加「全選空資料夾」快捷鍵）
+        val emptyHead = LinearLayout(this)
+        emptyHead.orientation = LinearLayout.HORIZONTAL
+        emptyHead.gravity = Gravity.CENTER_VERTICAL
+        emptyHead.addView(label("空資料夾 · ${rep.emptyTotal}", 18f, t.accent, true),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        spaceEmptyToggle = null
+        if (rep.emptyDirs.isNotEmpty()) {
+            val allEmpty = rep.emptyDirs.all { spaceSelected.contains("E:$it") }
+            val eb = button(if (allEmpty) "取消全選" else "全選空資料夾", 14f)
+            eb.setPadding(s(14f), 0, s(14f), 0)
+            eb.setOnClickListener {
+                act("全選空資料夾") {
+                    val cur = spaceReport ?: return@act
+                    val keys = cur.emptyDirs.map { "E:$it" }
+                    val on = keys.all { spaceSelected.contains(it) }
+                    if (on) for (k in keys) spaceSelected.remove(k) else for (k in keys) spaceSelected.add(k)
+                    renderSpace(cur, spaceCleaned)
+                    host.post { spaceEmptyToggle?.requestFocus() }
+                }
+            }
+            spaceEmptyToggle = eb
+            emptyHead.addView(eb, LinearLayout.LayoutParams(WRAP_CONTENT, s(32f)).apply { leftMargin = s(10f) })
+        }
+        host.addView(emptyHead, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(14f) })
         if (rep.emptyDirs.isEmpty()) none("未發現空資料夾")
         else for (p in rep.emptyDirs) {
             val nm = p.substringAfterLast('/')
             add(spaceSelectRow("E:$p", nm, rel(p), ""), 6f)
         }
+
 
         // 3) 重複安裝包（v9.9.45：段標題右邊加「全選重複副本」快捷鍵）
         val dupHead = LinearLayout(this)

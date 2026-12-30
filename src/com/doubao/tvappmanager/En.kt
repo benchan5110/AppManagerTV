@@ -363,6 +363,7 @@ object En {
         put("繁中 · 简中 · English", "Traditional · Simplified · English")
         put("外部暫存", "External cache")
         put("全選重複副本", "Select all duplicates")
+        put("全選空資料夾", "Select all empty folders")
         put("取消全選", "Clear selection")
         put("退格", "Backspace")
         put("清空", "Clear")
