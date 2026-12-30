@@ -2325,7 +2325,8 @@ class DemoShell : Activity() {
                 val prev = cleanItems
                 for (it in snap) {
                     val p = prev.firstOrNull { o -> o.kind == it.kind }
-                    if (p != null) it.checked = p.checked
+                    // v9.9.35：已經清到 0 嘅類別一律取消勾，唔好把上次嘅勾選帶落去空桶
+                    if (p != null) it.checked = p.checked && it.size > 0
                 }
                 renderClean(snap)
                 cleanPermBar?.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
@@ -2391,7 +2392,11 @@ class DemoShell : Activity() {
             if (ek != null) {
                 val before = cache.size
                 // apk 目錄係手機上傳的落腳點，歸「上傳殘留」，唔好重複算入快取
-                for (k in ek) if (k.name != "apk") addCleanTarget(cache, k, used)
+                // v9.9.35：crash_log.txt／install_log.txt 係「問題回報」要讀嘅診斷日誌，唔係快取，唔好清走
+                for (k in ek) {
+                    if (k.name == "apk" || k.name == "crash_log.txt" || k.name == "install_log.txt") continue
+                    addCleanTarget(cache, k, used)
+                }
                 if (cache.size > before) parts.add("外部暫存")
             }
         } catch (e: Throwable) { note("外部暫存", e) }
@@ -2442,7 +2447,7 @@ class DemoShell : Activity() {
             val ownDir = if (pub != null) File(pub, "AppManagerTV") else null
             val ownFiles = ArrayList<File>()
             // v9.9.26：跳過 backup 子目錄 —— 那是應用頁「備份」留下的正本，唔應該被當垃圾一鍵清走
-            if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles, true)
+            if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles)
             val dlFiles = ArrayList<File>()
             val dirs = ArrayList<File>()
             if (pub != null) dirs.add(pub)
@@ -2453,10 +2458,13 @@ class DemoShell : Activity() {
             }
             val cutoff = System.currentTimeMillis() - 24L * 3600L * 1000L
             for (d in dirs) collectApkFiles(d, 0, cutoff, used, dlFiles)
+            // v9.9.35：計數改用「實際入桶」的數量（解壓重複檔唔會再被重複計）
+            val beforeOwn = apk.targets.size
             for (f in ownFiles) addCleanTarget(apk, f, used)
+            ownCount = apk.targets.size - beforeOwn
+            val beforeDl = apk.targets.size
             for (f in dlFiles) addCleanTarget(apk, f, used)
-            ownCount = ownFiles.size
-            dlCount = dlFiles.size
+            dlCount = apk.targets.size - beforeDl
         } catch (e: Throwable) { note("安裝包", e) }
         apk.detail = when {
             apk.targets.isEmpty() && needsAllFiles() -> "需開啟「所有檔案存取」權限方可掃描"
@@ -2487,7 +2495,11 @@ class DemoShell : Activity() {
                 "｜卸載 ${Ui.readableSize(orphan.size)}｜所有檔案存取＝${if (needsAllFiles()) "未開" else "已開"}")
         } catch (ignored: Throwable) { }
 
-        return arrayListOf(cache, push, thumb, apk, orphan)
+        // v9.9.35：冇嘢好清嘅類別唔再預設打勾（Cleaner.Item 預設 checked=true，
+        // 之前空桶都顯示實心勾，睇落似「揀咗但清唔到」，亦令「已選」數字同實際可清項目對唔上）
+        val all = arrayListOf(cache, push, thumb, apk, orphan)
+        for (it in all) if (it.size <= 0L || it.targets.isEmpty()) it.checked = false
+        return all
     }
 
     /** 把 f 加入桶；回傳今次加到的位元組（0 = 冇加到）。 */
@@ -2560,28 +2572,37 @@ class DemoShell : Activity() {
                     false   // 問唔到就當仲在用，寧可漏清都唔誤刪
                 }
                 if (!gone) continue
-                if (!used.add(f.absolutePath)) continue
+                // v9.9.35 修正（關鍵 bug）：以前呢度自己 used.add 咗，之後 addCleanTarget 見到「已存在」
+                // 就全部跳過，「卸載殘留」一類因而永遠係 0 B。現在只檢查、唔寫入，交由 addCleanTarget 統一處理。
+                if (used.contains(f.absolutePath)) continue
                 out.add(f)
             }
         }
         return readable
     }
 
+    /**
+     * 收集 dir 內（最多 3 層）的 APK 檔加入 out。
+     *
+     * v9.9.35 修正（關鍵 bug）：以前呢度每收一個檔就即刻寫入 used，之後 addCleanTarget 見到路徑
+     * 「已存在」就全部 return 0 —— 結果「安裝包」一類永遠係 0 B、清唔到任何嘢。
+     * 現在呢度只「讀」used（跳過已被其他類別認領嘅路徑），寫入 used 同累加大小統一由 addCleanTarget 做。
+     * 另外一律唔入 AppManagerTV 目錄（本應用匯出／備份，另一段單獨處理）同 backup 目錄（應用備份正本）。
+     */
     private fun collectApkFiles(dir: File?, depth: Int, cutoff: Long,
-                                used: MutableSet<String>, out: ArrayList<File>,
-                                skipBackup: Boolean = false) {
+                                used: MutableSet<String>, out: ArrayList<File>) {
         if (dir == null || depth > 2) return
         val fs = try { dir.listFiles() } catch (e: Throwable) { null } ?: return
         for (f in fs) {
             if (f.isDirectory) {
-                if (skipBackup && f.name.equals("backup", true)) continue
-                collectApkFiles(f, depth + 1, cutoff, used, out, skipBackup)
+                val dn = f.name.lowercase(Locale.ROOT)
+                if (dn == "appmanagertv" || dn == "backup") continue
+                collectApkFiles(f, depth + 1, cutoff, used, out)
                 continue
             }
             if (!f.name.lowercase(Locale.ROOT).endsWith(".apk")) continue
             if (cutoff != Long.MAX_VALUE && f.lastModified() > cutoff) continue
             if (used.contains(f.absolutePath)) continue
-            used.add(f.absolutePath)
             out.add(f)
         }
     }

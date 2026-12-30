@@ -13,7 +13,7 @@
 - **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 472 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9.34（versionCode 62）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9.35（versionCode 63）｜minSdk 21 / targetSdk 34
 
 > 以下為 v9.9.5 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
 
@@ -41,7 +41,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.34.apk`（約 470 KB），同一頁另有 `AppManagerTV-9.9.34-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.35.apk`（約 470 KB），同一頁另有 `AppManagerTV-9.9.35-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -540,6 +540,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.35** | 修好垃圾清理五類掃描的兩個關鍵 bug：①「安裝包」一類——掃描收集 APK 時已把路徑寫入去重集合，之後入桶時被當成重複全部跳過，所以一直顯示 0 B、清唔到；②「卸載殘留」一類——`scanOrphanDirs` 同樣先寫入去重集合，結果永遠 0 B。兩處改成「只檢查唔寫入」，寫入同累加大小統一交 `addCleanTarget` 做；安裝包計數改用實際入桶數量，下載夾掃描一律跳過 `AppManagerTV` 與 `backup` 目錄（唔會誤清備份正本）。另外：本應用快取唔再清走 `crash_log.txt`／`install_log.txt` 診斷日誌；冇嘢好清的類別（0 B）不再預設打勾，重掃亦唔會把勾選帶落空桶。APK 470 KB |
 | **v9.9.34** | 設定介面重排：左欄頂部改成「⚙ 圖示＋設定＋版本」同一行（移除之前單獨佔位的大齒輪），加分隔線、分類列加高到 56dp；右欄標題下加分隔線，設定卡片加高到 116dp、間距放寬到 16dp，卡面改成「標題＋› 箭咀 / 目前值（強調色）/ 說明」三層。所有「揀一個」的設定（主題、縮放、語言、每行卡片數、卡片大小、啟動分類、重設確認）由系統 AlertDialog 換成自家圓角選擇面板（目前值帶 ✓、聚焦放大、返回鍵退回設定頁）。順手修好「重設介面偏好」漏還原介面縮放的問題。APK 470 KB |
 | **v9.9.33** | 兩個新功能。① **手機領取檔案**：推送頁新增「手機領取檔案」，電視出一個帶 token 的二維碼（網址 `…/share`），手機同一個 Wi-Fi 掃碼即可把電視上的匯出報告、CSV、設定備份、備份 APK 與推送暫存下載返手機；手機上傳頁亦加了入口連結。只讀兩個目錄（`Downloads/AppManagerTV` 與本 App 外部目錄），下載請求逐個核對 canonical 路徑，擋路徑穿越，維持 token 驗證。② **APK 管理**：頂欄「安裝 APK」改名「APK 管理」，列表每行加狀態標籤（新安裝／可升級 · 已裝 x／同版本／舊版本／無效安裝包），掃描深度加到 3 層（連備份目錄都掃到）；按 OK 彈出動作框，可揀安裝或刪除檔案（刪除有二次確認）。APK 470 KB |
 | **v9.9.32** | 修好應用頁遙控「拉唔落」的根因：舊版用 GridView，只會為可視範圍建立子項，下一行未建立時焦點搜尋搵唔到目標；而用 scrollListBy 補捲又會把有焦點的子項回收，焦點亂跳。現在改為 ScrollView + 垂直 LinearLayout，全部磁貼一次建立（焦點搜尋永遠搵到下一行，ScrollView 自己把聚焦格捲入視窗），列表重建（篩選／排序／多選）會記住原本聚焦位置並還原；按鍵兜底改為補完焦點即刻重派該鍵，唔使再按第二下。APK 464 KB |
