@@ -1467,19 +1467,28 @@ class DemoShell : Activity() {
         input.setBackgroundDrawable(Shapes.searchBox(this, t))
         input.setPadding(s(18f), s(10f), s(18f), s(10f))
         input.setText(query)
+        // v9.9.52：EditText 會食掉方向鍵（焦點一入去就出唔返），電視遙控用唔到螢幕鍵盤
+        // 所以輸入框只負責顯示，唔入焦點鏈；改由下面螢幕鍵盤逐鍵輸入
+        input.isFocusable = false
+        input.isFocusableInTouchMode = false
+        input.isCursorVisible = false
         card.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, s(58f)))
 
         val result = label(if (query.isEmpty()) "打到一半就即時篩選" else "關鍵字：$query", 16f, t.textDim)
         card.addView(result, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
 
         // v9.9.46：遙控器友善螢幕鍵盤（唔使靠系統輸入法；D-pad 逐格揀、確定鍵輸入即時篩選）
+        // v9.9.52：每粒鍵明確指定 ID 同上下走訪，避免個別 ROM 幾何搜尋搵唔到下一行／跳咗去後面按鈕
         val kbHost = LinearLayout(this)
         kbHost.orientation = LinearLayout.VERTICAL
+        val keyRows = ArrayList<List<View>>()
         fun kbRow(keys: String) {
             val r = LinearLayout(this)
             r.orientation = LinearLayout.HORIZONTAL
+            val rowViews = ArrayList<View>()
             for ((ki, ch) in keys.withIndex()) {
                 val b = button(ch.toString(), 17f)
+                b.id = View.generateViewId()
                 b.setPadding(0, 0, 0, 0)
                 b.setOnClickListener {
                     act("鍵盤") {
@@ -1488,7 +1497,9 @@ class DemoShell : Activity() {
                     }
                 }
                 r.addView(b, LinearLayout.LayoutParams(0, s(42f), 1f).apply { if (ki > 0) leftMargin = s(5f) })
+                rowViews.add(b)
             }
+            keyRows.add(rowViews)
             kbHost.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { topMargin = s(5f) })
         }
         kbRow("1234567890")
@@ -1498,8 +1509,10 @@ class DemoShell : Activity() {
         val spRow = LinearLayout(this)
         spRow.orientation = LinearLayout.HORIZONTAL
         val bSpace = button("空白", 17f)
+        bSpace.id = View.generateViewId()
         bSpace.setOnClickListener { act("鍵盤") { input.text.append(' '); input.setSelection(input.text.length) } }
         val bDel = button("退格", 17f)
+        bDel.id = View.generateViewId()
         bDel.setOnClickListener {
             act("鍵盤") {
                 val t0 = input.text
@@ -1507,12 +1520,30 @@ class DemoShell : Activity() {
             }
         }
         val bClr = button("清空", 17f)
+        bClr.id = View.generateViewId()
         bClr.setOnClickListener { act("鍵盤") { input.setText("") } }
         spRow.addView(bSpace, LinearLayout.LayoutParams(0, s(42f), 2f))
         spRow.addView(bDel, LinearLayout.LayoutParams(0, s(42f), 1f).apply { leftMargin = s(5f) })
         spRow.addView(bClr, LinearLayout.LayoutParams(0, s(42f), 1f).apply { leftMargin = s(5f) })
+        keyRows.add(arrayListOf(bSpace, bDel, bClr))
+        for ((r, rowViews) in keyRows.withIndex()) {
+            for ((c, v) in rowViews.withIndex()) {
+                if (r > 0) {
+                    val upRow = keyRows[r - 1]
+                    v.nextFocusUpId = upRow[Math.min(c, upRow.size - 1)].id
+                }
+                if (r < keyRows.size - 1) {
+                    val dnRow = keyRows[r + 1]
+                    v.nextFocusDownId = dnRow[Math.min(c, dnRow.size - 1)].id
+                }
+                if (c < rowViews.size - 1) v.nextFocusRightId = rowViews[c + 1].id
+                if (c > 0) v.nextFocusLeftId = rowViews[c - 1].id
+            }
+        }
+        val firstKey: View = keyRows[0][0]
         kbHost.addView(spRow, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { topMargin = s(5f) })
         card.addView(kbHost, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
+
 
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
@@ -1550,8 +1581,9 @@ class DemoShell : Activity() {
             override fun afterTextChanged(s: Editable?) { }
         })
 
+        // v9.9.52：焦點直接放喺第一粒鍵「1」，唔再交畀輸入框
         showLayer(box, "search")
-        input.post { input.requestFocus() }
+        firstKey.post { if (overlay === box) firstKey.requestFocus() }
     }
 
     /** v9.9.32：建立一格磁貼（左圖示、右名稱＋分類副標）。 */
