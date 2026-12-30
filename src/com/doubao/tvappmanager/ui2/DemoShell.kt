@@ -1,7 +1,6 @@
 package com.doubao.tvappmanager.ui2
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -38,6 +37,7 @@ import com.doubao.tvappmanager.Installer
 import com.doubao.tvappmanager.PushCenter
 import com.doubao.tvappmanager.QrCode
 import com.doubao.tvappmanager.QrView
+import com.doubao.tvappmanager.R
 import com.doubao.tvappmanager.SafeInstall
 import com.doubao.tvappmanager.SettingsBackup
 import com.doubao.tvappmanager.Shapes
@@ -175,6 +175,13 @@ class DemoShell : Activity() {
     /** v9.9.17：上次讀應用清單嘅時間，用嚟擋掉密集 resume 造成嘅重複掃描。 */
     private var lastAppsLoad = 0L
 
+    // v9.9.36：自家對話框層（取代系統 AlertDialog，統一深色玻璃樣式）
+    private var dialogLayer: FrameLayout? = null
+    private var dialogReturnFocus: View? = null
+    private var dialogOnCancel: (() -> Unit)? = null
+    private var dialogMsgView: TextView? = null
+    private var dialogFocusTarget: View? = null
+
     private var updBusy = false
     private var updCancel = false
 
@@ -294,6 +301,8 @@ class DemoShell : Activity() {
     }
 
     override fun onBackPressed() {
+        // v9.9.36：自家對話框最優先（等同系統對話框按返回＝取消）
+        if (dialogLayer != null) { dismissDialog(); return }
         if (overlay?.visibility == View.VISIBLE) {
             // v9.9.34：揀選面板係由設定頁入去，返回鍵退返設定頁（唔係一次過閂晒）
             if (overlayKind == "choose") { openSettings(settingsGroup); return }
@@ -305,6 +314,8 @@ class DemoShell : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (keyCode == android.view.KeyEvent.KEYCODE_MENU) {
+            // v9.9.36：對話框開住時 MENU 唔好跳去設定
+            if (dialogLayer != null) return true
             if (overlay?.visibility == View.VISIBLE) closeOverlay() else openSettings()
             return true
         }
@@ -371,6 +382,10 @@ class DemoShell : Activity() {
 
     /** 保證畫面有焦點：先找圖層／目前分頁，再退到頂欄分頁膠囊。 */
     private fun ensureFocus(): Boolean {
+        // v9.9.36：有對話框開住，焦點一定要收返入對話框，唔係就會「按極都冇反應」
+        dialogFocusTarget?.let { tgt ->
+            if (dialogLayer != null && tgt.isAttachedToWindow && tgt.isShown && tgt.requestFocus()) return true
+        }
         val ov = overlay
         val target = if (ov != null) firstFocusable(ov) else views.getOrNull(tabIndex)?.let { firstFocusable(it) }
         if (target != null && target.requestFocus()) return true
@@ -487,6 +502,16 @@ class DemoShell : Activity() {
             if (lift) view.elevation = if (has) s(14f).toFloat() else 0f
         }
         v.setOnClickListener { }
+    }
+
+    /** v9.9.36：向量圖示（取代 ↗ ▤ ▦ ⇪ ▣ ◎ ★ ⚙ 等文字字符，唔怕個別 ROM 字型缺字變豆腐）。 */
+    private fun icon(res: Int, size: Float, color: Int): ImageView {
+        val v = ImageView(this)
+        try { v.setImageResource(res) } catch (ignored: Throwable) { }
+        try { v.setColorFilter(color) } catch (ignored: Throwable) { }
+        v.scaleType = ImageView.ScaleType.FIT_CENTER
+        v.layoutParams = LinearLayout.LayoutParams(s(size), s(size))
+        return v
     }
 
     /** 通用按鈕：玻璃膠囊，聚焦整塊轉強調色。 */
@@ -690,11 +715,9 @@ class DemoShell : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
         val box = FrameLayout(this)
         box.setBackgroundDrawable(Shapes.logoChip(this, t))
-        val img = ImageView(this)
-        try { img.setImageDrawable(packageManager.getApplicationIcon(packageName)) } catch (ignored: Throwable) { }
-        img.scaleType = ImageView.ScaleType.FIT_CENTER
-        img.setPadding(s(7f), s(7f), s(7f), s(7f))
-        box.addView(img, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // v9.9.36：唔再重複用 app icon（頂欄 logo 已經係），改放電視機圖示代表裝置
+        val tvIc = icon(R.drawable.ic_t_tv, 28f, t.accent)
+        box.addView(tvIc, FrameLayout.LayoutParams(s(28f), s(28f), Gravity.CENTER))
         head.addView(box, LinearLayout.LayoutParams(s(54f), s(54f)))
 
         val texts = LinearLayout(this)
@@ -869,22 +892,27 @@ class DemoShell : Activity() {
     private fun buildHome(): View {
         val wrap = LinearLayout(this)
         wrap.orientation = LinearLayout.VERTICAL
+        // v9.9.36：工具圖示改用向量圖（舊版用 ↗ ▤ ▦ ⇪ ▣ ◎ 文字字符，個別 ROM 顯示生硬／缺字）
+        val toolIcons = intArrayOf(
+            R.drawable.ic_t_boost, R.drawable.ic_t_clean, R.drawable.ic_t_apps,
+            R.drawable.ic_t_push, R.drawable.ic_t_tv, R.drawable.ic_t_settings
+        )
         val tools = arrayOf(
-            arrayOf("↗", "一鍵加速", "結束後台進程 · 回收記憶體"),
-            arrayOf("▤", "垃圾清理", "快取 · 安裝包 · 縮圖 · 殘留"),
-            arrayOf("▦", "應用管理", "打開 · 備份 · 詳情 · 卸載"),
-            arrayOf("⇪", "推送中心", "手機掃碼上傳安裝包 / 壁紙"),
-            arrayOf("▣", "桌面管理", "預設桌面 · 已安裝桌面"),
-            arrayOf("◎", "設定與關於", "主題 · 縮放 · 更新 · 備份")
+            arrayOf("一鍵加速", "結束後台進程 · 回收記憶體"),
+            arrayOf("垃圾清理", "快取 · 安裝包 · 縮圖 · 殘留"),
+            arrayOf("應用管理", "打開 · 備份 · 詳情 · 卸載"),
+            arrayOf("推送中心", "手機掃碼上傳安裝包 / 壁紙"),
+            arrayOf("桌面管理", "預設桌面 · 已安裝桌面"),
+            arrayOf("設定與關於", "主題 · 縮放 · 更新 · 備份")
         )
         for (r in 0 until 3) {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
             for (c in 0 until 2) {
                 val idx = r * 2 + c
-                val card = toolCard(tools[idx][0], tools[idx][1], tools[idx][2], idx)
+                val card = toolCard(toolIcons[idx], tools[idx][0], tools[idx][1], idx)
                 focusFocus(card, 1.02f)
-                card.setOnClickListener { act(tools[idx][1]) { onToolClick(idx) } }
+                card.setOnClickListener { act(tools[idx][0]) { onToolClick(idx) } }
                 row.addView(card, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply {
                     if (c > 0) leftMargin = s(16f)
                 })
@@ -926,19 +954,16 @@ class DemoShell : Activity() {
         }
     }
 
-    private fun toolCard(glyph: String, title: String, sub: String, idx: Int): View {
+    private fun toolCard(res: Int, title: String, sub: String, idx: Int): View {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.HORIZONTAL
         card.gravity = Gravity.CENTER_VERTICAL
         card.setBackgroundDrawable(Shapes.cardSelector4(this, t))
         card.setPadding(s(20f), s(16f), s(20f), s(16f))
 
-        val box = TextView(this)
-        box.text = glyph
-        box.setTextSize(TypedValue.COMPLEX_UNIT_PX, s(30f).toFloat())
-        box.setTextColor(t.accent)
-        box.gravity = Gravity.CENTER
+        val box = FrameLayout(this)
         box.setBackgroundDrawable(Shapes.logoChip(this, t))
+        box.addView(icon(res, 32f, t.accent), FrameLayout.LayoutParams(s(32f), s(32f), Gravity.CENTER))
         card.addView(box, LinearLayout.LayoutParams(s(64f), s(64f)))
 
         val texts = LinearLayout(this)
@@ -953,8 +978,8 @@ class DemoShell : Activity() {
         homeSubs[idx] = subView
         card.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
-        val chev = label("›", 28f, tint(t.accent, 0xCC), true)
-        card.addView(chev, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        val chev = icon(R.drawable.ic_chevron, 26f, tint(t.accent, 0xCC))
+        card.addView(chev, LinearLayout.LayoutParams(s(26f), s(26f)))
         return card
     }
 
@@ -1360,10 +1385,10 @@ class DemoShell : Activity() {
             act("應用") { if (selectMode) toggleSelect(e) else showAppDetail(e) }
         }
 
-        val icon = ImageView(this)
-        icon.scaleType = ImageView.ScaleType.FIT_CENTER
-        tile.addView(icon, LinearLayout.LayoutParams(s(cardIcon()), s(cardIcon())))
-        icons?.load(e.info, icon)
+        val iconView = ImageView(this)
+        iconView.scaleType = ImageView.ScaleType.FIT_CENTER
+        tile.addView(iconView, LinearLayout.LayoutParams(s(cardIcon()), s(cardIcon())))
+        icons?.load(e.info, iconView)
 
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
@@ -1380,8 +1405,8 @@ class DemoShell : Activity() {
         tile.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
         if (favs.contains(e.pkg)) {
-            val star = label("★", 15f, t.accent, true)
-            tile.addView(star, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+            val star = icon(R.drawable.ic_star, 16f, t.accent)
+            tile.addView(star, LinearLayout.LayoutParams(s(16f), s(16f))
                 .apply { rightMargin = s(8f) })
         }
 
@@ -1794,18 +1819,19 @@ class DemoShell : Activity() {
     private fun batchUninstall() {
         val list = selected.toList()
         if (list.isEmpty()) { toast("未選任何應用"); return }
-        AlertDialog.Builder(this)
-            .setTitle(z("批量卸載 ${list.size} 個"))
-            .setMessage(z("會逐個彈系統確認，全部確認完才完成。"))
-            .setPositiveButton(z("開始")) { d, _ ->
-                d.dismiss()
-                uninstallQueue = list
-                uninstallTotal = list.size
-                uninstallDone = 0
-                nextUninstall()
-            }
-            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
-            .show()
+        appDialog(
+            "批量卸載 ${list.size} 個",
+            "會逐個彈系統確認，全部確認完才完成。",
+            listOf(
+                "開始" to {
+                    uninstallQueue = list
+                    uninstallTotal = list.size
+                    uninstallDone = 0
+                    nextUninstall()
+                },
+                "取消" to { }
+            )
+        )
     }
 
     private fun nextUninstall() {
@@ -2006,7 +2032,7 @@ class DemoShell : Activity() {
 
     /** APK 與電視已安裝版本的比較說明（未安裝／可升級／同版本／降版／無效）。 */
     private fun apkCompareText(a: ApkFile): String {
-        if (a.pkg.isEmpty()) return "⚠ 此檔不是有效的 APK（讀不到包名）"
+        if (a.pkg.isEmpty()) return "此檔不是有效的 APK（讀不到包名）"
         var instCode = -1
         var instVer = ""
         try {
@@ -2076,39 +2102,36 @@ class DemoShell : Activity() {
 
     /** 按一下安裝包：安裝／刪除檔案／取消。 */
     private fun showApkActions(a: ApkFile, row: View) {
-        AlertDialog.Builder(this)
-            .setTitle(z(a.label))
-            .setMessage(z("${a.pkg.ifEmpty { "未知包名" }} · v${a.ver.ifEmpty { "?" }}\n${Ui.readableSize(a.size)}\n\n${apkCompareText(a)}\n\n${a.f.absolutePath}"))
-            .setPositiveButton(z("安裝")) { d, _ ->
-                d.dismiss()
-                if (a.pkg.isEmpty()) toast("無效的安裝包，無法安裝") else installApkFile(a.f)
-            }
-            .setNeutralButton(z("刪除檔案")) { d, _ ->
-                d.dismiss()
-                confirmDeleteApk(a, row)
-            }
-            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
-            .show()
+        appDialog(
+            a.label,
+            "${a.pkg.ifEmpty { "未知包名" }} · v${a.ver.ifEmpty { "?" }}\n${Ui.readableSize(a.size)}\n\n${apkCompareText(a)}\n\n${a.f.absolutePath}",
+            listOf(
+                "安裝" to { if (a.pkg.isEmpty()) toast("無效的安裝包，無法安裝") else installApkFile(a.f) },
+                "刪除檔案" to { confirmDeleteApk(a, row) },
+                "取消" to { }
+            )
+        )
     }
 
     private fun confirmDeleteApk(a: ApkFile, row: View) {
-        AlertDialog.Builder(this)
-            .setTitle(z("刪除安裝包"))
-            .setMessage(z("會永久刪除這個檔案，刪除後無法復原。\n\n${a.f.absolutePath}\n${Ui.readableSize(a.size)}"))
-            .setPositiveButton(z("刪除")) { d, _ ->
-                d.dismiss()
-                val ok = try { a.f.delete() } catch (e: Throwable) { false }
-                if (ok) {
-                    toast("已刪除：${a.f.name}")
-                    try { InstallLog.add(this, "apk", "刪除安裝包 ${a.f.absolutePath}") } catch (ignored: Throwable) { }
-                    (row.parent as? ViewGroup)?.removeView(row)
-                    overlay?.let { focusFirstIn(it) }
-                } else {
-                    toast("刪除失敗，可能冇權限（請開「全部檔案存取」）")
-                }
-            }
-            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
-            .show()
+        appDialog(
+            "刪除安裝包",
+            "會永久刪除這個檔案，刪除後無法復原。\n\n${a.f.absolutePath}\n${Ui.readableSize(a.size)}",
+            listOf(
+                "刪除" to {
+                    val ok = try { a.f.delete() } catch (e: Throwable) { false }
+                    if (ok) {
+                        toast("已刪除：${a.f.name}")
+                        try { InstallLog.add(this, "apk", "刪除安裝包 ${a.f.absolutePath}") } catch (ignored: Throwable) { }
+                        (row.parent as? ViewGroup)?.removeView(row)
+                        overlay?.let { focusFirstIn(it) }
+                    } else {
+                        toast("刪除失敗，可能冇權限（請開「全部檔案存取」）")
+                    }
+                },
+                "取消" to { }
+            )
+        )
     }
 
     /** 掃描常見目錄找 APK；讀唔到目錄就當搵唔到，唔會拋錯。 */
@@ -2742,12 +2765,14 @@ class DemoShell : Activity() {
         if (picked.isEmpty()) { toast("未選擇任何可清理項目"); return }
         // v9.9.26：卸載殘留係其他 App 的資料夾，刪咗救唔返，先確認一次
         if (picked.any { it.kind == K_CLEAN_ORPHAN }) {
-            AlertDialog.Builder(this)
-                .setTitle(z("刪除卸載殘留"))
-                .setMessage(z("會永久刪除已卸載應用留在 Android/data、Android/obb 的資料夾，刪除後無法復原。"))
-                .setPositiveButton(z("刪除")) { d, _ -> d.dismiss(); doClean(picked) }
-                .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
-                .show()
+            appDialog(
+                "刪除卸載殘留",
+                "會永久刪除已卸載應用留在 Android/data、Android/obb 的資料夾，刪除後無法復原。",
+                listOf(
+                    "刪除" to { doClean(picked) },
+                    "取消" to { }
+                )
+            )
             return
         }
         doClean(picked)
@@ -2884,19 +2909,18 @@ class DemoShell : Activity() {
     }
 
     private fun showLauncherMenu(h: LauncherHub.Home) {
-        AlertDialog.Builder(this)
-            .setTitle(h.label)
-            .setMessage(h.pkg + if (h.current) "\n（目前預設桌面）" else "")
-            .setItems(arrayOf(z("設為預設桌面"), z("打開這個桌面"))) { d, which ->
-                d.dismiss()
-                if (which == 0) openDefaultHomePage()
-                else {
+        appDialog(
+            h.label,
+            h.pkg + if (h.current) "\n（目前預設桌面）" else "",
+            listOf(
+                "設為預設桌面" to { openDefaultHomePage() },
+                "打開這個桌面" to {
                     try { startActivity(LauncherHub.openIntent(this, h.pkg)) }
                     catch (t: Throwable) { toast("開唔到 ${h.label}") }
-                }
-            }
-            .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
-            .show()
+                },
+                "取消" to { }
+            )
+        )
     }
 
     private fun openDefaultHomePage() {
@@ -2917,23 +2941,36 @@ class DemoShell : Activity() {
         wrap.orientation = LinearLayout.HORIZONTAL
 
         val leftCard = panel()
+        // v9.9.36：整組內容改置中（舊版 QR 貼左上、右邊一大片空白，睇落好唔平衡）
+        val lTitle = label("掃碼上傳", 20f, t.textPrimary, true)
+        lTitle.gravity = Gravity.CENTER
+        leftCard.addView(lTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        leftCard.addView(vSpace(12f))
         qrHost = FrameLayout(this)
         qrHost!!.setBackgroundDrawable(Shapes.roundRect(this, 0xFFFFFFFF.toInt(), 18f, 0, 0f))
         val qrText = label("QR", 54f, 0xCC0A0C10.toInt(), true)
         qrText.gravity = Gravity.CENTER
         qrHost!!.addView(qrText, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        leftCard.addView(qrHost, LinearLayout.LayoutParams(s(196f), s(196f)))
+        leftCard.addView(qrHost, LinearLayout.LayoutParams(s(196f), s(196f)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
         leftCard.addView(vSpace(12f))
         val urlText = label("http://—", 16f, t.accent, true)
         urlText.maxLines = 1
-        leftCard.addView(urlText)
+        urlText.gravity = Gravity.CENTER
+        urlText.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        leftCard.addView(urlText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tvPushUrl = urlText
         leftCard.addView(vSpace(6f))
-        leftCard.addView(label("手機同一個 Wi-Fi，掃碼或直接輸入上面地址。", 13f, t.textDim))
+        val lHint = label("手機同一個 Wi-Fi，掃碼或直接輸入上面地址。", 13f, t.textDim)
+        lHint.gravity = Gravity.CENTER
+        lHint.maxLines = 2
+        leftCard.addView(lHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         leftCard.addView(vSpace(10f))
         val st = label("正在啟動推送服務…", 14f, t.textSecondary)
         st.maxLines = 2
-        leftCard.addView(st)
+        st.gravity = Gravity.CENTER
+        leftCard.addView(st, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tvPushStatus = st
         leftCard.addView(vSpace(12f))
         val toggle = button("停止推送", 17f)
@@ -3182,15 +3219,19 @@ class DemoShell : Activity() {
         val qrText = label("QR", 54f, 0xCC0A0C10.toInt(), true)
         qrText.gravity = Gravity.CENTER
         qr.addView(qrText, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        leftCol.addView(qr, LinearLayout.LayoutParams(s(196f), s(196f)))
+        leftCol.addView(qr, LinearLayout.LayoutParams(s(196f), s(196f)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
         leftCol.addView(vSpace(10f))
         val u = label("http://—", 15f, t.accent, true)
         u.maxLines = 2
-        leftCol.addView(u)
+        u.gravity = Gravity.CENTER
+        leftCol.addView(u, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         leftCol.addView(vSpace(6f))
         val st = label("正在準備推送服務…", 14f, t.textDim)
         st.maxLines = 4
-        leftCol.addView(st)
+        st.gravity = Gravity.CENTER
+        leftCol.addView(st, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         body2.addView(leftCol, LinearLayout.LayoutParams(s(214f), WRAP_CONTENT))
         shareQrHost = qr
         shareUrlText = u
@@ -3387,6 +3428,121 @@ class DemoShell : Activity() {
         views.getOrNull(tabIndex)?.let { focusFirstIn(it) }
     }
 
+    // ------------------------------------------------------------------ 自家對話框（v9.9.36）
+
+    /**
+     * v9.9.36：自家對話框，取代全部系統 AlertDialog。
+     *
+     * 系統 AlertDialog 在深色主題下係白底黑字、按鈕用系統預設字形，同全介面玻璃風格好唔夾。
+     * 這裡統一改成同設定面板一致的深色玻璃卡：標題＋分隔線＋訊息＋直排按鈕（第一顆係主要動作）。
+     * 返回鍵＝取消；dialogReturnFocus 記住開框前焦點，閂框後還原，避免焦點跌咗「按鍵失靈」。
+     */
+    private fun appDialog(
+        title: String,
+        message: String,
+        actions: List<Pair<String, () -> Unit>>,
+        onCancel: (() -> Unit)? = null,
+        tall: Boolean = false,
+        cancelable: Boolean = true
+    ) {
+        val root = rootView ?: return
+        dismissDialogInternal()
+        dialogReturnFocus = currentFocus
+        dialogOnCancel = if (cancelable) onCancel else null
+        dialogFocusTarget = null
+
+        val layer = FrameLayout(this)
+        layer.setBackgroundColor(tint(t.bgBottom, 0xC8))
+        layer.isClickable = true
+
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setBackgroundDrawable(Shapes.panelBg(this, t))
+        card.setPadding(s(28f), s(24f), s(28f), s(24f))
+        card.isFocusable = actions.isEmpty()
+        if (actions.isEmpty()) dialogFocusTarget = card
+
+        val head = label(title, 25f, t.textPrimary, true)
+        head.maxLines = 2
+        head.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        card.addView(vSpace(10f))
+        card.addView(hLine())
+        card.addView(vSpace(14f))
+
+        val msg = label(message, 17f, t.textSecondary)
+        msg.setLineSpacing(s(5f).toFloat(), 1f)
+        dialogMsgView = msg
+        if (tall) {
+            // 長文（更新說明）可捲動：聚焦時上下鍵捲頁，捲到尾再落去按鈕
+            val sv = ScrollView(this)
+            sv.isVerticalScrollBarEnabled = false
+            sv.isFocusable = true
+            sv.isFocusableInTouchMode = false
+            sv.setBackgroundDrawable(Shapes.roundRect(this, 0x14FFFFFF, 18f, 0, 0f))
+            sv.setPadding(s(14f), s(12f), s(14f), s(12f))
+            sv.addView(msg, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, s(420f)))
+            if (dialogFocusTarget == null) dialogFocusTarget = sv
+        } else {
+            card.addView(msg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+
+        if (actions.isNotEmpty()) {
+            card.addView(vSpace(20f))
+            for ((i, a) in actions.withIndex()) {
+                val b = button(a.first, 19f, i == 0)
+                b.setOnClickListener {
+                    dismissDialog()
+                    try { a.second() } catch (e: Throwable) {
+                        toast("操作出錯：" + (e.message ?: e.javaClass.simpleName))
+                    }
+                }
+                if (i == 0) dialogFocusTarget = b
+                card.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply {
+                    if (i > 0) topMargin = s(10f)
+                })
+            }
+        }
+
+        layer.addView(card, FrameLayout.LayoutParams(if (tall) s(720f) else s(660f), WRAP_CONTENT, Gravity.CENTER))
+        root.addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        dialogLayer = layer
+        val tgt = dialogFocusTarget
+        layer.post {
+            if (dialogLayer !== layer) return@post
+            if (tgt != null && tgt.isAttachedToWindow && tgt.requestFocus()) return@post
+            if (!card.requestFocus()) ensureFocus()
+        }
+    }
+
+    /** 更新對話框內文（下載進度用）。 */
+    private fun setDialogMessage(text: String) {
+        dialogMsgView?.text = text
+    }
+
+    private fun dismissDialogInternal() {
+        val d = dialogLayer ?: return
+        dialogLayer = null
+        dialogMsgView = null
+        dialogOnCancel = null
+        dialogFocusTarget = null
+        try { rootView?.removeView(d) } catch (ignored: Throwable) { }
+    }
+
+    /** 閂對話框並還原焦點；若係「返回鍵」觸發，會先叫 onCancel。 */
+    private fun dismissDialog() {
+        val cancel = dialogOnCancel
+        dismissDialogInternal()
+        val back = dialogReturnFocus
+        dialogReturnFocus = null
+        rootView?.post {
+            if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) return@post
+            ensureFocus()
+        }
+        if (cancel != null) try { cancel() } catch (ignored: Throwable) { }
+    }
+
     private fun openSettings(startGroup: Int = settingsGroup) {
         val root = rootView ?: return
         val ov = FrameLayout(this)
@@ -3406,9 +3562,10 @@ class DemoShell : Activity() {
         val headRow = LinearLayout(this)
         headRow.orientation = LinearLayout.HORIZONTAL
         headRow.gravity = Gravity.CENTER_VERTICAL
-        val badge = label("⚙", 26f, t.accent, true)
-        badge.gravity = Gravity.CENTER
+        val badge = FrameLayout(this)
         badge.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x1A), 14f, tint(t.accent, 0x55), 1f))
+        badge.addView(icon(R.drawable.ic_t_settings, 26f, t.accent),
+            FrameLayout.LayoutParams(s(26f), s(26f), Gravity.CENTER))
         headRow.addView(badge, LinearLayout.LayoutParams(s(54f), s(54f)))
         val headTexts = LinearLayout(this)
         headTexts.orientation = LinearLayout.VERTICAL
@@ -3638,7 +3795,8 @@ class DemoShell : Activity() {
         tl.maxLines = 1
         tl.ellipsize = android.text.TextUtils.TruncateAt.END
         topRow.addView(tl, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        topRow.addView(label("›", 24f, tint(t.accent, 0xCC), true))
+        topRow.addView(icon(R.drawable.ic_chevron, 22f, tint(t.accent, 0xCC)),
+            LinearLayout.LayoutParams(s(22f), s(22f)))
         card.addView(topRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         card.addView(vSpace(5f))
@@ -3697,9 +3855,10 @@ class DemoShell : Activity() {
                 if (on) Shapes.roundRect(this, tint(t.accent, 0x1F), 12f, t.accent, 1.5f)
                 else Shapes.cardSelector4(this, t)
             )
-            val mark = label(if (on) "✓" else "", 20f, t.accent, true)
-            mark.gravity = Gravity.CENTER
-            row.addView(mark, LinearLayout.LayoutParams(s(30f), MATCH_PARENT))
+            val mark = FrameLayout(this)
+            if (on) mark.addView(icon(R.drawable.ic_check, 20f, t.accent),
+                FrameLayout.LayoutParams(s(20f), s(20f), Gravity.CENTER))
+            row.addView(mark, LinearLayout.LayoutParams(s(32f), MATCH_PARENT))
             val lb = label(opt, 19f, if (on) t.accent else t.textPrimary, true)
             lb.maxLines = 1
             lb.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -3732,25 +3891,6 @@ class DemoShell : Activity() {
         (focusTarget ?: firstRow ?: cancel).requestFocus()
     }
 
-    private fun settingRow(title: String, value: String, onClick: () -> Unit): View {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.isFocusable = true
-        row.setBackgroundDrawable(Shapes.cardSelector4(this, t))
-        row.setPadding(s(20f), 0, s(20f), 0)
-        row.addView(label(title, 18f, t.textPrimary, true))
-        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val v = label(value, 16f, t.accent)
-        v.maxLines = 1
-        v.ellipsize = android.text.TextUtils.TruncateAt.END
-        row.addView(v)
-        row.addView(label(" ›", 22f, t.textDim, true))
-        focusFocus(row, 1.01f, false)
-        row.setOnClickListener { onClick() }
-        return row
-    }
-
     private fun showInfoPanel(title: String, body: String) {
         val box = FrameLayout(this)
         box.setBackgroundColor(tint(t.bgBottom, 0xF2))
@@ -3760,7 +3900,13 @@ class DemoShell : Activity() {
         card.setPadding(s(26f), s(22f), s(26f), s(22f))
         card.addView(label(title, 25f, t.textPrimary, true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         card.addView(vSpace(12f))
+        // v9.9.36：文字區可以聚焦再捲動（舊版 ScrollView 唔可聚焦，遙控按上下捲唔到長文，例如使用說明）
         val sv = ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
+        sv.isFocusable = true
+        sv.isFocusableInTouchMode = false
+        sv.setBackgroundDrawable(Shapes.cardSelector4(this, t))
+        sv.setPadding(s(14f), s(12f), s(14f), s(12f))
         val tv = label(body, 16f, t.textSecondary)
         tv.setLineSpacing(s(5f).toFloat(), 1f)
         sv.addView(tv)
@@ -4023,30 +4169,30 @@ class DemoShell : Activity() {
         if (updBusy) { if (force) toast("更新檢查或下載仍在進行"); return }
         updBusy = true
         updCancel = false
-        var dlg: AlertDialog? = null
+        val showing = force
         if (force) {
-            dlg = AlertDialog.Builder(this)
-                .setTitle(z("線上更新"))
-                .setMessage(z("正在檢查 GitHub 最新版本…"))
-                .setNegativeButton(z("取消")) { d, _ -> updCancel = true; d.dismiss() }
-                .setCancelable(false)
-                .show()
+            appDialog(
+                "線上更新",
+                "正在檢查 GitHub 最新版本…",
+                listOf("取消" to { updCancel = true }),
+                cancelable = false
+            )
         }
         Thread({
             try {
                 val rel = Updater.fetch(this, force)
                 val cur = appVersionName()
                 if (Updater.compareVersion(rel.version, cur) <= 0) {
-                    ui { dlg?.dismiss(); updBusy = false; if (force) toast("已是最新版本 v$cur") }
+                    ui { if (showing) dismissDialog(); updBusy = false; if (force) toast("已是最新版本 v$cur") }
                     return@Thread
                 }
                 if (!rel.hasApk()) {
-                    ui { dlg?.dismiss(); updBusy = false; if (force) toast("最新版 v${rel.version} 冇附 APK 資產") }
+                    ui { if (showing) dismissDialog(); updBusy = false; if (force) toast("最新版 v${rel.version} 冇附 APK 資產") }
                     return@Thread
                 }
                 val r = rel
                 ui {
-                    dlg?.dismiss()
+                    if (showing) dismissDialog()
                     updBusy = false
                     if (force) showUpdateFound(r, cur) else {
                         toast("發現新版本 v${r.version} · 設定 → 線上更新")
@@ -4056,7 +4202,7 @@ class DemoShell : Activity() {
             } catch (e: Throwable) {
                 val msg = e.message ?: e.javaClass.simpleName
                 ui {
-                    dlg?.dismiss()
+                    if (showing) dismissDialog()
                     updBusy = false
                     if (force) toast("更新失敗：$msg")
                 }
@@ -4068,13 +4214,16 @@ class DemoShell : Activity() {
         val notes = Updater.cleanNotes(rel.notes)
         val body = "目前 v$cur  →  最新 v${rel.version}\n\n" +
             if (notes.isEmpty()) "（這個 release 沒有填說明）" else notes.take(1200)
-        AlertDialog.Builder(this)
-            .setTitle(z("發現新版本 v${rel.version}"))
-            .setMessage(z(body))
-            .setPositiveButton(z("下載並安裝")) { d, _ -> d.dismiss(); downloadAndInstall(rel) }
-            .setNeutralButton(z("Release 頁")) { d, _ -> d.dismiss(); openReleasePage() }
-            .setNegativeButton(z("稍後")) { d, _ -> d.dismiss() }
-            .show()
+        appDialog(
+            "發現新版本 v${rel.version}",
+            body,
+            listOf(
+                "下載並安裝" to { downloadAndInstall(rel) },
+                "Release 頁" to { openReleasePage() },
+                "稍後" to { }
+            ),
+            tall = true
+        )
     }
 
     private fun openReleasePage() {
@@ -4089,12 +4238,12 @@ class DemoShell : Activity() {
         if (updBusy) { toast("已經在下載"); return }
         updBusy = true
         updCancel = false
-        val dlg = AlertDialog.Builder(this)
-            .setTitle(z("下載 v${rel.version}"))
-            .setMessage(z("開始下載…"))
-            .setNegativeButton(z("取消")) { d, _ -> updCancel = true; d.dismiss() }
-            .setCancelable(false)
-            .show()
+        appDialog(
+            "下載 v${rel.version}",
+            "開始下載…",
+            listOf("取消" to { updCancel = true }),
+            cancelable = false
+        )
         Thread({
             try {
                 val target = File(cacheDir, "update-${rel.version}.apk")
@@ -4104,16 +4253,16 @@ class DemoShell : Activity() {
                     val sec = Math.max(1L, (System.currentTimeMillis() - started) / 1000L)
                     val speed = done / sec
                     ui {
-                        dlg.setMessage(z(
+                        setDialogMessage(
                             (if (pct >= 0) "下載中 $pct%\n" else "下載中\n") +
                                 "${Ui.readableSize(done)} / ${Ui.readableSize(total)}" +
                                 "\n${Ui.readableSize(speed)}/s"
-                        ))
+                        )
                     }
                 }, { updCancel })
                 Updater.checkZip(target)
                 ui {
-                    dlg.dismiss()
+                    dismissDialog()
                     updBusy = false
                     toast("下載完成，交給系統安裝器")
                     installApkFile(target)
@@ -4122,7 +4271,7 @@ class DemoShell : Activity() {
                 val msg = e.message ?: e.javaClass.simpleName
                 val cancelled = updCancel
                 ui {
-                    dlg.dismiss()
+                    dismissDialog()
                     updBusy = false
                     if (!cancelled) toast("下載失敗：$msg")
                 }
@@ -4447,8 +4596,10 @@ class DemoShell : Activity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
-        val dot = label("＋", 19f, t.accent, true)
-        bar.addView(dot)
+        // v9.9.36：原本用「＋」文字當裝飾圓點，改成真正小圓點
+        val dot = View(this)
+        dot.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 4f, 0, 0f))
+        bar.addView(dot, LinearLayout.LayoutParams(s(8f), s(8f)))
         tvBottomHint = label("", 14f, t.textDim)
         tvBottomHint!!.setPadding(s(10f), 0, 0, 0)
         bar.addView(tvBottomHint!!, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
