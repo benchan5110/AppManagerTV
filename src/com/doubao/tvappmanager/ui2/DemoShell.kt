@@ -59,7 +59,7 @@ import java.util.Locale
  * 版面：頂部膠囊分頁 → 左欄（機型 + 執行狀態）→ 右側內容區 → 底部提示列。
  * 功能：五個分頁全部接真資料／真動作，設定層補齊舊版所有入口。
  *
- * 全部 Kotlin，冇任何 .java 檔。尺寸以 1920×1080 為基準換算。
+ * 全部 Kotlin，沒有任何 .java 檔。尺寸以 1920×1080 為基準換算。
  */
 class DemoShell : Activity() {
 
@@ -109,9 +109,9 @@ class DemoShell : Activity() {
     /**
      * v9.9.32：應用清單由 GridView 改成 ScrollView + 垂直 LinearLayout。
      *
-     * GridView 只會為「可視範圍」建立子項，下一行未建立時焦點搜尋搵唔到目標（按向下冇反應／跳去第二度）；
+     * GridView 只會為「可視範圍」建立子項，下一行未建立時焦點搜尋找不到目標（按向下沒有反應／跳至第二度）；
      * 而 scrollListBy 又會把有焦點的子項回收掉，令焦點亂跳。改成全部磁貼一次建立：
-     * 焦點搜尋永遠搵到下一行，ScrollView 亦會自動把聚焦中的子項捲入視窗（requestChildFocus）。
+     * 焦點搜尋永遠找到下一行，ScrollView 亦會自動把聚焦中的子項捲入視窗（requestChildFocus）。
      */
     private var appGrid: ScrollView? = null
     private var appGridBox: LinearLayout? = null
@@ -135,14 +135,14 @@ class DemoShell : Activity() {
     private var cleanPermBar: View? = null
     private var cleanSummary: TextView? = null
     private var btnClean: TextView? = null
-    // v9.9.54：全部可清理總量與「掃過至少一次」記號，主頁摘要唔再停留喺「掃描中…」
+    // v9.9.54：全部可清理總量與「掃過至少一次」記號，主頁摘要不再停留在「掃描中…」
     private var cleanTotal = 0L
     private var cleanScanned = false
     private var cacheBytes = 0L
     private var pushBytes = 0L
     private var apkBytes = 0L
 
-    // v9.9.21：清理頁五個固定分類的桶代號（唔再用 Cleaner 內部 kind，避免名目浮動）
+    // v9.9.21：清理頁五個固定分類的桶代號（不再用 Cleaner 內部 kind，避免名目浮動）
     private val K_CLEAN_CACHE = 0
     private val K_CLEAN_PUSH = 1
     private val K_CLEAN_THUMB = 2
@@ -162,9 +162,9 @@ class DemoShell : Activity() {
     private var spaceSelInfo: TextView? = null
     /** v9.9.45：「全選重複副本」快捷鍵與清理後標記。 */
     private var spaceDupToggle: TextView? = null
-    // v9.9.48：空資料夾段標題右邊嘅「全選空資料夾／取消全選」快捷鍵
+    // v9.9.48：空資料夾段標題右邊的「全選空資料夾／取消全選」快捷鍵
     private var spaceEmptyToggle: TextView? = null
-    // v9.9.50：大檔案段標題右邊嘅「全選大檔案／取消全選」快捷鍵
+    // v9.9.50：大檔案段標題右邊的「全選大檔案／取消全選」快捷鍵
     private var spaceBigToggle: TextView? = null
     private var spaceCleaned = false
 
@@ -190,11 +190,11 @@ class DemoShell : Activity() {
     private var rootView: FrameLayout? = null
     private var overlay: FrameLayout? = null
     private var overlayKind = ""
-    /** v9.9.16：啟動後第一次 onResume 唔重讀清單（onCreate 已經讀過一次）。 */
+    /** v9.9.16：啟動後第一次 onResume 不重新讀取清單（onCreate 已經讀過一次）。 */
     private var justCreated = false
-    /** v9.9.17：設定頁記住上次開到邊個分類，改完設定唔會跳返第一個。 */
+    /** v9.9.17：設定頁記住上次開到哪個分類，改完設定不會跳回第一個。 */
     private var settingsGroup = 0
-    /** v9.9.17：上次讀應用清單嘅時間，用嚟擋掉密集 resume 造成嘅重複掃描。 */
+    /** v9.9.17：上次讀應用清單的時間，用來擋掉密集 resume 造成的重複掃描。 */
     private var lastAppsLoad = 0L
 
     // v9.9.36：自家對話框層（取代系統 AlertDialog，統一深色玻璃樣式）
@@ -204,9 +204,9 @@ class DemoShell : Activity() {
     private var dialogMsgView: TextView? = null
     private var dialogFocusTarget: View? = null
 
-    /** v9.9.37：圖層內最後一個有焦點的控件；焦點跌咗出圖層時用佢拉返入去。 */
+    /** v9.9.37：圖層內最後一個有焦點的控件；焦點掉出圖層時將其拉回。 */
     private var overlayLastFocus: View? = null
-    // v9.9.53：搜尋螢幕鍵盤自家選取模型（dispatchKeyEvent 直接操控，唔靠系統焦點）
+    // v9.9.53：搜尋螢幕鍵盤自家選取模型（dispatchKeyEvent 直接操控，不依賴系統焦點）
     private var searchRows: ArrayList<ArrayList<TextView>> = ArrayList()
     private var searchRuns: ArrayList<ArrayList<() -> Unit>> = ArrayList()
     private var searchRow = 0
@@ -234,7 +234,7 @@ class DemoShell : Activity() {
         if (scale <= 0f) scale = 1f
         t = Theme.byIndex(themeIndex())
         // v9.9.17：舊版 ui_lang=2 代表「跟隨系統」，v9.9.13 之後 2 變成 English。
-        // 升級上嚟嘅舊用戶一次性遷成 3（跟隨系統），免得無故變英文。
+        // 升級上來的舊用戶一次性遷成 3（跟隨系統），免得無故變英文。
         if (!prefBool("lang_migrated", false)) {
             if (prefInt("ui_lang", 0) == 2) savePref("ui_lang", 3)
             savePref("lang_migrated", true)
@@ -265,25 +265,25 @@ class DemoShell : Activity() {
             installApkFile(pend)
             return
         }
-        // 由系統權限頁返回：重新掃描，讓下載夾的安裝包即刻出現
+        // 由系統權限頁返回：重新掃描，讓下載資料夾的安裝包即刻出現
         cleanPermBar?.let { bar ->
             val need = needsAllFiles()
             val was = bar.visibility == View.VISIBLE
             bar.visibility = if (need) View.VISIBLE else View.GONE
             if (was && !need) refreshClean()
         }
-        // v9.9.39：空間分析面板開住時，由系統授權頁返嚟即刻重新掃描
+        // v9.9.39：空間分析面板開住時，由系統授權頁回來即刻重新掃描
         spacePermBar?.let { bar ->
             val need = needsAllFiles()
             val was = bar.visibility == View.VISIBLE
             bar.visibility = if (need) View.VISIBLE else View.GONE
             if (was && !need && overlayKind == "space") startSpaceScan()
         }
-        // v9.9.16：由安裝器／系統設定頁／外部應用返嚟一律重讀清單。
-        // 之前裝完新 app 返嚟仍然係舊清單，睇落就似「裝完都冇出現」。
-        // v9.9.17：2 秒內嘅重複 resume 唔再掃一次（低階盒子掃全清單要時間）。
+        // v9.9.16：由安裝器／系統設定頁／外部應用回來一律重讀清單。
+        // 之前安裝完成後新 app 回來仍然是舊清單，看來就似「安裝完成後都沒有出現」。
+        // v9.9.17：2 秒內的重複 resume 不再掃一次（低階盒子掃全清單要時間）。
         if (!appsLoading && System.currentTimeMillis() - lastAppsLoad > 2000L) loadApps()
-        // v9.9.29：由安裝器／系統頁返嚟，視窗可能已經冇焦點（遙控全部冇反應），補返一次
+        // v9.9.29：由安裝器／系統頁回來，視窗可能已經沒有焦點（遙控全部沒有反應），補回一次
         rootView?.post {
             val f = currentFocus
             if (f == null || !f.isShown || !f.isAttachedToWindow) ensureFocus()
@@ -296,7 +296,7 @@ class DemoShell : Activity() {
             if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 toast("已授權，重新掃描安裝包")
                 refreshClean()
-            } else toast("未授權，下載夾的安裝包掃唔到")
+            } else toast("未授權，無法掃描下載資料夾內的安裝包")
         }
     }
 
@@ -308,10 +308,10 @@ class DemoShell : Activity() {
     }
 
     /**
-     * v9.9.16：清走推送收落嚟、超過 3 日嘅 APK。
+     * v9.9.16：清除推送收落來、超過 3 日的 APK。
      *
-     * session 安裝時系統已經自己抄一份入 staging，原檔裝完就冇用；
-     * 之前唔清，每傳一個 200MB 嘅包就長住一份，佔空間又會被「垃圾清理」漏掉。
+     * session 安裝時系統已經自己抄一份入 staging，原檔安裝完成後就無用；
+     * 之前不清理，每傳一個 200MB 的包就長住一份，佔空間又會被「垃圾清理」漏掉。
      */
     private fun sweepPushApks() {
         try {
@@ -331,7 +331,7 @@ class DemoShell : Activity() {
             }
             if (n > 0) {
                 try {
-                    InstallLog.add(this, "push", "清走 $n 個舊推送 APK（${Ui.readableSize(bytes)}）")
+                    InstallLog.add(this, "push", "已清除 $n 個舊推送 APK（${Ui.readableSize(bytes)}）")
                 } catch (ignored: Throwable) { }
             }
         } catch (ignored: Throwable) { }
@@ -341,7 +341,7 @@ class DemoShell : Activity() {
         // v9.9.36：自家對話框最優先（等同系統對話框按返回＝取消）
         if (dialogLayer != null) { dismissDialog(); return }
         if (overlay?.visibility == View.VISIBLE) {
-            // v9.9.34：揀選面板係由設定頁入去，返回鍵退返設定頁（唔係一次過閂晒）
+            // v9.9.34：選擇面板由設定頁進入，返回鍵退回設定頁（不是一次過全部關閉）
             if (overlayKind == "choose") { openSettings(settingsGroup); return }
             closeOverlay(); return
         }
@@ -351,7 +351,7 @@ class DemoShell : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (keyCode == android.view.KeyEvent.KEYCODE_MENU) {
-            // v9.9.36：對話框開住時 MENU 唔好跳去設定
+            // v9.9.36：對話框開住時 MENU 不要跳至設定
             if (dialogLayer != null) return true
             if (overlay?.visibility == View.VISIBLE) closeOverlay() else openSettings()
             return true
@@ -362,16 +362,16 @@ class DemoShell : Activity() {
     /**
      * v9.9.29：按鍵總兜底。
      *
-     * 遙控「大規模失靈」通常唔係某個按鈕寫錯，而是整個視窗冇咗焦點（例如圖層關閉、
-     * 清單重建、把有焦點的控件移走之後）——Android TV 冇焦點時，方向鍵同確定鍵一律冇反應，
-     * 睇落就好似全部按鈕都壞。這裡在三種情況下自救：
-     *   1. 完全冇焦點 → 找回目前頁面／頂欄的第一個可聚焦控件；
+     * 遙控「大規模失靈」通常不是某個按鈕寫錯，而是整個視窗沒有了焦點（例如圖層關閉、
+     * 清單重建、把有焦點的控件移走之後）——Android TV 沒有焦點時，方向鍵同確定鍵一律沒有反應，
+     * 看來就似乎全部按鈕都壞。這裡在三種情況下自救：
+     *   1. 完全沒有焦點 → 找回目前頁面／頂欄的第一個可聚焦控件；
      *   2. 焦點仍指住已隱藏或已移走的控件 → 同樣重放焦點；
-     *   3. 確定鍵完全冇人處理 → 直接對焦點控件 performClick（個別 ROM 唔會自動轉 click）。
+     *   3. 確定鍵完全無人處理 → 直接對焦點控件 performClick（個別 ROM 不會自動轉 click）。
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         // v9.9.53：搜尋圖層的螢幕鍵盤完全由這裡接管（方向鍵移動選取格、確定鍵直接輸入）。
-        // 唔理系統焦點喺邊，亦唔等 ROM 把 OK 轉成 click，避免圖層內按鍵失靈。
+        // 不管系統焦點在邊，亦不等待 ROM 把 OK 轉成 click，避免圖層內按鍵失靈。
         if (dialogLayer == null && overlayKind == "search" && overlay != null && overlay!!.visibility == View.VISIBLE) {
             val kk = event.keyCode
             val nav = kk == android.view.KeyEvent.KEYCODE_DPAD_UP || kk == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
@@ -386,16 +386,16 @@ class DemoShell : Activity() {
                 return true
             }
         }
-        // v9.9.37：對話框／圖層開住時，焦點必須留喺佢裡面。
-        // 之前只在 super 處理完「冇人接」先自救；若果背景控件自己接咗個鍵（例如應用磁貼自己接確定鍵），
-        // super 直接回 true，自救永遠唔會行，結果圖層每一粒掣都好似「㩒唔到」。這裡喺派鍵之前先拉返焦點。
+        // v9.9.37：對話框／圖層開住時，焦點必須留在它裡面。
+        // 之前只在 super 處理完「無人處理」先自救；若果背景控件自己接了個鍵（例如應用磁貼自己接確定鍵），
+        // super 直接回 true，自救永遠不會行，結果圖層每一個按鈕都似乎「按不到」。這裡在派鍵之前先拉回焦點。
         val dlg = dialogLayer
         if (dlg != null) {
             val f = currentFocus
             if (f == null || !isInside(f, dlg)) {
                 val tgt = dialogFocusTarget ?: firstFocusable(dlg)
                 if (tgt != null && tgt.requestFocus()) {
-                    keyFixLog("按鍵自救：焦點跌出對話框，已拉返入去")
+                    keyFixLog("按鍵自救：焦點移出對話框，已移回框內")
                     return super.dispatchKeyEvent(event)
                 }
             }
@@ -410,7 +410,7 @@ class DemoShell : Activity() {
                     val tgt = if (prev != null && prev.isAttachedToWindow && prev.isShown && isInside(prev, ov)) prev
                     else firstFocusable(ov)
                     if (tgt != null && tgt.requestFocus()) {
-                        keyFixLog("按鍵自救：焦點跌出圖層，已拉返去圖層內的控件")
+                        keyFixLog("按鍵自救：焦點移出圖層，已移回圖層內的控制項")
                         return super.dispatchKeyEvent(event)
                     }
                 }
@@ -430,13 +430,13 @@ class DemoShell : Activity() {
         if (focus == null || !focus.isAttachedToWindow || !focus.isShown) {
             val restored = ensureFocus()
             if (restored) {
-                keyFixLog("按鍵自救：" + (if (focus == null) "視窗原本冇焦點" else "焦點指住已隱藏控件") +
+                keyFixLog("按鍵自救：" + (if (focus == null) "視窗原本沒有焦點" else "焦點位於已隱藏的控制項") +
                     "（key=$k），已把焦點放回目前頁面")
-                // v9.9.32：焦點補好之後即刻重派一次，唔使再按第二下
+                // v9.9.32：焦點補好之後即刻重派一次，無需再按第二下
                 return super.dispatchKeyEvent(event)
             }
             if (focus == null) {
-                keyFixLog("按鍵自救：視窗冇焦點而且搵唔到可聚焦控件（key=$k）")
+                keyFixLog("按鍵自救：視窗沒有焦點且找不到可聚焦控制項（key=$k）")
             }
             return false
         }
@@ -446,7 +446,7 @@ class DemoShell : Activity() {
         if (isOk && focus.isClickable) {
             val ok = try { focus.performClick() } catch (t: Throwable) { false }
             if (ok) {
-                keyFixLog("按鍵自救：確定鍵冇人處理，已直接觸發 ${focus.javaClass.simpleName} 的點擊")
+                keyFixLog("按鍵自救：確定鍵無人處理，已直接觸發 ${focus.javaClass.simpleName} 的點擊")
                 return true
             }
         }
@@ -462,7 +462,7 @@ class DemoShell : Activity() {
         }
         return false
     }
-    /** v9.9.53：重畫搜尋鍵盤的選取格（自己畫焦點，唔靠系統 state_focused）。 */
+    /** v9.9.53：重畫搜尋鍵盤的選取格（自己畫焦點，不依賴系統 state_focused）。 */
     private fun searchPaint() {
         for ((r, row) in searchRows.withIndex()) {
             for ((c, v) in row.withIndex()) {
@@ -515,7 +515,7 @@ class DemoShell : Activity() {
 
     private var lastKeyFixAt = 0L
 
-    /** 自救記錄唔好洗版：同類情況 2 秒內只寫一次。 */
+    /** 自救記錄不要洗版：同類情況 2 秒內只寫一次。 */
     private fun keyFixLog(msg: String) {
         val now = System.currentTimeMillis()
         if (now - lastKeyFixAt < 2000L) return
@@ -525,7 +525,7 @@ class DemoShell : Activity() {
 
     /** 保證畫面有焦點：先找圖層／目前分頁，再退到頂欄分頁膠囊。 */
     private fun ensureFocus(): Boolean {
-        // v9.9.36：有對話框開住，焦點一定要收返入對話框，唔係就會「按極都冇反應」
+        // v9.9.36：有對話框開住，焦點一定要收回入對話框，不是就會「按極都沒有反應」
         dialogFocusTarget?.let { tgt ->
             if (dialogLayer != null && tgt.isAttachedToWindow && tgt.isShown && tgt.requestFocus()) return true
         }
@@ -574,7 +574,7 @@ class DemoShell : Activity() {
         getSharedPreferences("appmgr", MODE_PRIVATE).getLong(key, def)
     } catch (ignored: Throwable) { def }
 
-    /** v9.9.51：累積清理統計（freed_total 位元組、freed_count 次數），畀「設定 → 工具 → 清理統計」顯示。 */
+    /** v9.9.51：累積清理統計（freed_total 位元組、freed_count 次數），供「設定 → 工具 → 清理統計」顯示。 */
     private fun addFreedStat(bytes: Long) {
         if (bytes <= 0) return
         try {
@@ -619,7 +619,7 @@ class DemoShell : Activity() {
                 val loc = try { resources.configuration.locales[0] } catch (e: Throwable) { Locale.getDefault() }
                 val cn = loc.country ?: ""
                 val language = loc.language ?: ""
-                if (language != "zh") return 2   // 系統唔係中文就用英文
+                if (language != "zh") return 2   // 系統不是中文就用英文
                 return if (cn == "TW" || cn == "HK" || cn == "MO" || cn == "Hant") 0 else 1
             }
             else -> return 0
@@ -641,7 +641,7 @@ class DemoShell : Activity() {
         return sb.toString()
     }
 
-    /** 所有 TextView 都經這裡：設定一轉就直接全介面換字，唔需要逐句處理。 */
+    /** 所有 TextView 都經這裡：設定一轉就直接全介面換字，不需要逐句處理。 */
     private inner class TrText(ctx: android.content.Context) : TextView(ctx) {
         override fun setText(text: CharSequence?, type: BufferType?) {
             super.setText(z(text?.toString() ?: ""), type)
@@ -683,7 +683,7 @@ class DemoShell : Activity() {
         v.setOnClickListener { }
     }
 
-    /** v9.9.36：向量圖示（取代 ↗ ▤ ▦ ⇪ ▣ ◎ ★ ⚙ 等文字字符，唔怕個別 ROM 字型缺字變豆腐）。 */
+    /** v9.9.36：向量圖示（取代 ↗ ▤ ▦ ⇪ ▣ ◎ ★ ⚙ 等文字字符，不怕個別 ROM 字型缺字變豆腐）。 */
     private fun icon(res: Int, size: Float, color: Int): ImageView {
         val v = ImageView(this)
         try { v.setImageResource(res) } catch (ignored: Throwable) { }
@@ -707,8 +707,8 @@ class DemoShell : Activity() {
     /**
      * v9.9.37：遙控「確定鍵」由按鈕自己接住（按下與放手都收），放手時直接 performClick。
      *
-     * 唔再靠 ROM 預設 View 的按下狀態流程：個別電視（TCL 等）喺圖層入面會出現
-     * 「焦點明明喺掣上面，但按確定鍵完全冇反應」。由按鈕自己處理，確保一按即觸發。
+     * 不再依賴 ROM 預設 View 的按下狀態流程：個別電視（TCL 等）在圖層入面會出現
+     * 「焦點明明在按鈕上面，但按確定鍵完全沒有反應」。由按鈕自己處理，確保一按即觸發。
      */
     private fun okKeyClick(v: View) {
         v.setOnKeyListener { view, keyCode, ev ->
@@ -729,7 +729,7 @@ class DemoShell : Activity() {
         Toast.makeText(this, z(msg), Toast.LENGTH_SHORT).show()
     }
 
-    /** 所有使用者動作都經這裡：出錯即時講出原因，唔會再「撳完冇反應」。 */
+    /** 所有使用者動作都經這裡：出錯即時講出原因，不會再「按下後沒有反應」。 */
     private fun act(tag: String, block: () -> Unit) {
         try {
             block()
@@ -916,7 +916,7 @@ class DemoShell : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
         val box = FrameLayout(this)
         box.setBackgroundDrawable(Shapes.logoChip(this, t))
-        // v9.9.36：唔再重複用 app icon（頂欄 logo 已經係），改放電視機圖示代表裝置
+        // v9.9.36：不再重複用 app icon（頂欄 logo 已經是），改放電視機圖示代表裝置
         val tvIc = icon(R.drawable.ic_t_tv, 28f, t.accent)
         box.addView(tvIc, FrameLayout.LayoutParams(s(28f), s(28f), Gravity.CENTER))
         head.addView(box, LinearLayout.LayoutParams(s(54f), s(54f)))
@@ -1027,7 +1027,7 @@ class DemoShell : Activity() {
         title.setPadding(s(12f), 0, 0, 0)
         head.addView(title)
         head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(label("確定鍵進入 · 返回鍵退一層", 15f, t.textDim))
+        head.addView(label("確定鍵進入 · 返回鍵返回上一層", 15f, t.textDim))
         right.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, s(36f)))
 
         right.addView(vSpace(10f))
@@ -1064,7 +1064,7 @@ class DemoShell : Activity() {
         h.addView(target, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         paintBottomHint()
         focusFirstIn(target)
-        // 應用頁：磁貼係自己可聚焦，頁面一出現就把焦點放到第一格，遙控唔會「唔知去邊」
+        // 應用頁：磁貼是自己可聚焦，頁面一出現就把焦點放到第一格，遙控不會「未知去邊」
         if (index == 2) {
             appGrid?.post {
                 if (tileViews.none { it.isFocused || it.hasFocus() }) tileViews.firstOrNull()?.requestFocus()
@@ -1072,7 +1072,7 @@ class DemoShell : Activity() {
         }
     }
 
-    /** 分頁建立失敗時的替代頁：唔會白屏，會講原因。 */
+    /** 分頁建立失敗時的替代頁：不會白屏，會講原因。 */
     private fun buildErrorPage(title: String, e: Throwable?) : View {
         val wrap = LinearLayout(this)
         wrap.orientation = LinearLayout.VERTICAL
@@ -1145,7 +1145,7 @@ class DemoShell : Activity() {
         if (apps.isNotEmpty()) {
             homeSubs[2]?.text = "已安裝 ${apps.size} 個 · 第三方 ${apps.count { !it.system }} 個"
         } else if (!appsLoading) {
-            homeSubs[2]?.text = "讀唔到應用清單 · 入去睇原因"
+            homeSubs[2]?.text = "無法讀取應用清單 · 進入查看原因"
         }
         val ip = tvIp?.text?.toString()
         if (ip != null && ip != "—" && ip != "未連網") homeSubs[3]?.text = "http://$ip:8081"
@@ -1244,8 +1244,8 @@ class DemoShell : Activity() {
     /**
      * v9.9.27：篩選列／工具列按「向下」時，直接把焦點交給應用清單第一格。
      *
-     * 個別電視 ROM 由按鈕向下搜尋焦點時，會停留喺同一列或者跳去其他按鈕，令遙控好似「拉唔落」。
-     * 按鈕本身唔處理 DPAD_DOWN，事件會浮上容器，這裡一次過接住；清單為空就交返系統處理。
+     * 個別電視 ROM 由按鈕向下搜尋焦點時，會停留在同一列或者跳至其他按鈕，令遙控似乎「拉不落」。
+     * 按鈕本身不處理 DPAD_DOWN，事件會浮上容器，這裡一次過接住；清單為空就交回系統處理。
      */
     private fun downToGrid(row: ViewGroup?) {
         if (row == null) return
@@ -1259,10 +1259,10 @@ class DemoShell : Activity() {
         }
     }
 
-    /** v9.9.28：按位置（清單索引）搵返磁貼；v9.9.32 起全部已建立，直接取。 */
+    /** v9.9.28：按位置（清單索引）找回磁貼；v9.9.32 起全部已建立，直接取。 */
     private fun findTileAt(position: Int): View? = tileViews.getOrNull(position)
 
-    /** 目前聚焦中的磁貼位置，冇就回 -1。 */
+    /** 目前聚焦中的磁貼位置，沒有就回 -1。 */
     private fun focusedTilePosition(): Int {
         val f = currentFocus ?: return -1
         for (i in tileViews.indices) if (tileViews[i] === f) return i
@@ -1273,7 +1273,7 @@ class DemoShell : Activity() {
         val wrap = LinearLayout(this)
         wrap.orientation = LinearLayout.VERTICAL
         // v9.9.41：分頁重建（例如改完每行卡片數／卡片大小）會再入一次 buildApps，
-        // 舊的篩選膠囊一定要清走，否則 filterChips 會累積成 12 個，paintFilters 讀 filterNames[6] 即崩潰。
+        // 舊的篩選膠囊一定要清除，否則 filterChips 會累積成 12 個，paintFilters 讀 filterNames[6] 即崩潰。
         filterChips.clear()
 
         // 第一行：篩選膠囊 + 狀態
@@ -1373,7 +1373,7 @@ class DemoShell : Activity() {
         selectBar!!.addView(bExit, LinearLayout.LayoutParams(s(96f), s(38f)).apply { leftMargin = s(8f) })
         wrap.addView(selectBar!!, LinearLayout.LayoutParams(MATCH_PARENT, s(38f)).apply { topMargin = s(8f) })
 
-        // v9.9.32：ScrollView + 垂直 LinearLayout，全部磁貼一次建立（唔再用會回收子項的 GridView）
+        // v9.9.32：ScrollView + 垂直 LinearLayout，全部磁貼一次建立（不再用會回收子項的 GridView）
         val sv = ScrollView(this)
         sv.isFocusable = false
         sv.isVerticalScrollBarEnabled = false
@@ -1388,7 +1388,7 @@ class DemoShell : Activity() {
 
         paintFilters()
         applyFilter()
-        // v9.9.28：把版面數字寫入「安裝記錄」，回報「拉唔落」時可以直接睇到係邊個環節
+        // v9.9.28：把版面數字寫入「安裝記錄」，回報「拉不落」時可以直接看到是哪個環節
         sv.post {
             try {
                 InstallLog.add(this, "apps",
@@ -1468,7 +1468,7 @@ class DemoShell : Activity() {
         tvAppState?.text = state
         updateSelectInfo()
         updateHomeSubs()
-        // v9.9.29：篩選／排序後，原本聚焦的磁貼可能已經唔存在 → 補回焦點
+        // v9.9.29：篩選／排序後，原本聚焦的磁貼可能已經不存在 → 補回焦點
         appGrid?.post {
             val f = currentFocus
             if (f == null || !f.isShown || !f.isAttachedToWindow) ensureFocus()
@@ -1544,17 +1544,17 @@ class DemoShell : Activity() {
         input.setBackgroundDrawable(Shapes.searchBox(this, t))
         input.setPadding(s(18f), s(10f), s(18f), s(10f))
         input.setText(query)
-        // v9.9.52：EditText 會食掉方向鍵，所以輸入框只負責顯示，唔入焦點鏈
+        // v9.9.52：EditText 會攔截方向鍵，所以輸入框只負責顯示，不納入焦點鏈
         input.isFocusable = false
         input.isFocusableInTouchMode = false
         input.isCursorVisible = false
         card.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, s(58f)))
 
-        val result = label(if (query.isEmpty()) "打到一半就即時篩選" else "關鍵字：$query", 16f, t.textDim)
+        val result = label(if (query.isEmpty()) "輸入期間即時篩選" else "關鍵字：$query", 16f, t.textDim)
         card.addView(result, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
 
-        // v9.9.53：唔再靠系統焦點／預設 click 轉換。整塊螢幕鍵盤由 dispatchKeyEvent 自己接管：
-        // 方向鍵移動自家選取格、確定鍵直接執行。個別電視圖層內焦點入唔到或者 OK 唔會變 click 都照樣用得。
+        // v9.9.53：不再依賴系統焦點／預設 click 轉換。整塊螢幕鍵盤由 dispatchKeyEvent 自己接管：
+        // 方向鍵移動自家選取格、確定鍵直接執行。個別電視圖層內焦點入不到或者 OK 不會變 click 都照樣用得。
         val kbHost = LinearLayout(this)
         kbHost.orientation = LinearLayout.VERTICAL
         val rowViews = ArrayList<ArrayList<TextView>>()
@@ -1622,7 +1622,7 @@ class DemoShell : Activity() {
             act("清除搜尋") {
                 query = ""
                 input.setText("")
-                result.text = "打到一半就即時篩選"
+                result.text = "輸入期間即時篩選"
                 applyFilter()
             }
         })
@@ -1634,7 +1634,7 @@ class DemoShell : Activity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
                 val kw = s?.toString()?.trim() ?: ""
-                result.text = if (kw.isEmpty()) "打到一半就即時篩選" else "將篩選：$kw"
+                result.text = if (kw.isEmpty()) "輸入期間即時篩選" else "將篩選：$kw"
             }
             override fun afterTextChanged(s: Editable?) { }
         })
@@ -1651,7 +1651,7 @@ class DemoShell : Activity() {
     private fun makeTile(position: Int, e: AppEntry): View {
         val on = selected.contains(e.pkg)
         val tile = LinearLayout(this)
-        // v9.9.25：改成「左圖示、右名稱＋分類」的橫卡，比舊版直排大頭卡疏朗，5 列剛好唔逼
+        // v9.9.25：改成「左圖示、右名稱＋分類」的橫卡，比舊版直排大頭卡疏朗，5 列剛好不逼
         tile.orientation = LinearLayout.HORIZONTAL
         tile.gravity = Gravity.CENTER_VERTICAL
         tile.setBackgroundDrawable(Shapes.cardState(this, t, selectMode && on))
@@ -1696,7 +1696,7 @@ class DemoShell : Activity() {
         }
 
         if (selectMode) {
-            // 勾選用畫出嚟的方塊，唔靠 ☑ 字型（個別 ROM 會變豆腐）
+            // 勾選用畫出來的方塊，不依賴 ☑ 字型（個別 ROM 會變豆腐）
             val mark = View(this)
             mark.setBackgroundDrawable(
                 if (on) Shapes.roundRect(this, t.accent, 6f, 0, 0f)
@@ -1710,7 +1710,7 @@ class DemoShell : Activity() {
     /**
      * v9.9.32：重建整張應用清單（每行 `gridCols()` 格）。
      *
-     * 重建前記住原本聚焦的位置，重建後把焦點放回同一格；原本冇焦點就唔搶（交 ensureFocus 處理）。
+     * 重建前記住原本聚焦的位置，重建後把焦點放回同一格；原本沒有焦點就不搶佔（交 ensureFocus 處理）。
      */
     private fun renderAppsGrid() {
         val box = appGridBox ?: return
@@ -1783,7 +1783,7 @@ class DemoShell : Activity() {
             runOnUiThread {
                 apps = snapshot
                 appsLoading = false
-                appsError = if (snapshot.isEmpty()) (error ?: "系統唔准讀取應用清單") else null
+                appsError = if (snapshot.isEmpty()) (error ?: "系統不允許讀取應用清單") else null
                 try { InstallLog.add(this, "apps", "讀到 ${snapshot.size} 個可開啟應用 · 錯誤=${error ?: "無"}") } catch (ignored: Throwable) { }
                 try { icons?.prefetch(snapshot, 40) } catch (ignored: Throwable) { }
                 loadFavs()
@@ -1952,9 +1952,9 @@ class DemoShell : Activity() {
         row3.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
         card.addView(row3, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(10f) })
 
-        // v9.9.37：明確指定每粒掣嘅上下左右鄰居（唔靠系統 FocusFinder 猜）。
-        // 之前遙控一入詳情面板就「全部掣㩒唔到」，其中一個成因係 FocusFinder 喺呢種
-        // WRAP_CONTENT 高度面板度搵唔到目標；寫死 nextFocus* 之後方向鍵一定行得通。
+        // v9.9.37：明確指定每個按鈕的上下左右鄰居（不依賴系統 FocusFinder 猜）。
+        // 之前遙控一入詳情面板就「全部按鈕按不到」，其中一個成因是 FocusFinder 在這種
+        // WRAP_CONTENT 高度面板度找不到目標；寫死 nextFocus* 之後方向鍵一定行得通。
         val grid = listOf(
             listOf(bOpen, bInfo, bStop),
             listOf(bBackup, bPerm, bUn),
@@ -1999,13 +1999,13 @@ class DemoShell : Activity() {
     }
 
     private fun showPermissions(e: AppEntry) {
-        val lines = try { repo.permissionLines(e.pkg) } catch (ex: Throwable) { listOf("讀唔到：${ex.message}") }
+        val lines = try { repo.permissionLines(e.pkg) } catch (ex: Throwable) { listOf("無法讀取：${ex.message}") }
         showInfoPanel("${e.label} · 權限", lines.joinToString("\n"))
     }
 
     /**
      * v9.9.12：詳情「進階資訊」——舊版 v8.0 的安裝來源、minSdk/targetSdk、首次安裝與最後更新、
-     * 簽名指紋、UID、資料目錄、CPU 架構、旗標，全部由系統公開 API 讀，唔需要額外權限。
+     * 簽名指紋、UID、資料目錄、CPU 架構、旗標，全部由系統公開 API 讀，不需要額外權限。
      */
     private fun showAdvancedInfo(e: AppEntry) {
         val sb = StringBuilder()
@@ -2020,7 +2020,7 @@ class DemoShell : Activity() {
 
         // 簽名指紋（SHA-256 前 32 位）
         val sig = try { signingShaOf(e.pkg) } catch (ignored: Throwable) { null }
-        sb.append("簽名：").append(sig ?: "讀唔到").append('\n')
+        sb.append("簽名：").append(sig ?: "無法讀取").append('\n')
 
         // 安裝來源
         val src = try {
@@ -2133,10 +2133,10 @@ class DemoShell : Activity() {
 
     private fun batchUninstall() {
         val list = selected.toList()
-        if (list.isEmpty()) { toast("未選任何應用"); return }
+        if (list.isEmpty()) { toast("未選擇任何應用"); return }
         appDialog(
             "批量卸載 ${list.size} 個",
-            "會逐個彈系統確認，全部確認完才完成。",
+            "會逐個顯示系統確認對話框，全部確認後方完成。",
             listOf(
                 "開始" to {
                     uninstallQueue = list
@@ -2161,19 +2161,19 @@ class DemoShell : Activity() {
         try {
             startActivityForResult(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")), REQ_UNINSTALL)
         } catch (e: Throwable) {
-            toast("跳唔到卸載頁：$pkg")
+            toast("無法跳轉至卸載頁面：$pkg")
             nextUninstall()
         }
     }
 
     private fun backupSelected() {
         val list = apps.filter { selected.contains(it.pkg) }
-        if (list.isEmpty()) { toast("未選任何應用"); return }
+        if (list.isEmpty()) { toast("未選擇任何應用"); return }
         backupMany(list)
     }
 
     private fun backupMany(list: List<AppEntry>) {
-        if (list.isEmpty()) { toast("清單係空"); return }
+        if (list.isEmpty()) { toast("清單為空"); return }
         toast("開始備份 ${list.size} 個 APK…")
         Thread {
             var ok = 0
@@ -2239,7 +2239,7 @@ class DemoShell : Activity() {
         try {
             startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
         } catch (t: Throwable) {
-            toast("開唔到卸載頁")
+            toast("無法開啟卸載頁面")
         }
     }
 
@@ -2260,13 +2260,13 @@ class DemoShell : Activity() {
                 }
             }
             if (i == null) {
-                toast("${e.label} 冇可開啟的入口（多數係系統元件）")
+                toast("${e.label} 沒有可開啟的入口（多數為系統元件）")
                 return
             }
             startActivity(i)
             try { repo.markRecent(e.pkg); recents = repo.recentList() } catch (ignored: Throwable) { }
         } catch (t: Throwable) {
-            toast("開唔到：${t.javaClass.simpleName}")
+            toast("無法開啟：${t.javaClass.simpleName}")
         }
     }
 
@@ -2274,7 +2274,7 @@ class DemoShell : Activity() {
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
         } catch (t: Throwable) {
-            toast("開唔到系統應用資訊頁")
+            toast("無法開啟系統應用資訊頁面")
         }
     }
 
@@ -2296,7 +2296,7 @@ class DemoShell : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
         head.addView(label("APK 管理", 24f, t.textPrimary, true))
         head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(label("掃描裝置 · 與已裝版本比較 · 安裝或刪除", 15f, t.textDim))
+        head.addView(label("掃描裝置 · 與已安裝版本比較 · 安裝或刪除", 15f, t.textDim))
         card.addView(head)
         card.addView(vSpace(12f))
 
@@ -2334,8 +2334,8 @@ class DemoShell : Activity() {
                     var total = 0L
                     for (a in found) total += a.size
                     ui {
-                        status.text = if (found.isEmpty()) "冇搵到 APK（可試「全部檔案權限」或用檔案選擇）"
-                        else "搵到 ${found.size} 個 APK · 合計 ${Ui.readableSize(total)}（按 OK 揀安裝或刪除）"
+                        status.text = if (found.isEmpty()) "未找到 APK（可嘗試「所有檔案權限」或使用檔案選擇器）"
+                        else "找到 ${found.size} 個 APK · 合計 ${Ui.readableSize(total)}（按 OK 選擇安裝或刪除）"
                         renderApkList(listHost, found)
                     }
                 }.start()
@@ -2346,9 +2346,9 @@ class DemoShell : Activity() {
         bScan.requestFocus()
     }
 
-    /** APK 與電視已安裝版本的比較說明（未安裝／可升級／同版本／降版／無效）。 */
+    /** APK 與電視已安裝版本的比較說明（未安裝／可升級／同版本／降級／無效）。 */
     private fun apkCompareText(a: ApkFile): String {
-        if (a.pkg.isEmpty()) return "此檔不是有效的 APK（讀不到包名）"
+        if (a.pkg.isEmpty()) return "此檔案不是有效的 APK（無法讀取包名）"
         var instCode = -1
         var instVer = ""
         try {
@@ -2360,9 +2360,9 @@ class DemoShell : Activity() {
         val inst = if (instVer.isEmpty()) instCode.toString() else instVer
         return when {
             instCode < 0 -> "新安裝（電視未裝）"
-            newCode > instCode -> "由 $inst 升到 ${a.ver}"
-            newCode == instCode -> "已安裝同版本 $inst（重裝）"
-            else -> "降版：已裝 $inst，此檔 ${a.ver}"
+            newCode > instCode -> "由 $inst 升至 ${a.ver}"
+            newCode == instCode -> "已安裝同版本 $inst（重新安裝）"
+            else -> "降級：已安裝 $inst，此檔 ${a.ver}"
         }
     }
 
@@ -2380,9 +2380,9 @@ class DemoShell : Activity() {
         val newCode = try { packageManager.getPackageArchiveInfo(a.f.absolutePath, 0)?.versionCode ?: 0 } catch (e: Throwable) { 0 }
         val inst = if (instVer.isEmpty()) instCode.toString() else instVer
         return when {
-            newCode > instCode -> "可升級 · 已裝 $inst"
-            newCode == instCode -> "同版本 · 已裝 $inst"
-            else -> "舊版本 · 已裝 $inst"
+            newCode > instCode -> "可升級 · 已安裝 $inst"
+            newCode == instCode -> "同版本 · 已安裝 $inst"
+            else -> "舊版本 · 已安裝 $inst"
         }
     }
 
@@ -2442,7 +2442,7 @@ class DemoShell : Activity() {
                         (row.parent as? ViewGroup)?.removeView(row)
                         overlay?.let { focusFirstIn(it) }
                     } else {
-                        toast("刪除失敗，可能冇權限（請開「全部檔案存取」）")
+                        toast("刪除失敗，可能沒有權限（請開啟「所有檔案存取」）")
                     }
                 },
                 "取消" to { }
@@ -2450,7 +2450,7 @@ class DemoShell : Activity() {
         )
     }
 
-    /** 掃描常見目錄找 APK；讀唔到目錄就當搵唔到，唔會拋錯。 */
+    /** 掃描常見目錄找 APK；無法讀取目錄就當找不到，不會拋錯。 */
     private fun scanApks(): List<ApkFile> {
         val out = ArrayList<ApkFile>()
         val seen = HashSet<String>()
@@ -2531,14 +2531,14 @@ class DemoShell : Activity() {
     private fun gotoAllFilesSettings() {
         if (Build.VERSION.SDK_INT < 30) {
             try { requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), REQ_READ_STORAGE) }
-            catch (e: Throwable) { toast("呢部機唔支援讀取檔案授權") }
+            catch (e: Throwable) { toast("本裝置不支援讀取檔案授權") }
             return
         }
         try {
             startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
         } catch (e: Throwable) {
             try { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
-            catch (e2: Throwable) { toast("呢部機冇提供全部檔案權限頁") }
+            catch (e2: Throwable) { toast("本裝置沒有提供所有檔案權限頁面") }
         }
     }
 
@@ -2549,12 +2549,12 @@ class DemoShell : Activity() {
             i.addCategory(Intent.CATEGORY_OPENABLE)
             startActivityForResult(Intent.createChooser(i, "選擇 APK"), REQ_PICK_APK)
         } catch (e: Throwable) {
-            toast("呢部機冇檔案選擇器")
+            toast("本裝置沒有檔案選擇器")
         }
     }
 
     private fun installApkFile(f: File) {
-        if (!f.isFile) { toast("檔案唔存在"); return }
+        if (!f.isFile) { toast("檔案不存在"); return }
         if (!canInstallApk()) {
             pendingInstall = f
             toast("請先允許「安裝未知應用」，授權後返回會自動續裝")
@@ -2564,17 +2564,17 @@ class DemoShell : Activity() {
         // v9.9.12：安全更新（預設開）——交安裝器前逐項核對結構、解析、包名、版本、簽名
         if (prefBool("safe_update", true)) {
             val r = try { SafeInstall.inspectAny(this, f) } catch (e: Throwable) { null }
-            if (r == null) { toast("安全校驗失敗：讀唔到檔案，已停止安裝"); return }
+            if (r == null) { toast("安全校驗失敗：無法讀取檔案，已停止安裝"); return }
             if (r.code != SafeInstall.OK) {
-                toast("安全校驗不過，已停止：${r.detail}")
+                toast("安全校驗未通過，已停止：${r.detail}")
                 try { InstallLog.add(this, "install", "拒絕 ${f.name}：${r.detail}") } catch (ignored: Throwable) { }
                 return
             }
             try { InstallLog.add(this, "install", "校驗通過 ${r.pkgName} ${r.versionName}") } catch (ignored: Throwable) { }
         }
-        // v9.9.14：唔再抄去公共 Downloads（Android 10+ 拿到 MediaStore 連結，系統安裝器
-        // 讀唔到 → 「無法剖析套件／發生錯誤」）。改走 session，失敗即刻轉系統安裝器，
-        // 兩條通道都用自家 ApkProvider，檔案本身唔搬。
+        // v9.9.14：不再抄去公共 Downloads（Android 10+ 拿到 MediaStore 連結，系統安裝器
+        // 無法讀取 → 「無法剖析套件／發生錯誤」）。改走 session，失敗即刻轉系統安裝器，
+        // 兩條通道都用自家 ApkProvider，檔案本身不搬移。
         val src = f
         val act0 = this
         Thread({
@@ -2582,7 +2582,7 @@ class DemoShell : Activity() {
             if (why != null) {
                 act0.runOnUiThread { toast(if (isEnglish()) "Switching to the system installer (session: $why)" else "改用系統安裝器（session：$why）") }
                 val ok = Installer.viaIntent(act0, src)
-                if (!ok) act0.runOnUiThread { toast("開唔到系統安裝器，可能被機型封鎖") }
+                if (!ok) act0.runOnUiThread { toast("無法開啟系統安裝器，可能被機型封鎖") }
             }
         }, "install").start()
     }
@@ -2606,7 +2606,7 @@ class DemoShell : Activity() {
         cleanListHost = LinearLayout(this)
         cleanListHost!!.orientation = LinearLayout.VERTICAL
 
-        // 掃唔到「下載」資料夾時的提示與授權入口（Android 11 起要「所有檔案存取」）
+        // 無法掃描「下載」資料夾時的提示與授權入口（Android 11 起要「所有檔案存取」）
         val permBar = LinearLayout(this)
         permBar.orientation = LinearLayout.HORIZONTAL
         permBar.gravity = Gravity.CENTER_VERTICAL
@@ -2661,11 +2661,11 @@ class DemoShell : Activity() {
             val e2 = err
             runOnUiThread {
                 if (seq != cleanScanSeq) return@runOnUiThread
-                // v9.9.26：重新掃描保留已勾選的類別，唔會一掃就全部取消勾
+                // v9.9.26：重新掃描保留已勾選的類別，不會一掃就全部取消勾
                 val prev = cleanItems
                 for (it in snap) {
                     val p = prev.firstOrNull { o -> o.kind == it.kind }
-                    // v9.9.35：已經清到 0 嘅類別一律取消勾，唔好把上次嘅勾選帶落去空桶
+                    // v9.9.35：已經清到 0 的類別一律取消勾，不要把上次的勾選帶入空分類
                     if (p != null) it.checked = p.checked && it.size > 0
                 }
                 renderClean(snap)
@@ -2674,19 +2674,19 @@ class DemoShell : Activity() {
                     toast("掃描出錯：$e2")
                     try { InstallLog.add(this, "clean", "掃描失敗：$e2") } catch (ignored: Throwable) { }
                 } else if (announce) {
-                    toast("已重新掃描：${snap.count { it.size > 0 }} 類有嘢清")
+                    toast("已重新掃描：${snap.count { it.size > 0 }} 類有可清理項目")
                 }
             }
         }.start()
     }
 
     /**
-     * v9.9.23：五類掃描改成自己用 Kotlin 計，唔再經 Cleaner.scan 轉手。
+     * v9.9.23：五類掃描改成自己用 Kotlin 計，不再經 Cleaner.scan 轉手。
      *
      * 上一版把 Cleaner 的六個 kind 合併成五桶，但只要任何一步出錯（ROM 限制、權限、
-     * 目錄列舉失敗），五桶就會靜靜變晒 0 B，睇落好似「五個功能全部失效」。
-     * 現在每類獨立 try／catch，一類失敗唔會拖累其他；掃唔到嘅原因會寫入「安裝記錄」，
-     * 唔會再無聲無息。
+     * 目錄列舉失敗），五桶就會靜靜變全部 0 B，看來似乎「五個功能全部失效」。
+     * 現在每類獨立 try／catch，一類失敗不會拖累其他；無法掃描的原因會寫入「安裝記錄」，
+     * 不會再無聲無息。
      */
     private fun scanClean(): List<Cleaner.Item> {
         val used = HashSet<String>()
@@ -2731,8 +2731,8 @@ class DemoShell : Activity() {
             val ek = try { ext?.listFiles() } catch (e: Throwable) { null }
             if (ek != null) {
                 val before = cache.size
-                // apk 目錄係手機上傳的落腳點，歸「上傳殘留」，唔好重複算入快取
-                // v9.9.35：crash_log.txt／install_log.txt 係「問題回報」要讀嘅診斷日誌，唔係快取，唔好清走
+                // apk 目錄是手機上傳的落腳點，歸「上傳殘留」，不要重複算入快取
+                // v9.9.35：crash_log.txt／install_log.txt 是「問題回報」要讀的診斷日誌，不是快取，不要清除
                 for (k in ek) {
                     if (k.name == "apk" || k.name == "crash_log.txt" || k.name == "install_log.txt") continue
                     addCleanTarget(cache, k, used)
@@ -2743,7 +2743,7 @@ class DemoShell : Activity() {
         cache.detail = if (cache.targets.isEmpty()) "暫無可清理項目"
         else (if (parts.isEmpty()) "快取" else parts.joinToString(" · ")) + " · ${cache.targets.size} 項"
 
-        // 2) 上傳殘留：手機上傳後未安裝的殘檔（externalFilesDir/apk）＋ 舊版 cache/push
+        // 2) 上傳殘留：手機上傳後未安裝的殘留檔案（externalFilesDir/apk）＋ 舊版 cache/push
         try {
             val ext = try { getExternalFilesDir(null) } catch (e: Throwable) { null }
             val stage = if (ext != null) File(ext, "apk") else null
@@ -2752,7 +2752,7 @@ class DemoShell : Activity() {
                 val now = System.currentTimeMillis()
                 for (k in kids) {
                     if (!k.isFile) continue
-                    // 10 分鐘內改動過的可能是正在上傳／安裝，唔好郁
+                    // 10 分鐘內改動過的可能是正在上傳／安裝，不要改動
                     if (now - k.lastModified() < 10L * 60L * 1000L) continue
                     addCleanTarget(push, k, used)
                 }
@@ -2762,7 +2762,7 @@ class DemoShell : Activity() {
             if (lk != null) for (k in lk) addCleanTarget(push, k, used)
         } catch (e: Throwable) { note("上傳殘留", e) }
         push.detail = if (push.targets.isEmpty()) "暫無可清理項目"
-        else "上傳後未安裝的殘檔 · ${push.targets.size} 個"
+        else "上傳後未安裝的殘留檔案 · ${push.targets.size} 個"
 
         // 3) 縮圖快取：三個相簿常見的 .thumbnails
         try {
@@ -2774,12 +2774,12 @@ class DemoShell : Activity() {
             }
         } catch (e: Throwable) { note("縮圖快取", e) }
         thumb.detail = if (thumb.targets.isEmpty()) "暫無可清理項目"
-        else "DCIM／Pictures／Movies 的縮圖 · 相簿會自己重建"
+        else "DCIM／Pictures／Movies 的縮圖 · 相簿會自動重建"
         if (thumb.targets.isEmpty() && needsAllFiles()) thumb.detail = "需開啟「所有檔案存取」權限方可掃描"
 
-        // 4) 安裝包：本應用匯出的副本（不限日期）＋ 下載夾內「機上已安裝且版本唔舊過 APK」的重複安裝包
-        // v9.9.54：唔再盲目刪「下載夾放超過 1 日」嘅 APK —— 用家可能專登下載定想裝；
-        // 只清真正多餘嘅重複包（同包名已安裝、機上 versionCode >= APK 版本）。未安裝或較新嘅一律保留。
+        // 4) 安裝包：本應用匯出的副本（不限日期）＋ 下載資料夾內「機上已安裝且版本不舊過 APK」的重複安裝包
+        // v9.9.54：不再盲目刪「下載資料夾放超過 1 日」的 APK —— 用家可能專登下載定想裝；
+        // 只清真正多餘的重複包（同包名已安裝、機上 versionCode >= APK 版本）。未安裝或較新的一律保留。
         var ownCount = 0
         var dlCount = 0
         try {
@@ -2788,7 +2788,7 @@ class DemoShell : Activity() {
             } catch (e: Throwable) { null }
             val ownDir = if (pub != null) File(pub, "AppManagerTV") else null
             val ownFiles = ArrayList<File>()
-            // v9.9.26：跳過 backup 子目錄 —— 那是應用頁「備份」留下的正本，唔應該被當垃圾一鍵清走
+            // v9.9.26：跳過 backup 子目錄 —— 那是應用頁「備份」留下的正本，不應該被當垃圾一鍵清除
             if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles)
             val dlFiles = ArrayList<File>()
             val dirs = ArrayList<File>()
@@ -2815,7 +2815,7 @@ class DemoShell : Activity() {
                 }
                 if (instVer >= 0 && instVer >= apkVer) dupFiles.add(f)
             }
-            // v9.9.35：計數改用「實際入桶」的數量（解壓重複檔唔會再被重複計）
+            // v9.9.35：計數改用「實際入桶」的數量（解壓重複檔不會再被重複計）
             val beforeOwn = apk.targets.size
             for (f in ownFiles) addCleanTarget(apk, f, used)
             ownCount = apk.targets.size - beforeOwn
@@ -2831,7 +2831,7 @@ class DemoShell : Activity() {
             else -> "已安裝應用的重複安裝包 · $dlCount 個"
         }
 
-        // 5) 卸載殘留：Android/data 與 Android/obb 內「套件已經唔在機」的資料夾
+        // 5) 卸載殘留：Android/data 與 Android/obb 內「套件已經不在機」的資料夾
         var readable = false
         try {
             val orphanFiles = ArrayList<File>()
@@ -2852,14 +2852,14 @@ class DemoShell : Activity() {
                 "｜卸載 ${Ui.readableSize(orphan.size)}｜所有檔案存取＝${if (needsAllFiles()) "未開" else "已開"}")
         } catch (ignored: Throwable) { }
 
-        // v9.9.35：冇嘢好清嘅類別唔再預設打勾（Cleaner.Item 預設 checked=true，
-        // 之前空桶都顯示實心勾，睇落似「揀咗但清唔到」，亦令「已選」數字同實際可清項目對唔上）
+        // v9.9.35：沒有項目好清的類別不再預設打勾（Cleaner.Item 預設 checked=true，
+        // 之前空桶都顯示實心勾，看來似「選擇了但清不到」，亦令「已選」數字同實際可清項目對不上）
         val all = arrayListOf(cache, push, thumb, apk, orphan)
         for (it in all) if (it.size <= 0L || it.targets.isEmpty()) it.checked = false
         return all
     }
 
-    /** 把 f 加入桶；回傳今次加到的位元組（0 = 冇加到）。 */
+    /** 把 f 加入桶；回傳本次加到的位元組（0 = 沒有加到）。 */
     private fun addCleanTarget(dst: Cleaner.Item, f: File?, used: MutableSet<String>): Long {
         if (f == null) return 0L
         if (!used.add(f.absolutePath)) return 0L
@@ -2870,7 +2870,7 @@ class DemoShell : Activity() {
         return sz
     }
 
-    /** 遞迴算大小（自成一體，唔靠 Cleaner）。 */
+    /** 遞迴算大小（自成一體，不依賴 Cleaner）。 */
     private fun treeSize(f: File?, depth: Int = 0): Long {
         if (f == null || depth > 16) return 0L
         if (!f.exists()) return 0L
@@ -2881,7 +2881,7 @@ class DemoShell : Activity() {
         return total
     }
 
-    /** 遞迴刪除；目錄內有檔案刪唔到時，目錄本身留低都當失敗（回傳 false）。 */
+    /** 遞迴刪除；目錄內有檔案無法刪除時，目錄本身留低都當失敗（回傳 false）。 */
     private fun deleteTree(f: File?, depth: Int = 0): Boolean {
         if (f == null) return false
         if (!f.exists()) return true
@@ -2894,8 +2894,8 @@ class DemoShell : Activity() {
     }
 
     /**
-     * v9.9.54：逐個檔案刪並核實，回傳 [實際釋放位元組, 刪唔到嘅檔案數]。
-     * 唔再用「刪之前嘅目錄大小」當釋放量（部分刪除會計多），亦唔再把 0 B 失敗當成功。
+     * v9.9.54：逐個檔案刪並核實，回傳 [實際釋放位元組, 無法刪除的檔案數]。
+     * 不再用「刪之前的目錄大小」當釋放量（部分刪除會計多），亦不再把 0 B 失敗當成功。
      */
     private fun deleteTreeStat(f: File?): LongArray {
         val res = longArrayOf(0L, 0L)
@@ -2917,12 +2917,12 @@ class DemoShell : Activity() {
     }
 
     /**
-     * 掃 Android/data 與 Android/obb 內「套件已不存在」的資料夾；回傳係唔係讀得到（Android 11+ 要所有檔案存取）。
+     * 掃 Android/data 與 Android/obb 內「套件已不存在」的資料夾；回傳是不是讀得到（Android 11+ 要所有檔案存取）。
      *
-     * v9.9.26 安全修正：唔再單靠 getInstalledPackages 的清單判斷「已卸載」——
-     * 部分 ROM 只會回可見包，誤判就會把仍在用嘅 App 資料夾當垃圾清走。
+     * v9.9.26 安全修正：不再單靠 getInstalledPackages 的清單判斷「已卸載」——
+     * 部分 ROM 只會回可見包，誤判就會把仍在用的 App 資料夾當垃圾清除。
      * 現在逐個目錄再問 PackageManager.getPackageInfo：只有明確 NameNotFoundException 才算已卸載，
-     * 其他例外一律當「仲在用」跳過；順手只認含「.」的包名，唔會動到 media／隨機目錄。
+     * 其他例外一律當「仍在使用」跳過；順手只認含「.」的包名，不會動到 media／隨機目錄。
      */
     private fun scanOrphanDirs(used: MutableSet<String>, out: ArrayList<File>): Boolean {
         val installed = HashSet<String>()
@@ -2931,7 +2931,7 @@ class DemoShell : Activity() {
         } catch (ignored: Throwable) { }
         val sd = try { Environment.getExternalStorageDirectory() } catch (e: Throwable) { null } ?: return false
         var readable = false
-        // v9.9.54：一併掃 Android/media（部分 App 把外部資料放呢度）
+        // v9.9.54：一併掃 Android/media（部分 App 把外部資料放此處）
         for (sub in arrayOf("Android/data", "Android/obb", "Android/media")) {
             val root = File(sd, sub)
             val kids = try { root.listFiles() } catch (e: Throwable) { null }
@@ -2950,11 +2950,11 @@ class DemoShell : Activity() {
                 } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
                     true
                 } catch (e: Throwable) {
-                    false   // 問唔到就當仲在用，寧可漏清都唔誤刪
+                    false   // 問不到就當仍在使用，寧可漏清都不誤刪
                 }
                 if (!gone) continue
-                // v9.9.35 修正（關鍵 bug）：以前呢度自己 used.add 咗，之後 addCleanTarget 見到「已存在」
-                // 就全部跳過，「卸載殘留」一類因而永遠係 0 B。現在只檢查、唔寫入，交由 addCleanTarget 統一處理。
+                // v9.9.35 修正（關鍵 bug）：以前此處自己 used.add 了，之後 addCleanTarget 見到「已存在」
+                // 就全部跳過，「卸載殘留」一類因而永遠是 0 B。現在只檢查、不寫入，交由 addCleanTarget 統一處理。
                 if (used.contains(f.absolutePath)) continue
                 out.add(f)
             }
@@ -2965,10 +2965,10 @@ class DemoShell : Activity() {
     /**
      * 收集 dir 內（最多 3 層）的 APK 檔加入 out。
      *
-     * v9.9.35 修正（關鍵 bug）：以前呢度每收一個檔就即刻寫入 used，之後 addCleanTarget 見到路徑
-     * 「已存在」就全部 return 0 —— 結果「安裝包」一類永遠係 0 B、清唔到任何嘢。
-     * 現在呢度只「讀」used（跳過已被其他類別認領嘅路徑），寫入 used 同累加大小統一由 addCleanTarget 做。
-     * 另外一律唔入 AppManagerTV 目錄（本應用匯出／備份，另一段單獨處理）同 backup 目錄（應用備份正本）。
+     * v9.9.35 修正（關鍵 bug）：以前此處每收一個檔就即刻寫入 used，之後 addCleanTarget 見到路徑
+     * 「已存在」就全部 return 0 —— 結果「安裝包」一類永遠是 0 B、清不到任何項目。
+     * 現在此處只「讀」used（跳過已被其他類別認領的路徑），寫入 used 同累加大小統一由 addCleanTarget 做。
+     * 另外一律不納入 AppManagerTV 目錄（本應用匯出／備份，另一段單獨處理）同 backup 目錄（應用備份正本）。
      */
     private fun collectApkFiles(dir: File?, depth: Int, cutoff: Long,
                                 used: MutableSet<String>, out: ArrayList<File>) {
@@ -2988,7 +2988,7 @@ class DemoShell : Activity() {
         }
     }
 
-    /** Android 11 起要「所有檔案存取」才讀得到下載夾；10 或以下要一般讀取權限。 */
+    /** Android 11 起要「所有檔案存取」才讀得到下載資料夾；10 或以下要一般讀取權限。 */
     private fun needsAllFiles(): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= 30) !Environment.isExternalStorageManager()
@@ -3001,7 +3001,7 @@ class DemoShell : Activity() {
         val host = cleanListHost ?: return
         host.removeAllViews()
         if (items.isEmpty()) {
-            val empty = label("目前未發現可清理的垃圾檔案，系統狀態良好。", 21f, t.textDim)
+            val empty = label("目前未發現可清理項目，系統狀態良好。", 21f, t.textDim)
             empty.gravity = Gravity.CENTER
             empty.setBackgroundDrawable(Shapes.roundRect(this, 0x0FFFFFFF, 20f, 0x1AFFFFFF, 1f))
             host.addView(empty, LinearLayout.LayoutParams(MATCH_PARENT, s(180f)))
@@ -3027,8 +3027,8 @@ class DemoShell : Activity() {
             row.isClickable = true
             row.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
 
-            // 勾選方塊：實心＝已選、空心＝未選。用形狀畫，唔靠 ☑／☐ 字型，
-            // 個別電視 ROM 冇呢兩個字符，會顯示成豆腐或者完全睇唔出分別。
+            // 勾選方塊：實心＝已選、空心＝未選。用形狀畫，不依賴 ☑／☐ 字型，
+            // 個別電視 ROM 沒有這兩個字符，會顯示成豆腐或者完全看不出分別。
             val chip = View(this)
             val title = label(item.label, 19f, t.textPrimary, true)
             val sizeText = label(Ui.readableSize(item.size), 18f, t.textSecondary, true)
@@ -3071,7 +3071,7 @@ class DemoShell : Activity() {
                 if (now - lastFlip < 200L) return
                 lastFlip = now
                 if (item.size <= 0L) {
-                    // z(label) 先譯好個名，再拼「：目前未掃描到相關內容」整句交 z() 譯，英文版唔會夾雜中文
+                    // z(label) 先譯好個名，再拼「：目前未掃描到相關內容」整句交 z() 譯，英文版不會夾雜中文
                     toast(z(item.label) + "：目前未掃描到相關內容")
                     return
                 }
@@ -3090,7 +3090,7 @@ class DemoShell : Activity() {
                     .setDuration(110).start()
             }
             row.setOnClickListener { act("勾選") { flip() } }
-            // 部分遙控／ROM 唔會把 OK 轉成 click，這裡自己接一次鍵，兩條路都通。
+            // 部分遙控／ROM 不會把 OK 轉成 click，這裡自己接一次鍵，兩條路都通。
             row.setOnKeyListener { _, keyCode, ev ->
                 if (ev.action == android.view.KeyEvent.ACTION_UP &&
                     (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
@@ -3107,7 +3107,7 @@ class DemoShell : Activity() {
         }
         refreshCleanTotal()
         updateHomeSubs()
-        // v9.9.29：重掃會重建整份清單，舊焦點控件會被移走 → 補返焦點，否則整頁按鍵冇反應
+        // v9.9.29：重掃會重建整份清單，舊焦點控件會被移走 → 補回焦點，否則整頁按鍵沒有反應
         host.post {
             val f = currentFocus
             if (f == null || !f.isShown || !f.isAttachedToWindow) ensureFocus()
@@ -3124,8 +3124,8 @@ class DemoShell : Activity() {
     private fun cleanSelected() {
         val picked = cleanItems.filter { it.checked && it.size > 0 }
         if (picked.isEmpty()) { toast("未選擇任何可清理項目"); return }
-        // v9.9.26：卸載殘留係其他 App 的資料夾，刪咗救唔返，先確認一次
-        // v9.9.54：安裝包（下載夾／匯出副本）同樣係真正檔案，一併確認，列明類別同合計
+        // v9.9.26：卸載殘留是其他 App 的資料夾，刪了救不回，先確認一次
+        // v9.9.54：安裝包（下載資料夾／匯出副本）同樣是真正檔案，一併確認，列明類別同合計
         val risky = picked.filter { it.kind == K_CLEAN_APK || it.kind == K_CLEAN_ORPHAN }
         if (risky.isNotEmpty()) {
             val en = isEnglish()
@@ -3154,7 +3154,7 @@ class DemoShell : Activity() {
             toast("需開啟「所有檔案存取」，安裝包、縮圖與卸載殘留可能無法刪除")
         }
         Thread {
-            // v9.9.54：逐類記錄「實際刪到並核實唔存在」嘅位元組同失敗檔案數
+            // v9.9.54：逐類記錄「實際刪到並核實不存在」的位元組同失敗檔案數
             val perKind = ArrayList<Pair<String, Long>>()
             var freed = 0L
             var failed = 0
@@ -3195,16 +3195,16 @@ class DemoShell : Activity() {
                     else "已清理 ${Ui.readableSize(f)}") + totalNote
                 )
                 try {
-                    InstallLog.add(this, "clean", "清理完成：釋放 ${Ui.readableSize(f)}，刪唔到 $bad 個檔案")
+                    InstallLog.add(this, "clean", "清理完成：釋放 ${Ui.readableSize(f)}，$bad 個檔案無法刪除")
                 } catch (ignored: Throwable) { }
                 refreshClean()
                 refreshStats()
-                // v9.9.54：清理結果面板（各類釋放明細＋總計＋失敗提示），唔再只靠幾秒就消失嘅 toast
+                // v9.9.54：清理結果面板（各類釋放明細＋總計＋失敗提示），不再只靠幾秒就消失的 toast
                 if (tabIndex == 1 && overlay == null && dialogLayer == null) {
                     appDialog(
                         if (en) "Cleanup complete" else "清理完成",
                         msg,
-                        listOf((if (en) "OK" else "好") to { })
+                        listOf((if (en) "OK" else "確定") to { })
                     )
                 }
             }
@@ -3212,7 +3212,7 @@ class DemoShell : Activity() {
     }
 
     private fun accelerate() {
-        if (apps.isEmpty()) { toast("應用清單未載入，暫時唔可以加速"); return }
+        if (apps.isEmpty()) { toast("應用清單未載入，暫時無法加速"); return }
         Thread {
             var n = 0
             try {
@@ -3227,7 +3227,7 @@ class DemoShell : Activity() {
             runOnUiThread {
                 refreshStats()
                 toast(if (killed > 0) "已要求結束 $killed 個背景進程 · 現時可用 ${Ui.readableSize(memAvail)}"
-                else "暫時冇可結束的背景進程")
+                else "暫時沒有可結束的背景進程")
             }
         }.start()
     }
@@ -3301,9 +3301,9 @@ class DemoShell : Activity() {
 
     private fun clearDefaultHome() {
         val pkg = try { LauncherHub.currentPkg(this) } catch (e: Throwable) { "" }
-        if (pkg.isEmpty()) { toast("讀唔到目前預設桌面"); return }
+        if (pkg.isEmpty()) { toast("無法讀取目前預設桌面"); return }
         val ok = try { LauncherHub.clearDefault(this, pkg) } catch (e: Throwable) { false }
-        toast(if (ok) "已清除 $pkg 的預設桌面（可按 HOME 重新選擇）" else "系統唔允許直接清除，請用右邊的系統桌面設定")
+        toast(if (ok) "已清除 $pkg 的預設桌面（可按 HOME 重新選擇）" else "系統不允許直接清除，請使用右側的系統桌面設定")
         views[3] = null
         selectTab(3)
     }
@@ -3316,7 +3316,7 @@ class DemoShell : Activity() {
                 "設為預設桌面" to { openDefaultHomePage() },
                 "打開這個桌面" to {
                     try { startActivity(LauncherHub.openIntent(this, h.pkg)) }
-                    catch (t: Throwable) { toast("開唔到 ${h.label}") }
+                    catch (t: Throwable) { toast("無法開啟 ${h.label}") }
                 },
                 "取消" to { }
             )
@@ -3325,7 +3325,7 @@ class DemoShell : Activity() {
 
     private fun openDefaultHomePage() {
         try { startActivity(LauncherHub.settingsIntent(this)) }
-        catch (t: Throwable) { toast("呢部機冇提供預設桌面設定頁") }
+        catch (t: Throwable) { toast("本裝置沒有提供預設桌面設定頁面") }
     }
 
     // ------------------------------------------------------------------ 推送頁
@@ -3341,7 +3341,7 @@ class DemoShell : Activity() {
         wrap.orientation = LinearLayout.HORIZONTAL
 
         val leftCard = panel()
-        // v9.9.36：整組內容改置中（舊版 QR 貼左上、右邊一大片空白，睇落好唔平衡）
+        // v9.9.36：整組內容改置中（舊版 QR 貼左上、右邊一大片空白，看來十分不平衡）
         val lTitle = label("掃碼上傳", 20f, t.textPrimary, true)
         lTitle.gravity = Gravity.CENTER
         leftCard.addView(lTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -3362,7 +3362,7 @@ class DemoShell : Activity() {
         leftCard.addView(urlText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tvPushUrl = urlText
         leftCard.addView(vSpace(6f))
-        val lHint = label("手機同一個 Wi-Fi，掃碼或直接輸入上面地址。", 13f, t.textDim)
+        val lHint = label("手機連接同一 Wi-Fi，掃碼或直接輸入上方網址。", 13f, t.textDim)
         lHint.gravity = Gravity.CENTER
         lHint.maxLines = 2
         leftCard.addView(lHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -3399,11 +3399,11 @@ class DemoShell : Activity() {
         rh.gravity = Gravity.CENTER_VERTICAL
         rh.addView(label("最近推送", 20f, t.textPrimary, true))
         rh.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        rh.addView(label("上傳 APK 會先檢查，再交系統確認安裝", 14f, t.textDim))
+        rh.addView(label("上傳 APK 會先檢查，再交由系統確認安裝", 14f, t.textDim))
         rightCard.addView(rh, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         rightCard.addView(vSpace(12f))
         val sv = ScrollView(this)
-        val log = label("等手機上傳…\n\n· 安裝包：收完即時檢查，再問你裝唔裝\n· 圖片：存到 圖片/AppManagerTV，可當壁紙", 15f, t.textSecondary)
+        val log = label("等待手機上傳…\n\n· 安裝包：接收完成後即時檢查，並詢問是否安裝\n· 圖片：儲存至「圖片/AppManagerTV」，可設為壁紙", 15f, t.textSecondary)
         log.setPadding(s(4f), s(4f), s(4f), s(4f))
         log.setLineSpacing(s(4f).toFloat(), 1f)
         sv.addView(log)
@@ -3415,8 +3415,8 @@ class DemoShell : Activity() {
 
         if (pushCenter?.isRunning() == true) {
             tvPushStatus?.text = "推送服務運行中"
-            // v9.9.14：之前重入推送頁只寫死狀態、冇補回地址，tvPushUrl 仍然是「http://—」，
-            // paintQr 見唔到 http 就直接 return → 二維碼一片空白，掃都冇得掃。
+            // v9.9.14：之前重入推送頁只寫死狀態、沒有補回地址，tvPushUrl 仍然是「http://—」，
+            // paintQr 見不到 http 就直接 return → 二維碼一片空白，掃都沒有得掃。
             val u = try { pushCenter?.url() } catch (ignored: Throwable) { "" }
             tvPushUrl?.text = if (!u.isNullOrEmpty()) u
             else "http://${localIp() ?: "127.0.0.1"}:${pushCenter?.port() ?: 8080}"
@@ -3446,7 +3446,7 @@ class DemoShell : Activity() {
                     tvPushStatus?.text = "推送服務已就緒 · 端口 $port"
                     btnPushToggle?.text = "停止推送"
                     paintQr()
-                    // v9.9.33：如果用戶正開住「手機領取」圖層，服務一就緒就即刻補畫佢個二維碼
+                    // v9.9.33：如果用戶正開住「手機領取」圖層，服務一就緒就即刻補畫它個二維碼
                     if (overlay != null && overlayKind == "share") paintShareQr()
                     pushLog("服務已啟動：${url ?: ""}")
                 }
@@ -3463,16 +3463,16 @@ class DemoShell : Activity() {
                 val n = if (name.isNullOrEmpty()) f.name else name
                 if (!apk) {
                     val ok = PushCenter.keepImage(this@DemoShell, f, n)
-                    runOnUiThread { pushLog(if (ok) "已收壁紙：$n（圖片/AppManagerTV）" else "壁紙保存失敗：$n") }
+                    runOnUiThread { pushLog(if (ok) "已儲存壁紙：$n（圖片/AppManagerTV）" else "壁紙儲存失敗：$n") }
                     return
                 }
                 Thread({
                     val r = SafeInstall.inspectAny(this@DemoShell, f)
                     InstallLog.add(this@DemoShell, "push", "收到 $n · ${f.length()} B · 檢查=${r.code} · ${r.detail}")
                     if (r.code != SafeInstall.OK) {
-                        val why = if (r.detail.isNullOrEmpty()) "解析不到" else r.detail
+                        val why = if (r.detail.isNullOrEmpty()) "無法解析" else r.detail
                         runOnUiThread {
-                            pushLog("收到 $n，但唔可以裝：$why")
+                            pushLog("已收到 $n，但無法安裝：$why")
                             toast("上傳的安裝包有問題：$why")
                             tvPushStatus?.text = "安裝包有問題"
                         }
@@ -3567,7 +3567,7 @@ class DemoShell : Activity() {
         if (pkg == packageName) return false
         runOnUiThread {
             try { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            catch (ignored: Throwable) { toast("叫唔到系統卸載頁") }
+            catch (ignored: Throwable) { toast("無法開啟系統卸載頁面") }
         }
         return true
     }
@@ -3605,7 +3605,7 @@ class DemoShell : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
         head.addView(label("手機領取", 24f, t.textPrimary, true))
         head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(label("手機同一個 Wi-Fi，掃碼即可下載", 15f, t.textDim))
+        head.addView(label("手機連接同一 Wi-Fi，掃碼即可下載", 15f, t.textDim))
         card.addView(head)
         card.addView(vSpace(12f))
 
@@ -3684,7 +3684,7 @@ class DemoShell : Activity() {
         if (base.isNullOrEmpty()) return
         val shareUrl = "$base/share"
         shareUrlText?.text = shareUrl
-        shareStatus?.text = "在手機瀏覽器開啟上面網址，或直接掃左邊二維碼。"
+        shareStatus?.text = "在手機瀏覽器開啟上方網址，或直接掃描左側二維碼。"
         h.removeAllViews()
         try {
             val view = QrView(this)
@@ -3709,7 +3709,7 @@ class DemoShell : Activity() {
                 if (shareListHost !== host) return@ui
                 host.removeAllViews()
                 if (list.isEmpty()) {
-                    host.addView(label("電視上暫時未有可以領取的檔案。\n先在「應用」備份 APK，或在設定匯出報告／CSV 再嚟。", 15f, t.textDim))
+                    host.addView(label("電視上暫時沒有可領取的檔案。\n請先在「應用」備份 APK，或於設定匯出報告／CSV。", 15f, t.textDim))
                     return@ui
                 }
                 var total = 0L
@@ -3799,9 +3799,9 @@ class DemoShell : Activity() {
         overlay = box
         overlayKind = kind
         overlayLastFocus = null
-        // v9.9.29：圖層彈出後，如果焦點仍然留喺後面嘅頁面，按鍵就會「好似全部失效」
-        // （其實係按落被蓋住的背景）。這裡強制把焦點收進圖層；v9.9.37 再加下一幀補一次，
-        // 防止個別 ROM 喺 addView 同一幀 requestFocus 失敗（詳情面板全部掣㩒唔到嘅成因）。
+        // v9.9.29：圖層顯示後，如果焦點仍然留在後面的頁面，按鍵就會「似乎全部失效」
+        // （其實是按落被蓋住的背景）。這裡強制把焦點收進圖層；v9.9.37 再加下一幀補一次，
+        // 防止個別 ROM 在 addView 同一幀 requestFocus 失敗（詳情面板全部按鈕按不到的成因）。
         box.post {
             if (overlay !== box) return@post
             val f = currentFocus
@@ -3833,7 +3833,7 @@ class DemoShell : Activity() {
         spaceHost = null
         spaceSub = null
         spacePermBar = null
-        // v9.9.29：圖層一走，裡面原本有焦點的控件就跟住消失，唔補返焦點就會「所有鍵都冇反應」。
+        // v9.9.29：圖層一走，裡面原本有焦點的控件就跟住消失，不補回焦點就會「所有鍵都沒有反應」。
         root.post { if (currentFocus == null || !currentFocus!!.isShown) ensureFocus() }
     }
 
@@ -3849,9 +3849,9 @@ class DemoShell : Activity() {
     /**
      * v9.9.36：自家對話框，取代全部系統 AlertDialog。
      *
-     * 系統 AlertDialog 在深色主題下係白底黑字、按鈕用系統預設字形，同全介面玻璃風格好唔夾。
-     * 這裡統一改成同設定面板一致的深色玻璃卡：標題＋分隔線＋訊息＋直排按鈕（第一顆係主要動作）。
-     * 返回鍵＝取消；dialogReturnFocus 記住開框前焦點，閂框後還原，避免焦點跌咗「按鍵失靈」。
+     * 系統 AlertDialog 在深色主題下是白底黑字、按鈕用系統預設字形，同全介面玻璃風格十分不匹配。
+     * 這裡統一改成同設定面板一致的深色玻璃卡：標題＋分隔線＋訊息＋直排按鈕（第一顆是主要動作）。
+     * 返回鍵＝取消；dialogReturnFocus 記住開框前焦點，關閉對話框後還原，避免焦點掉了「按鍵失靈」。
      */
     private fun appDialog(
         title: String,
@@ -3890,7 +3890,7 @@ class DemoShell : Activity() {
         msg.setLineSpacing(s(5f).toFloat(), 1f)
         dialogMsgView = msg
         if (tall) {
-            // 長文（更新說明）可捲動：聚焦時上下鍵捲頁，捲到尾再落去按鈕
+            // 長文（更新說明）可捲動：聚焦時上下鍵捲頁，捲至末尾再移至按鈕
             val sv = ScrollView(this)
             sv.isVerticalScrollBarEnabled = false
             sv.isFocusable = true
@@ -3946,7 +3946,7 @@ class DemoShell : Activity() {
         try { rootView?.removeView(d) } catch (ignored: Throwable) { }
     }
 
-    /** 閂對話框並還原焦點；若係「返回鍵」觸發，會先叫 onCancel。 */
+    /** 關閉對話框並還原焦點；若是「返回鍵」觸發，會先叫 onCancel。 */
     private fun dismissDialog() {
         val cancel = dialogOnCancel
         dismissDialogInternal()
@@ -3971,8 +3971,8 @@ class DemoShell : Activity() {
         shell.setPadding(s(22f), s(18f), s(22f), s(18f))
 
         // ------------------------------------------------ 分類（左）
-        // v9.9.34：左欄頂部改成「齒輪圖示 + 標題 + 版本」同一行，唔再有一粒大齒輪單獨佔住成塊位；
-        // 下面加返一條分隔線，同主介面頂欄風格一致。
+        // v9.9.34：左欄頂部改成「齒輪圖示 + 標題 + 版本」同一行，不再有一個大齒輪單獨佔住整塊位；
+        // 下面加回一條分隔線，同主介面頂欄風格一致。
         val nav = LinearLayout(this)
         nav.orientation = LinearLayout.VERTICAL
         val headRow = LinearLayout(this)
@@ -4031,7 +4031,7 @@ class DemoShell : Activity() {
                 openSettings(settingsGroup)
             }
         })
-        add(look, "聚焦動效", if (prefBool("anim", true)) "開" else "關", "選中時放大回彈", {
+        add(look, "聚焦動效", if (prefBool("anim", true)) "開" else "關", "選中時放大回顯示", {
             val now = !prefBool("anim", true)
             savePref("anim", now)
             openSettings(settingsGroup)
@@ -4039,7 +4039,7 @@ class DemoShell : Activity() {
         })
 
         val apps = g("應用", "啟動分類與安裝前的安全校驗")
-        add(apps, "啟動時分類", prefStr("start_cat", "全部"), "開機先睇邊一類", {
+        add(apps, "啟動時分類", prefStr("start_cat", "全部"), "啟動時預設顯示的分類", {
             val opts = arrayOf("全部", "第三方", "最近", "收藏")
             val cur = opts.indexOfFirst { it == prefStr("start_cat", "全部") }.let { if (it < 0) 0 else it }
             pick("啟動時分類", opts, cur) { w ->
@@ -4055,18 +4055,18 @@ class DemoShell : Activity() {
         })
 
         val upd = g("更新", "GitHub 版本檢查與快取")
-        add(upd, "啟動時自動檢查", if (prefBool("auto_update", true)) "開" else "關", "背景靜默查新版", {
+        add(upd, "啟動時自動檢查", if (prefBool("auto_update", true)) "開" else "關", "背景靜默檢查新版本", {
             val now = !prefBool("auto_update", true)
             savePref("auto_update", now)
             openSettings(settingsGroup)
             toast(if (now) "啟動時會靜默檢查更新" else "已關閉自動檢查")
         })
         add(upd, "線上更新", "檢查最新版", "GitHub Release", { checkUpdate() })
-        add(upd, "清理更新快取", updateCacheText(), "刪掉暫存的 zip", { clearUpdateCache() })
+        add(upd, "清理更新快取", updateCacheText(), "刪除暫存的 zip 檔案", { clearUpdateCache() })
 
-        val data = g("備份", "設定檔、應用清單與空間")
+        val data = g("備份", "設定檔、應用清單與儲存空間")
         add(data, "備份設定", "匯出 JSON", "主題／語言／開關", { backupSettings() })
-        add(data, "還原設定", "由 JSON 匯入", "換機或重設後用", { pickSettingsFile() })
+        add(data, "還原設定", "由 JSON 匯入", "更換裝置或重設後使用", { pickSettingsFile() })
         add(data, "匯出應用清單", "CSV", "名稱／包名／版本", { exportAppsCsv() })
         add(data, "儲存空間", Ui.readableSize(storeFree) + " 可用", "三段環形明細", { showStorageInfo() })
         // v9.9.39：新功能——深入掃描共用空間：大檔案 Top 20／空資料夾／重複安裝包
@@ -4074,12 +4074,12 @@ class DemoShell : Activity() {
 
         val tools = g("工具", "診斷、自檢與說明")
         add(tools, "設備診斷", "系統 / 記憶體 / 網絡", "可匯出報告", { showDeviceInfo() })
-        add(tools, "功能自檢", selfCheckSummary(selfCheckFail), "逐項測接口", { selfCheck() })
+        add(tools, "功能自檢", selfCheckSummary(selfCheckFail), "逐項檢查介面", { selfCheck() })
         add(tools, "清理統計",
             (if (isEnglish()) "Freed ${Ui.readableSize(freedTotal())}" else "累計釋放 ${Ui.readableSize(freedTotal())}"),
             (if (isEnglish()) "${freedCount()} cleanups" else "${freedCount()} 次清理"),
             { showCleanStats() })
-        add(tools, "問題回報", "崩潰與安裝日誌", "出錯時睇這裡", { showProblemReport() })
+        add(tools, "問題回報", "崩潰與安裝日誌", "發生錯誤時查看此處", { showProblemReport() })
         add(tools, "使用說明", "操作要點", "方向鍵／確定鍵", { showHelp() })
 
         val about = g("關於", "版本、授權與來源")
@@ -4182,7 +4182,7 @@ class DemoShell : Activity() {
         }
 
         // v9.9.15：之前多包了一層 bodyWrap，右欄用 (0, MATCH_PARENT, weight) 塞進「垂直」容器，
-        // 垂直容器只認高度權重，闊度 0 就一直線都冇 —— 設定頁看起來就是「壞咗」。
+        // 垂直容器只認高度權重，闊度 0 就一直線都沒有 —— 設定頁看起來就是「壞了」。
         // 現在右欄直接放進 shell（水平容器），闊度用權重分配，高度食滿。
         shell.addView(nav, LinearLayout.LayoutParams(s(300f), MATCH_PARENT))
         shell.addView(View(this), LinearLayout.LayoutParams(1, MATCH_PARENT).apply { leftMargin = s(18f) })
@@ -4195,7 +4195,7 @@ class DemoShell : Activity() {
             setMargins(s(26f), s(22f), s(26f), s(22f))
         })
         showLayer(ov, "settings")
-        // v9.9.17：保留上次停留嘅分類，改完設定原地重繪，唔會彈返去應用頁再開過。
+        // v9.9.17：保留上次停留的分類，改完設定原地重繪，不會顯示回去應用頁再開過。
         val start = if (startGroup in names.indices) startGroup else 0
         render(start)
         navRows.getOrNull(start)?.requestFocus()
@@ -4239,8 +4239,8 @@ class DemoShell : Activity() {
     /**
      * v9.9.34：設定頁專用選擇面板（取代系統 AlertDialog 的單選清單）。
      *
-     * 系統清單對話框係舊式黑底列表，同本 App 的圓角玻璃風格完全唔夾，遙控器揀選時亦冇放大提示。
-     * 現在所有「揀一個」的設定（主題／縮放／語言／列數／卡片大小／啟動分類／重設確認）都用這個面板：
+     * 系統清單對話框是舊式黑底列表，同本 App 的圓角玻璃風格完全不夾，遙控器選擇時亦沒有放大提示。
+     * 現在所有「選擇一個」的設定（主題／縮放／語言／列數／卡片大小／啟動分類／重設確認）都用這個面板：
      * 標題＋說明＋逐行選項（目前值帶 ✓ 同強調色），取消或按返回鍵會自動重建設定頁。
      */
     private fun choosePanel(title: String, subtitle: String, options: Array<String>, cur: Int, onPick: (Int) -> Unit) {
@@ -4322,7 +4322,7 @@ class DemoShell : Activity() {
         card.setPadding(s(26f), s(22f), s(26f), s(22f))
         card.addView(label(title, 25f, t.textPrimary, true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         card.addView(vSpace(12f))
-        // v9.9.36：文字區可以聚焦再捲動（舊版 ScrollView 唔可聚焦，遙控按上下捲唔到長文，例如使用說明）
+        // v9.9.36：文字區可以聚焦再捲動（舊版 ScrollView 不可聚焦，遙控按上下捲不到長文，例如使用說明）
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.isFocusable = true
@@ -4375,7 +4375,7 @@ class DemoShell : Activity() {
         }
     }
 
-    /** 通用單選（設定用）：v9.9.34 起改用自家選擇面板，唔再用系統 AlertDialog。 */
+    /** 通用單選（設定用）：v9.9.34 起改用自家選擇面板，不再用系統 AlertDialog。 */
     private fun pick(title: String, options: Array<String>, cur: Int, onPick: (Int) -> Unit) {
         choosePanel(title, "", options, cur, onPick)
     }
@@ -4394,7 +4394,7 @@ class DemoShell : Activity() {
     }
 
     private fun rebuildApps() {
-        // v9.9.42：記住原本聚焦的應用與捲動位置，重建完還原，改完列數／卡片大小唔會跳返最頂。
+        // v9.9.42：記住原本聚焦的應用與捲動位置，重建完還原，改完列數／卡片大小不會跳回最頂。
         var keepPkg: String? = null
         val pos = focusedTilePosition()
         if (pos in shownApps.indices) keepPkg = shownApps[pos].pkg
@@ -4499,7 +4499,7 @@ class DemoShell : Activity() {
         card.addView(top)
         card.addView(vSpace(10f))
 
-        // v9.9.39：加「空間分析」入口，順手由儲存空間面板跳去深入掃描
+        // v9.9.39：加「空間分析」入口，順手由儲存空間面板跳至深入掃描
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         val bAna = button("空間分析", 19f)
@@ -4564,11 +4564,11 @@ class DemoShell : Activity() {
      * v9.9.39：深入掃描共用儲存空間（外部儲存根目錄），一次過收集三類資料：
      *
      * 1. 大檔案 Top 20（≥ 5 MB，按大小排序）；
-     * 2. 空資料夾（一個檔都冇嘅資料夾，最多記 40 個路徑、總數照計）；
-     * 3. 重複安裝包（先按檔案大小分組，再計 CRC32 核實內容真係一樣，列出可省空間）。
+     * 2. 空資料夾（一個檔都沒有的資料夾，最多記 40 個路徑、總數照計）；
+     * 3. 重複安裝包（先按檔案大小分組，再計 CRC32 核實內容確實一樣，列出可省空間）。
      *
-     * 全部只讀，唔會刪任何嘢。掃描有上限（22 萬個目錄項），到頂就停並標記 truncated，
-     * 免得低階盒子掃半日都冇反應；逐個目錄 try／catch，個別目錄讀唔到唔會拖死全個掃描。
+     * 全部只讀，不會刪任何項目。掃描有上限（22 萬個目錄項），到頂就停並標記 truncated，
+     * 免得低階盒子掃半日都沒有反應；逐個目錄 try／catch，個別目錄無法讀取不會拖死全個掃描。
      */
     private fun scanSpace(): SpaceReport {
         val rep = SpaceReport()
@@ -4618,7 +4618,7 @@ class DemoShell : Activity() {
         }
         bigAll.sortByDescending { it.size }
         rep.big.addAll(bigAll.take(20))
-        // 重複安裝包：同大小嘅先抽 CRC32 核實，避免「同大小但唔同內容」誤判成重複
+        // 重複安裝包：同大小的先抽 CRC32 核實，避免「同大小但不同內容」誤判成重複
         for ((_, files) in apkBySize) {
             if (files.size < 2) continue
             val byCrc = HashMap<Long, ArrayList<SpaceItem>>()
@@ -4638,7 +4638,7 @@ class DemoShell : Activity() {
         return rep
     }
 
-    /** 串流計 CRC32（大檔唔會成個讀入記憶體）；讀唔到就回 null。 */
+    /** 串流計 CRC32（大檔不會整個讀入記憶體）；無法讀取就回 null。 */
     private fun crc32Of(f: File): Long? {
         var input: java.io.InputStream? = null
         return try {
@@ -4659,7 +4659,7 @@ class DemoShell : Activity() {
     }
 
     private fun showStorageAnalyzer() {
-        // v9.9.42：每次開啟都由乾淨狀態開始，勾選與上次掃描結果唔會殘留
+        // v9.9.42：每次開啟都由乾淨狀態開始，勾選與上次掃描結果不會殘留
         spaceSelected.clear()
         spaceReport = null
         spaceBtnClean = null
@@ -4835,7 +4835,7 @@ class DemoShell : Activity() {
 
         fun paint() {
             val on = spaceSelected.contains(key)
-            // 勾選方塊同清理頁一致：實心＝已選、空心＝未選，用形狀畫唔靠字型
+            // 勾選方塊同清理頁一致：實心＝已選、空心＝未選，用形狀畫不依賴字型
             chip.setBackgroundDrawable(
                 if (on) Shapes.roundRect(this, t.accent, 8f, 0, 0f)
                 else Shapes.roundRect(this, 0x00000000, 8f, 0x5AFFFFFF, 2f)
@@ -4894,7 +4894,7 @@ class DemoShell : Activity() {
         }
     }
 
-    /** v9.9.42：核對勾選項目、彈確認框，確認後交背景執行緒刪除再自動重掃。 */
+    /** v9.9.42：核對勾選項目、顯示確認框，確認後交背景執行緒刪除再自動重掃。 */
     private fun confirmSpaceClean() {
         val rep = spaceReport
         if (rep == null) { toast("尚未完成掃描"); return }
@@ -4920,7 +4920,7 @@ class DemoShell : Activity() {
             }
             for (g in rep.dupGroups) {
                 if (g.isEmpty() || !spaceSelected.contains("D:" + g[0].path)) continue
-                // 保留第一份，其餘重複副本刪走
+                // 保留第一份，其餘重複副本刪除
                 for (k in 1 until g.size) {
                     val f = File(g[k].path)
                     if (f.exists() && f.isFile) { addFile(f, g[k].size); lines.add("刪除重複副本：${rel(g[k].path)}（${Ui.readableSize(g[k].size)}）") }
@@ -4932,7 +4932,7 @@ class DemoShell : Activity() {
             return
         }
         val shown = if (lines.size > 6) lines.take(6).joinToString("\n") + "\n…另有 ${lines.size - 6} 項" else lines.joinToString("\n")
-        val msg = "會永久刪除以下 ${files.size + dirs.size} 項，刪除後無法復原：\n\n$shown\n\n合共可釋放約 ${Ui.readableSize(reclaim)}。"
+        val msg = "會永久刪除以下 ${files.size + dirs.size} 項，刪除後無法復原：\n\n$shown\n\n合計可釋放約 ${Ui.readableSize(reclaim)}。"
         appDialog(
             "清理所選項目",
             msg,
@@ -4966,7 +4966,7 @@ class DemoShell : Activity() {
             }
             addFreedStat(freed)
             val spaceTotalNote = if (isEnglish()) " · total freed ${Ui.readableSize(freedTotal())}" else " · 累計已釋放 ${Ui.readableSize(freedTotal())}"
-            val msg = "已刪除 $okFiles 個檔案、$okDirs 個空資料夾，釋放 ${Ui.readableSize(freed)}" + (if (fail > 0) "；$fail 項刪除失敗（可能冇權限）" else "") + spaceTotalNote
+            val msg = "已刪除 $okFiles 個檔案、$okDirs 個空資料夾，釋放 ${Ui.readableSize(freed)}" + (if (fail > 0) "；$fail 項刪除失敗（可能沒有權限）" else "") + spaceTotalNote
             try { InstallLog.add(this, "space", "儲存空間清理：$msg") } catch (ignored: Throwable) { }
             runOnUiThread {
                 toast(msg)
@@ -4975,7 +4975,7 @@ class DemoShell : Activity() {
         }, "space-clean").start()
     }
 
-    /** v9.9.43：清理完成後直接在現有報告上移除已刪項目再重畫，唔再全盤重掃；要重掃可撳「重新掃描」。 */
+    /** v9.9.43：清理完成後直接在現有報告上移除已刪項目再重畫，不再全盤重掃；要重掃可按「重新掃描」。 */
     private fun presentSpaceCleanResult(rep: SpaceReport?, gone: Set<String>, okFiles: Int, okDirs: Int, freed: Long) {
         spaceSelected.clear()
         if (overlayKind != "space" || rep == null || gone.isEmpty()) {
@@ -5004,7 +5004,7 @@ class DemoShell : Activity() {
         val host = spaceHost ?: return
         spaceReport = rep
         spaceCleaned = cleaned
-        // v9.9.45：重新掃描後清走已經唔存在嘅勾選鍵，免得「清理所選（N）」個數同實際可刪項目對唔上
+        // v9.9.45：重新掃描後清除已經不存在的勾選鍵，免得「清理所選（N）」個數同實際可刪項目對不上
         val validKeys = HashSet<String>()
         for (it in rep.big) validKeys.add("B:" + it.path)
         for (p in rep.emptyDirs) validKeys.add("E:$p")
@@ -5130,13 +5130,13 @@ class DemoShell : Activity() {
         }
         host.addView(dupHead, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(14f) })
         if (rep.dupGroups.isNotEmpty()) {
-            host.addView(label("可省 ${Ui.readableSize(rep.dupReclaim)}", 14f, t.textDim),
+            host.addView(label("可節省 ${Ui.readableSize(rep.dupReclaim)}", 14f, t.textDim),
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(2f) })
         }
         if (rep.dupGroups.isEmpty()) none("未發現重複安裝包")
         else for (g in rep.dupGroups) {
             val lines = g.joinToString("\n") { rel(it.path) }
-            add(spaceSelectRow("D:" + g[0].path, g[0].name, lines, "可省 " + Ui.readableSize(g[0].size * (g.size - 1)), g.size.coerceAtMost(4)), 6f)
+            add(spaceSelectRow("D:" + g[0].path, g[0].name, lines, "可節省 " + Ui.readableSize(g[0].size * (g.size - 1)), g.size.coerceAtMost(4)), 6f)
         }
         updateSpaceCleanBtn()
 
@@ -5167,7 +5167,7 @@ class DemoShell : Activity() {
         }, "space-scan").start()
     }
 
-    /** 自繪環形圖：三段比例 + 中心大字（唔用第三方庫）。 */
+    /** 自繪環形圖：三段比例 + 中心大字（不用第三方庫）。 */
     private class RingView(
         ctx: android.content.Context,
         private val parts: FloatArray,
@@ -5264,7 +5264,7 @@ class DemoShell : Activity() {
                     return@Thread
                 }
                 if (!rel.hasApk()) {
-                    ui { if (showing) dismissDialog(); updBusy = false; if (force) toast("最新版 v${rel.version} 冇附 APK 資產") }
+                    ui { if (showing) dismissDialog(); updBusy = false; if (force) toast("最新版 v${rel.version} 未附帶 APK 資產") }
                     return@Thread
                 }
                 val r = rel
@@ -5307,7 +5307,7 @@ class DemoShell : Activity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/benchan5110/AppManagerTV/releases/latest")))
         } catch (e: Throwable) {
-            toast("開唔到瀏覽器")
+            toast("無法開啟瀏覽器")
         }
     }
 
@@ -5373,13 +5373,13 @@ class DemoShell : Activity() {
             i.addCategory(Intent.CATEGORY_OPENABLE)
             startActivityForResult(Intent.createChooser(i, "選擇設定備份"), REQ_RESTORE)
         } catch (e: Throwable) {
-            toast("呢部機冇檔案選擇器")
+            toast("本裝置沒有檔案選擇器")
         }
     }
 
     private fun exportAppsCsv() {
         val copy = apps
-        if (copy.isEmpty()) { toast("清單未載入，請等一會再試"); return }
+        if (copy.isEmpty()) { toast("清單未載入，請稍後再試"); return }
         Thread({
             val r = try { "已匯出：" + SettingsBackup.exportAppsCsv(this, copy) }
             catch (e: Throwable) { "匯出失敗：" + (e.message ?: e.javaClass.simpleName) }
@@ -5465,7 +5465,7 @@ class DemoShell : Activity() {
         line(canInstallApk(), "「安裝未知應用」已授權")
         line(pushCenter?.isRunning() == true, "推送服務運行中")
         val crash = crashLogFile()
-        line(crash == null || crash.length() == 0L, "冇未處理崩潰記錄" + (if (crash != null) "（${crash.length()} B）" else ""))
+        line(crash == null || crash.length() == 0L, "沒有未處理的崩潰記錄" + (if (crash != null) "（${crash.length()} B）" else ""))
         line(storeTotal > 0, "儲存讀數正常（${Ui.readableSize(storeFree)} 可用）")
         selfCheckFail = fail
         showInfoPanel("功能自檢 · " + selfCheckSummary(fail), lines.joinToString("\n"))
@@ -5481,15 +5481,15 @@ class DemoShell : Activity() {
 
     private fun showProblemReport() {
         val sb = StringBuilder()
-        sb.append("最近問題：").append(if (lastProblem.isEmpty()) "（今次執行未見錯誤）" else lastProblem).append("\n\n")
+        sb.append("最近問題：").append(if (lastProblem.isEmpty()) "（本次執行未發現錯誤）" else lastProblem).append("\n\n")
         val crash = crashLogFile()
-        if (crash == null) sb.append("崩潰日誌：冇（即係冇崩過）\n")
+        if (crash == null) sb.append("崩潰日誌：無（即從未崩潰）\n")
         else {
             sb.append("崩潰日誌：").append(crash.absolutePath).append("（").append(crash.length()).append(" B）\n")
             try {
                 val text = crash.readText()
                 sb.append(text.takeLast(1800)).append('\n')
-            } catch (e: Throwable) { sb.append("讀唔到：").append(e.message).append('\n') }
+            } catch (e: Throwable) { sb.append("無法讀取：").append(e.message).append('\n') }
         }
         val tail = try { InstallLog.tail(this, 25) } catch (e: Throwable) { "" }
         if (tail.isNotEmpty()) { sb.append("\n安裝日誌（最近）：\n").append(tail) }
@@ -5544,7 +5544,7 @@ class DemoShell : Activity() {
     private fun showInstallLog() {
         val tail = try { InstallLog.tail(this, 40) } catch (e: Throwable) { "" }
         val body = if (tail.isEmpty())
-            "暫時未有安裝或推送記錄。\n\n由檔案安裝、手機推送、裝完或失敗，都會逐行寫入這裡。"
+            "暫時沒有安裝或推送記錄。\n\n由檔案安裝、手機推送、安裝完成或失敗，均會逐行記錄於此。"
         else tail
 
         val box = FrameLayout(this)
@@ -5593,41 +5593,41 @@ class DemoShell : Activity() {
     private fun showHelp() {
         val text = """
             遙控操作
-            · 方向鍵移動焦點，確定鍵（OK）進入，返回鍵退一層
+            · 方向鍵移動焦點，確定鍵（OK）進入，返回鍵返回上一層
             · MENU 鍵 = 開／關設定
 
             首頁
             · 一鍵加速：結束第三方後台進程再回收記憶體
-            · 另外五格都是入口，直接跳到對應分頁
+            · 其餘五格均為入口，直接跳到對應分頁
 
             清理
             · 固定五類：本應用快取、上傳殘留、縮圖快取、安裝包、卸載殘留
-            · 本應用快取＝快取＋更新暫存＋外部暫存；安裝包＝本應用匯出的副本＋下載夾放超過 1 日的 APK（備份目錄唔算）
-            · 上傳殘留＝手機上傳後未安裝的殘檔；縮圖＝DCIM／Pictures／Movies 的 .thumbnails（相簿會自己重建）
-            · 卸載殘留＝Android/data、Android/obb 內已卸載應用的資料夾（逐個核對包名，問唔到一律唔清）
-            · 每行按 OK 就勾選／取消：左邊方塊實心＝已選、空心＝未選，畫面即時轉底色並彈提示
-            · 掃描不到內容的行會顯示「暫無可清理項目」；每類掃描結果都寫入「應用 → 安裝記錄」，方便查原因
-            · 左下「一鍵加速」＝首頁第一格，同一個動作；勾選後按「清理所選」真刪，會報實際釋放量
+            · 本應用快取＝快取＋更新暫存＋外部暫存；安裝包＝本應用匯出的副本＋下載資料夾內存放超過 1 日的 APK（備份目錄不計）
+            · 上傳殘留＝手機上傳後未安裝的殘留檔案；縮圖＝DCIM／Pictures／Movies 的 .thumbnails（相簿會自動重建）
+            · 卸載殘留＝Android/data、Android/obb 內已卸載應用的資料夾（逐個核對包名，無法確認者一律不清理）
+            · 每行按 OK 即可勾選／取消：左側方塊實心＝已選、空心＝未選，畫面即時變更底色並顯示提示
+            · 無可清理內容的行會顯示「暫無可清理項目」；每類掃描結果均寫入「應用 → 安裝記錄」，便於查閱原因
+            · 左下「一鍵加速」＝首頁第一格，同一個動作；勾選後按「清理所選」實際刪除，並報告實際釋放量
 
             應用
             · 全部／第三方／系統／已停用 即時篩選，可搜尋、可按名稱／大小／安裝時間排序
-            · 確定鍵＝詳情：打開、應用資訊、備份 APK、強制停止、權限清單、卸載
+            · 確定鍵＝詳情：開啟、應用資訊、備份 APK、強制停止、權限清單、卸載
             · 「多選」→「全選」→「備份所選」＝批量備份；「卸載所選」＝批量卸載
-            · 「安裝記錄」睇最近 40 行安裝／推送日誌，唔使再入問題回報搵
+            · 「安裝記錄」查看最近 40 行安裝／推送日誌，無需再進入問題回報查找
 
             APK 管理
             · 頂欄「APK 管理」：掃描裝置、檔案選擇、全部檔案權限
-            · 列表每行顯示與已裝版本比較（新安裝／可升級／同版本／舊版本）；按 OK 揀安裝或刪除檔案
+            · 列表每行顯示與已安裝版本的比較（新安裝／可升級／同版本／舊版本）；按 OK 選擇安裝或刪除檔案
             · 亦可由「推送」用手機上傳
 
             桌面
-            · 列出已安裝桌面，可設預設、打開、清除目前預設
+            · 列出已安裝桌面，可設為預設、開啟、清除目前預設
 
             推送
-            · 手機同一個 Wi-Fi，掃碼或輸入網址
-            · 上傳 APK 會自動檢查再問你裝唔裝
-            · 上傳圖片會存到 圖片/AppManagerTV
-            · 「手機領取檔案」：手機掃碼把電視上的匯出報告、CSV、備份 APK 下載返手機
+            · 手機連接同一個 Wi-Fi，掃碼或輸入網址
+            · 上傳 APK 會自動檢查，並詢問是否安裝
+            · 上傳圖片會儲存至「圖片/AppManagerTV」
+            · 「手機領取檔案」：手機掃碼將電視上的匯出報告、CSV、備份 APK 下載至手機
         """.trimIndent()
         showInfoPanel("使用說明", text)
     }
@@ -5643,7 +5643,7 @@ class DemoShell : Activity() {
         showInfoPanel("關於", text.toString())
     }
 
-    /** v9.9.18：設定 → 關於 → 重設介面偏好（只碰外觀，唔會清語言、收藏、排序）。 */
+    /** v9.9.18：設定 → 關於 → 重設介面偏好（只碰外觀，不會清語言、收藏、排序）。 */
     private fun confirmResetLook() {
         choosePanel("重設介面偏好",
             "主題、介面縮放、每行卡片數、卡片大小、聚焦動效 全部還原預設？語言、收藏與其他開關不受影響。",
@@ -5653,7 +5653,7 @@ class DemoShell : Activity() {
                 savePref("cols", 0)
                 savePref("card_size", 1)
                 savePref("anim", true)
-                // v9.9.34：之前漏咗縮放，文字話還原但實際冇還原
+                // v9.9.34：之前漏了縮放，文字話還原但實際沒有還原
                 UiScale.save(this, UiScale.AUTO)
                 toast("已還原介面預設")
                 recreate()
@@ -5680,7 +5680,7 @@ class DemoShell : Activity() {
         tvBottomHint = label("", 14f, t.textDim)
         tvBottomHint!!.setPadding(s(10f), 0, 0, 0)
         bar.addView(tvBottomHint!!, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        bar.addView(label("確定鍵進入 · 返回鍵退一層 · MENU 開設定", 13f, t.textDim))
+        bar.addView(label("確定鍵進入 · 返回鍵返回上一層 · MENU 開啟設定", 13f, t.textDim))
         paintBottomHint()
         return bar
     }
@@ -5688,7 +5688,7 @@ class DemoShell : Activity() {
     private fun paintBottomHint() {
         val tips = arrayOf(
             "首頁：六個常用工具，確定鍵即時執行。",
-            "清理：五類固定掃描（快取／上傳殘留／縮圖／安裝包／卸載殘留）；每行按 OK 即勾選／取消，清理所選真刪。",
+            "清理：五類固定掃描（快取／上傳殘留／縮圖／安裝包／卸載殘留）；每行按 OK 即可勾選／取消，清理所選即實際刪除。",
             "應用：篩選／搜尋／排序／詳情／多選批量／安裝記錄。",
             "桌面：列已安裝桌面，可設預設或清除目前預設。",
             "推送：本機 HTTP 服務，掃碼上傳 APK 或圖片。"
@@ -5707,7 +5707,7 @@ class DemoShell : Activity() {
             }
             REQ_PICK_APK -> {
                 val uri = data?.data
-                if (uri == null) { toast("冇揀到檔案"); return }
+                if (uri == null) { toast("未選擇檔案"); return }
                 Thread {
                     val dst = File(cacheDir, "picked-${System.currentTimeMillis()}.apk")
                     var ok = false
@@ -5734,9 +5734,9 @@ class DemoShell : Activity() {
                         if (good) {
                             val r = try { SafeInstall.inspectAny(this, dst) } catch (e: Throwable) { null }
                             if (r != null && r.code != SafeInstall.OK) {
-                                toast("安裝包檢查唔過：${r.detail ?: "解析不到"}")
+                                toast("安裝包檢查未通過：${r.detail ?: "無法解析"}")
                             } else {
-                                toast("已收到安裝包，交系統安裝器")
+                                toast("已收到安裝包，交由系統安裝器處理")
                                 installApkFile(dst)
                             }
                         } else toast("讀取檔案失敗")
@@ -5745,11 +5745,11 @@ class DemoShell : Activity() {
             }
             REQ_RESTORE -> {
                 val uri = data?.data
-                if (uri == null) { toast("冇揀到備份檔"); return }
+                if (uri == null) { toast("未選擇備份檔"); return }
                 Thread {
                     val r = try {
                         val ins = contentResolver.openInputStream(uri)
-                        if (ins == null) "開唔到檔案" else {
+                        if (ins == null) "無法開啟檔案" else {
                             val n = SettingsBackup.importSettings(this, ins)
                             try { ins.close() } catch (ignored: Throwable) { }
                             if (isEnglish()) "Restored $n settings" else "已還原 $n 項設定"
@@ -5793,7 +5793,7 @@ class DemoShell : Activity() {
             '開' to '开', '間' to '间', '關' to '关', '階' to '阶', '際' to '际', '隨' to '随',
             '電' to '电', '頁' to '页', '項' to '项', '預' to '预', '頭' to '头', '題' to '题',
             '類' to '类', '顯' to '显', '餘' to '余', '驗' to '验', '體' to '体', '麼' to '么',
-            '剛' to '刚', '隻' to '只', '嚟' to '来'
+            '剛' to '刚', '隻' to '只', '來' to '来'
         )
     }
 }

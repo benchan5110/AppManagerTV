@@ -24,9 +24,9 @@ import java.util.Locale
  * 兩個用途：
  *  1. 設定備份／還原 —— 換電視、洗機、或者手多多改壞了，可以一鍵匯出成 JSON
  *     （白名單：主題、排序、欄位、分類、縮放、語言、自動檢查、安全更新、收藏），
- *     再用系統檔案選擇器揀回來還原。刻意不備份更新暫存與下載狀態。
+ *     再用系統檔案選擇器選擇回來還原。刻意不備份更新暫存與下載狀態。
  *  2. 應用清單 CSV —— 名稱、包名、版本、大小、安裝日期、類型、狀態，
- *     Excel／Google Sheets 直接開得，方便同人對名或者查「邊個佔位」。
+ *     Excel／Google Sheets 直接開得，方便同人對名或者查「哪個佔位」。
  *
  * 匯出全部寫到 Downloads/AppManagerTV/：API 29 起走 MediaStore（零權限），
  * 更早版本用公共目錄 + 已有的 WRITE_EXTERNAL_STORAGE (maxSdk 28)。
@@ -71,7 +71,7 @@ object SettingsBackup {
         return if (writeText(ctx, name, root.toString(), "application/json")) name else null
     }
 
-    /** 由 SAF 揀回來的 JSON 還原。@return 還原了幾個 key，失敗回 -1。 */
+    /** 由 SAF 選擇回來的 JSON 還原。@return 還原了幾個 key，失敗回 -1。 */
     @JvmStatic
     @JvmOverloads
     fun importSettings(ctx: Context, input: InputStream?): Int {

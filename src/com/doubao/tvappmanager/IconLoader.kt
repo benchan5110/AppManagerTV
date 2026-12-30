@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
  *   <li>載入時把圖示<b>壓到 192 px</b> 以內（卡片圖示只有 78 dp，根本用不到 4K 圖）；
  *       非點陣圖的 Drawable（自適應圖示等）就直接柵格化到這個尺寸；</li>
  *   <li>提供 [trim]，由 Activity 的 onTrimMemory／onLowMemory 叫，
- *       系統喊記憶體緊張時即刻放掉圖示，唔等被殺。</li>
+ *       系統喊記憶體緊張時即刻放掉圖示，不等待被殺。</li>
  * </ol>
  *
  * v9.9.40：由 Java 改寫成 Kotlin。
@@ -80,7 +80,7 @@ class IconLoader(pm: PackageManager) {
         cache.evictAll()
     }
 
-    /** v9.9.5：系統記憶體緊張時主動放掉圖示，唔好等 LMK 殺進程。 */
+    /** v9.9.5：系統記憶體緊張時主動放掉圖示，不要等 LMK 殺進程。 */
     fun trim() {
         clear()
     }

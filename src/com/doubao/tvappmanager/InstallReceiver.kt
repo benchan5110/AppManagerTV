@@ -11,7 +11,7 @@ import java.io.File
 /**
  * v7.1：PackageInstaller session 的結果回報。
  *
- * 舊版用 ACTION_VIEW 交系統安裝器，成敗完全看不到：安裝器只在自己畫面彈一句
+ * 舊版用 ACTION_VIEW 交系統安裝器，成敗完全看不到：安裝器只在自己畫面顯示一句
  * 「There was a problem parsing the package.」就結束，我們連錯誤碼都拿不到。
  * 改用 session 之後，系統會把 STATUS_* 與 STATUS_MESSAGE 經這個廣播交回來，
  * 我們終於可以講清楚是「簽名衝突」、「空間不足」還是「檔案壞了」。
@@ -26,8 +26,8 @@ class InstallReceiver : BroadcastReceiver() {
         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         InstallLog.add(ctx, "result", "STATUS=" + status + (if (msg == null) "" else " · $msg"))
 
-        // v9.9.14：第三方 session 唔會直接裝，系統會回「等你確認」並附一條 Intent，
-        // 要我們自己起確認頁 —— 唔處理就會靜靜卡住，用戶只見到「冇反應」。
+        // v9.9.14：第三方 session 不會直接裝，系統會回「等你確認」並附一條 Intent，
+        // 要我們自己起確認頁 —— 不處理就會靜靜卡住，用戶只見到「沒有反應」。
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val go = intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
@@ -52,7 +52,7 @@ class InstallReceiver : BroadcastReceiver() {
                 val part = File(f.absolutePath + ".part")
                 if (part.exists()) part.delete()
             } catch (ignored: Throwable) { }
-            // v9.9.17：推送／選檔裝完，源檔即刻清走（session 已經自己抄一份，唔再需要留底）
+            // v9.9.17：推送／選檔安裝完成後，源檔即刻清除（session 已經自己抄一份，不再需要留底）
             try {
                 val sp = ctx.getSharedPreferences("appmgr", Context.MODE_PRIVATE)
                 val path = sp.getString("last_apk_path", null)
@@ -61,7 +61,7 @@ class InstallReceiver : BroadcastReceiver() {
                     if (src.exists() && src.isFile) {
                         val len = src.length()
                         if (src.delete()) {
-                            InstallLog.add(ctx, "cleanup", "裝完清走源檔：" + src.name + " · " + len + " B")
+                            InstallLog.add(ctx, "cleanup", "安裝完成後清除來源檔案：" + src.name + " · " + len + " B")
                         }
                     }
                     sp.edit().remove("last_apk_path").apply()
@@ -85,7 +85,7 @@ class InstallReceiver : BroadcastReceiver() {
         }
 
         // v9.5：session 通道被系統否決時，自動改用系統安裝器再試一次（只試一次），
-        // 兩條通道互相補位；唔使再由用戶決定走邊條。
+        // 兩條通道互相補位；無需再由用戶決定走邊條。
         if (retryThroughInstaller(ctx, status)) {
             toast(ctx, "$text\n→ 改用系統安裝器再試一次")
             return
@@ -95,7 +95,7 @@ class InstallReceiver : BroadcastReceiver() {
 
     /** 回傳 true 代表已經改交系統安裝器重試。 */
     private fun retryThroughInstaller(ctx: Context, status: Int): Boolean {
-        // 被攔（BLOCKED）或本來就係用戶自己取消（ABORTED）就唔重試，重試都係同一結果
+        // 被攔（BLOCKED）或本來就是用戶自己取消（ABORTED）就不重試，重試都是同一結果
         if (status == PackageInstaller.STATUS_FAILURE_BLOCKED
             || status == PackageInstaller.STATUS_FAILURE_ABORTED) {
             return false

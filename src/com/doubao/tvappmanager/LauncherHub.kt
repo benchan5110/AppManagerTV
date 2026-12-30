@@ -12,7 +12,7 @@ import java.util.LinkedHashMap
 /**
  * v9.0：桌面（Launcher）管理。
  *
- * 電視用戶最常問的「點解開機唔係我隻桌面」其實有兩件事：系統有冇預設桌面、
+ * 電視用戶最常問的「為何開機不是我隻桌面」其實有兩件事：系統有沒有預設桌面、
  * 有邊幾隻候選。這裡只做「查詢 + 引導」：列出所有宣告 CATEGORY_HOME 的桌面、
  * 標出目前預設、能開的就開，要改預設就交給系統自己的授權畫面
  * （API 29 起是 RoleManager 的 HOME 角色，更早是「主畫面」設定頁）。
@@ -108,7 +108,7 @@ object LauncherHub {
         }
     }
 
-    /** API 29+：HOME 角色的授權畫面（系統彈窗，用戶自己按「一律使用」）。 */
+    /** API 29+：HOME 角色的授權畫面（系統顯示窗，用戶自己按「一律使用」）。 */
     @JvmStatic
     fun roleIntent(ctx: Context): Intent? {
         if (Build.VERSION.SDK_INT < 29) return null
@@ -146,7 +146,7 @@ object LauncherHub {
         return null
     }
 
-    /** 清掉目前的預設桌面設定（之後按 HOME 會再問一次）。 */
+    /** 清除目前的預設桌面設定（之後按 HOME 會再問一次）。 */
     @JvmStatic
     fun clearDefault(ctx: Context, pkg: String?): Boolean {
         if (pkg == null || pkg.isEmpty()) return false

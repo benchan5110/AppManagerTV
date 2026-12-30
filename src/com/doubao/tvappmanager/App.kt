@@ -17,8 +17,8 @@ import java.util.Locale
  *
  * v9.9.5 穩定性：加全局崩潰記錄。
  *
- * 電視上出事時只有一句「應用管家 TV 已停止」，連哪一行都冇——盒子型號幾十款，
- * 冇 stack trace 根本改唔到。這裡把未捕獲異常寫到
+ * 電視上出事時只有一句「應用管家 TV 已停止」，連哪一行都沒有——盒子型號幾十款，
+ * 沒有 stack trace 根本改不到。這裡把未捕獲異常寫到
  * Android/data/com.doubao.tvappmanager/files/crash_log.txt（最多 32 KB，
  * 記住時間、線程名、例外全文），下次啟動再抄一行摘要到安裝日誌。用戶可以經
  * 手機推送頁的「電視安裝狀態」或者檔案管理器把檔案拿走回報。
@@ -37,7 +37,7 @@ class App : Application() {
         installCrashHandler()
     }
 
-    /** 上次崩過就喺安裝日誌留一行，方便對時間點。 */
+    /** 上次崩過就在安裝日誌留一行，方便對時間點。 */
     private fun notePreviousCrash() {
         try {
             val f = File(dir(), CRASH)

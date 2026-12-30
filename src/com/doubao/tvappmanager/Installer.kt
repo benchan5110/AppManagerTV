@@ -12,27 +12,27 @@ import java.io.FileInputStream
  * v9.9.14：統一的安裝通道（純 Kotlin）。
  *
  * 之前把 APK 抄一份去公共 Downloads 再交系統安裝器，Android 10 以上拿到的是
- * MediaStore 的 content:// 連結 —— 系統安裝器讀唔到（MediaProvider 唔會因為
+ * MediaStore 的 content:// 連結 —— 系統安裝器無法讀取（MediaProvider 不會因為
  * Intent 授權而開放），手機推送完就只見到「發生錯誤／無法剖析套件」。
  *
  * 現在改成兩條互補通道，兩條都用自家 [ApkProvider]（檔案留在應用私有目錄）：
  *   1. PackageInstaller session —— 系統會把真實結果（BLOCKED / CONFLICT / INVALID…）
- *      經 InstallReceiver 廣播回來，唔再係一句「安裝失敗」；
+ *      經 InstallReceiver 廣播回來，不再是一句「安裝失敗」；
  *   2. 系統安裝器 Intent（SafeInstall.launchInstaller，帶 ClipData 授權）。
- * session 交唔出去（部分舊 ROM 唔支援第三方 session）就即刻轉 2。
+ * session 交不出去（部分舊 ROM 不支援第三方 session）就即刻轉 2。
  */
 object Installer {
 
-    /** session 通道。成功交出去回 null，否則回一句「交唔出去」的原因。 */
+    /** session 通道。成功交出去回 null，否則回一句「交不出去」的原因。 */
     fun viaSession(ctx: Context, apk: File): String? {
-        if (!apk.isFile) return "檔案唔存在"
+        if (!apk.isFile) return "檔案不存在"
         var session: PackageInstaller.Session? = null
         try {
             val pi = ctx.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL
             )
-            // API 31 起 session 需要宣告「這是 APK」，唔講會被系統直接 reject
+            // API 31 起 session 需要宣告「這是 APK」，不說明會被系統直接 reject
             if (Build.VERSION.SDK_INT >= 31) {
                 try {
                     val m = PackageInstaller.SessionParams::class.java
@@ -84,7 +84,7 @@ object Installer {
         }
     }
 
-    /** Intent 通道：自家 ApkProvider 只讀授權，唔經 MediaStore。 */
+    /** Intent 通道：自家 ApkProvider 只讀授權，不經 MediaStore。 */
     fun viaIntent(ctx: Context, apk: File): Boolean {
         if (!apk.isFile) return false
         return try {
@@ -95,7 +95,7 @@ object Installer {
         }
     }
 
-    /** 記住後備 URI 與源檔路徑，並清掉上一次的「已重試」旗標。 */
+    /** 記住後備 URI 與源檔路徑，並清除上一次的「已重試」旗標。 */
     private fun rememberFallback(ctx: Context, uri: String, apk: File) {
         try {
             ctx.getSharedPreferences("appmgr", Context.MODE_PRIVATE).edit()

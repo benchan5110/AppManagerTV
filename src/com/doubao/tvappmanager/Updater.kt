@@ -17,12 +17,12 @@ import java.security.MessageDigest
  *
  * 舊版在電視上會出現「剖析套件時發生問題」，原因不是系統安裝器壞，而是我們自己交出去的檔案有問題：
  *   1. 只驗長度與 PK 開頭，內容被 CDN 截斷／換成錯誤頁時仍然照樣交安裝器；
- *   2. 下載存 getCacheDir()，系統空間不足時 cache 會被清掉，交出去的 URI 就變成空的；
+ *   2. 下載存 getCacheDir()，系統空間不足時 cache 會被清除，交出去的 URI 就變成空的；
  *   3. 交安裝器是 ACTION_VIEW + content://，中間任何一環（Grant、欄名、串流長度）出錯，
  *      系統就只回一句「problem parsing the package」，我們完全拿不到原因。
  *
  * 新版做法：
- *   - 下載到 filesDir（不會被當成 cache 清掉），先寫 .part，完成才改名；
+ *   - 下載到 filesDir（不會被當成 cache 清除），先寫 .part，完成才改名；
  *   - 斷線可以續傳（HTTP Range），不必由 0 開始；
  *   - 三重校驗：位元數 → GitHub 提供的 sha256 digest → PackageManager 真的解析得開；
  *   - 安裝改走 PackageInstaller session（不再經 ContentProvider），成敗由系統回報真實原因。
@@ -158,7 +158,7 @@ object Updater {
             writeCache(cache, body)
             return r
         } catch (f: Fail) {
-            // v9.9.2：API 唔通（限流／被封／DNS）就改由 Releases 頁的轉址攞 tag，
+            // v9.9.2：API 不通（限流／被封／DNS）就改由 Releases 頁的轉址取得 tag，
             // 資產名有固定規矩（appmanager-tv-<tag>.apk），一樣下載得。
             if (f.kind == KIND_RATE || f.kind == KIND_HTTP || f.kind == KIND_NET) {
                 val alt = fromReleasePage()
@@ -180,7 +180,7 @@ object Updater {
     }
 
     /**
-     * v9.9.2：唔靠 API。/releases/latest 會 302 去 /releases/tag/vX.Y，
+     * v9.9.2：不依賴 API。/releases/latest 會 302 去 /releases/tag/vX.Y，
      * 由 Location 讀 tag，再按專案固定命名拼出 APK 位址。
      */
     private fun fromReleasePage(): Release? {
@@ -353,7 +353,7 @@ object Updater {
             val u = urls[i]
             val asOctet = octet[i]
             val host = hostOf(u)
-            // 換線路就唔可以續傳（ETag／簽名 URL 都不同），先清走半截檔
+            // 換線路就無法續傳（ETag／簽名 URL 都不同），先清除半截檔
             try { if (part.exists()) part.delete() } catch (ignored: Throwable) { }
             var last: Any? = null
             for (attempt in 0 until 2) {
@@ -402,7 +402,7 @@ object Updater {
                 KIND_PARTIAL -> "檔案不完整 $d"
                 KIND_HASH -> "sha256 不符"
                 KIND_ZIP -> "內容不是 APK"
-                KIND_NOAPK -> "冇 APK"
+                KIND_NOAPK -> "沒有 APK"
                 else -> "錯誤 $d"
             }
         }

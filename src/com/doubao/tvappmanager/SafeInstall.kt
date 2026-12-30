@@ -25,7 +25,7 @@ import java.util.zip.ZipFile
  * v7.4「安全更新」：
  *
  * 電視上出現 There was a problem parsing the package. 之後，只靠
- * 「下載完就丟給安裝器」是不夠的 —— 系統解析失敗時只會回一句廢話，冇人知係邊一環壞。
+ * 「下載完就丟給安裝器」是不夠的 —— 系統解析失敗時只會回一句廢話，沒有人知是邊一環壞。
  * 這個類把「安裝之前應該問清楚的事」集中一處：
  *
  *  1. 檔案完整性：ZIP 中央目錄讀得完（截斷會拋 IOException）、
@@ -85,7 +85,7 @@ object SafeInstall {
             return r
         }
 
-        // 1. ZIP 結構：能列完中央目錄 = 檔案冇被截斷
+        // 1. ZIP 結構：能列完中央目錄 = 檔案沒有被截斷
         var hasManifest = false
         var hasDex = false
         var zf: ZipFile? = null
@@ -180,7 +180,7 @@ object SafeInstall {
      * 不要求是自家包名、也不要求 versionCode 更大（推送過來的多半是第三方 APK）。
      *
      * 仍然保留三關：ZIP 完整（截斷的傳輸最常見）、系統解析得開（parse error 的真正成因）、
-     * 空間夠。回傳的 [Result.pkgName] 給 UI 顯示「係邊個 App」。
+     * 空間夠。回傳的 [Result.pkgName] 給 UI 顯示「是哪個 App」。
      */
     @JvmStatic
     fun inspectAny(ctx: Context, apk: File?): Result {
@@ -305,7 +305,7 @@ object SafeInstall {
     /**
      * v9.7：交系統安裝器的 intent。三個地方一起補：
      *  1. ClipData —— 只靠 FLAG_GRANT_READ_URI_PERMISSION＋setData 在部分
-     *     ROM（尤其國產電視盒的舊 packageinstaller）收唔到讀取授權，InstallStaging 只抄到
+     *     ROM（尤其國產電視盒的舊 packageinstaller）未收到讀取授權，InstallStaging 只抄到
      *     0 個位元組，於是就報 "problem parsing the package"。帶 ClipData 才是官方建議做法；
      *  2. ACTION_VIEW 打頭陣，失敗（無 activity）才退回舊的 ACTION_INSTALL_PACKAGE；
      *  3. 一律 NEW_TASK，由 Receiver 叫出來也不會拋。

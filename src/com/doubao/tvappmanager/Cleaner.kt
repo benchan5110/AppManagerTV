@@ -5,16 +5,16 @@ import android.os.Environment
 import java.io.File
 
 /**
- * v9.0：垃圾清理 —— 只掃「確定係垃圾、刪錯都唔會痛」的六類。
+ * v9.0：垃圾清理 —— 只掃「確定是垃圾、刪錯都不會痛」的六類。
  *
  *  1. 本 App 快取（cacheDir，包括網頁推送暫存與匯出中間檔）；
  *  2. 更新暫存（files/update.apk 與 .part 續傳檔）；
  *  3. 推送暫存（cache/push，已上傳但未保留的 APK／圖片）；
- *  4. 系統縮圖快取（DCIM/.thumbnails，相簿會自己重建）；
- *  5. 下載資料夾內放超過 3 日的 APK（安裝包，裝完就冇用）；
+ *  4. 系統縮圖快取（DCIM/.thumbnails，相簿會自動重建）；
+ *  5. 下載資料夾內放超過 3 日的 APK（安裝包，安裝完成後就無用）；
  *  6. 本 App 外部私有目錄（Android/data/…/files）。
  *
- * 刻意不碰：其他 App 的 cache（冇 root 讀不到）、Android/data 其他人的資料、
+ * 刻意不碰：其他 App 的 cache（沒有 root 讀不到）、Android/data 其他人的資料、
  * 用戶自己的文件與相片。全部項目預設勾選，但每一項都寫清楚路徑與大小，刪之前看得到。
  *
  * v9.9.40：由 Java 改寫成 Kotlin。

@@ -135,7 +135,7 @@ class AppRepository(context: Context) {
         }
     }
 
-    /** 強制停止（清掉背景行程）。需要 KILL_BACKGROUND_PROCESSES，屬普通權限。 */
+    /** 強制停止（清除背景行程）。需要 KILL_BACKGROUND_PROCESSES，屬普通權限。 */
     fun killBackground(pkg: String): Boolean {
         return try {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) ?: return false

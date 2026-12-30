@@ -74,7 +74,7 @@ object Shapes {
 
     /**
      * 卡片背景（雙軌：由程式決定「有沒有被勾選」，只讓 focus/pressed 交給系統）。
-     * GridView 內部會自己對 children 呼叫 setSelected，勾選態用 state_selected 會被清掉，
+     * GridView 內部會自己對 children 呼叫 setSelected，勾選態用 state_selected 會被清除，
      * 所以照舊由程式直接換 drawable。
      */
     @JvmStatic

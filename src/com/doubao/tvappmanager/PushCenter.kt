@@ -29,10 +29,10 @@ import java.util.Random
 /**
  * v9.0：局域網推送中心 —— 手機掃碼上傳 APK，電視自動調起安裝器。
  *
- * 存在的理由：電視上裝 APK 最麻煩的一步從來不是「按安裝」，而是「點樣把檔案弄上去」。
+ * 存在的理由：電視上裝 APK 最麻煩的一步從來不是「按安裝」，而是「如何把檔案弄上去」。
  * USB 要先找線找檔案管理器，ADB 要先開無線調試（用戶明確要求免 ADB）。這裡的做法是
  * 在電視上開一個只活在本頁面的 HTTP 服務，把 http://<電視IP>:<端口>/<token>
- * 畫成 QR，手機同一個 Wi-Fi 掃一下就開上傳頁，揀檔即傳，電視收到後直接叫系統安裝器。
+ * 畫成 QR，手機同一個 Wi-Fi 掃一下就開上傳頁，選擇檔即傳，電視收到後直接叫系統安裝器。
  *
  * 安全設計（用戶一直盯這一塊）：
  *  - 路徑帶 6 位隨機 token，QR 以外的請求一律 403 —— 同一個 Wi-Fi 下的陌生裝置
@@ -62,7 +62,7 @@ class PushCenter(ctx: Context) {
         /** 服務已停止。 */
         fun onStopped()
 
-        /** 起不來（例如冇 Wi-Fi）。 */
+        /** 起不來（例如沒有 Wi-Fi）。 */
         fun onFail(why: String?)
     }
 
@@ -250,7 +250,7 @@ class PushCenter(ctx: Context) {
             if (c > 0) hd[line.substring(0, c).trim().lowercase()] = line.substring(c + 1).trim()
         }
 
-        // 部分客戶端會先問一句 Expect: 100-continue，不回就一直乾等，手機端看起來就是「卡住冇反應」。
+        // 部分客戶端會先問一句 Expect: 100-continue，不回就一直乾等，手機端看起來就是「卡住沒有反應」。
         val expect = hd["expect"]
         if (expect != null && expect.lowercase().contains("100-continue")) {
             out.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray(Charsets.UTF_8))
@@ -267,7 +267,7 @@ class PushCenter(ctx: Context) {
         val authed = path == base || path == "$base/" || path.startsWith("$base/")
         if (!authed) {
             val b = page("403", "連結已失效",
-                "<p class=hint>呢條連結唔對，請喺電視上重新打開「推送中心」再掃一次碼。</p>")
+                "<p class=hint>此連結不正確，請在電視上重新開啟「推送中心」後再次掃碼。</p>")
                 .toByteArray(Charsets.UTF_8)
             send(out, 403, "text/html; charset=utf-8", b)
             return
@@ -331,7 +331,7 @@ class PushCenter(ctx: Context) {
             return
         }
         if ("POST" == method && "/fetch" == sub) {
-            // 手機貼一條 APK 下載連結，電視自己去抓 —— 電視冇瀏覽器／唔識下載時特別有用
+            // 手機貼一條 APK 下載連結，電視自己去抓 —— 電視沒有瀏覽器／不識下載時特別有用
             val url = readBodyText(`in`, hd)
             if (url.isEmpty() || !(url.startsWith("http://") || url.startsWith("https://"))) {
                 sendJson(out, 400, "{\"ok\":false,\"err\":\"bad-url\"}")
@@ -360,7 +360,7 @@ class PushCenter(ctx: Context) {
         }
         val te = hd["transfer-encoding"]
         val chunked = te != null && te.lowercase().contains("chunked")
-        // v9.1：有客戶端（部分手機瀏覽器／掃碼 App 內建 webview）用 chunked 而唔報 Content-Length，
+        // v9.1：有客戶端（部分手機瀏覽器／掃碼 App 內建 webview）用 chunked 而不回報 Content-Length，
         // v9.0 直接回 no-length，手機只見到「上傳失敗」。現在兩者都收。
         if (!chunked && len <= 0) {
             sendJson(out, 400, "{\"ok\":false,\"err\":\"no-length\"}")
@@ -390,7 +390,7 @@ class PushCenter(ctx: Context) {
             listener?.onInfo("receiving:$fname")
         }
 
-        // v9.7：直接落在 externalFilesDir/apk，唔再經 cacheDir 再複製一次 —— 大 APK 省一次
+        // v9.7：直接落在 externalFilesDir/apk，不再經 cacheDir 再複製一次 —— 大 APK 省一次
         // 整檔 copy（幾秒），同時避開部分電視 ROM 在安裝器讀檔前清 cache 的行為。
         var dir = apkDir()
         if (dir == null) dir = File(ctx.cacheDir, "push")
@@ -473,7 +473,7 @@ class PushCenter(ctx: Context) {
                 return total
             }
             if (total + size > MAX_BYTES) {
-                // 超過上限：照樣讀完（否則客戶端只見到斷線，唔知係太大）
+                // 超過上限：照樣讀完（否則客戶端只見到斷線，未知是太大）
                 var drop = size
                 while (drop > 0) {
                     val r = `in`.read(buf, 0, Math.min(buf.size.toLong(), drop).toInt())
@@ -507,7 +507,7 @@ class PushCenter(ctx: Context) {
             try {
                 val dir = apkDir()
                 if (dir == null) {
-                    InstallLog.add(ctx, "fetch", "冇可寫目錄")
+                    InstallLog.add(ctx, "fetch", "沒有可寫入目錄")
                     return@Thread
                 }
                 c = URL(url).openConnection() as HttpURLConnection
@@ -566,7 +566,7 @@ class PushCenter(ctx: Context) {
         t.start()
     }
 
-    /** 收檔／下載共用的落地目錄：externalFilesDir/apk（唔行得就退 cache）。 */
+    /** 收檔／下載共用的落地目錄：externalFilesDir/apk（不行得就退 cache）。 */
     private fun apkDir(): File? {
         var dir: File? = ctx.getExternalFilesDir(null)
         dir = if (dir != null) File(dir, "apk") else File(ctx.cacheDir, "push")
@@ -616,13 +616,13 @@ class PushCenter(ctx: Context) {
 
     private fun uploadForm(): String {
         return """<div class=card>""" +
-            """<label class=pick for=f id=pick>點一下揀 APK／圖片</label>""" +
+            """<label class=pick for=f id=pick>輕按一下選擇 APK／圖片</label>""" +
             """<input id=f type=file multiple accept='.apk,image/*'>""" +
             """<button id=go disabled>開始上傳</button>""" +
             """<progress id=p value=0 max=100 style='display:none'></progress>""" +
-            """<p class=hint id=h>手機要同電視同一個 Wi-Fi。上傳完電視會自動彈安裝器。</p>""" +
+            """<p class=hint id=h>手機須與電視連接同一 Wi-Fi。上傳完成後，電視會自動開啟安裝器。</p>""" +
             """</div><div class=card id=log></div>""" +
-            """<div class=card><p class=hint style='margin:0 0 8px'>或者：貼一條 APK 下載連結，由電視自己去抓（電視冇瀏覽器都裝得）</p>""" +
+            """<div class=card><p class=hint style='margin:0 0 8px'>或貼上 APK 下載連結，由電視自行下載（電視沒有瀏覽器亦可安裝）</p>""" +
             """<input id=u type=text placeholder='https://…/app.apk' """ +
             """style='width:100%;box-sizing:border-box;padding:13px;border-radius:12px;""" +
             """border:1px solid #262b34;background:#0f1116;color:#f4f6fa;font-size:15px'>""" +
@@ -636,17 +636,17 @@ class PushCenter(ctx: Context) {
             """var f=document.getElementById('f'),go=document.getElementById('go'),""" +
             """pk=document.getElementById('pick'),h=document.getElementById('h'),""" +
             """pr=document.getElementById('p'),lg=document.getElementById('log'),st=document.getElementById('st');""" +
-            """f.onchange=function(){if(f.files.length){pk.textContent='已揀 '+f.files.length+' 個檔案';""" +
-            """go.disabled=false;}else{pk.textContent='點一下揀 APK／圖片';go.disabled=true;}};""" +
+            """f.onchange=function(){if(f.files.length){pk.textContent='已選 '+f.files.length+' 個檔案';""" +
+            """go.disabled=false;}else{pk.textContent='輕按一下選擇 APK／圖片';go.disabled=true;}};""" +
             """function add(t,c){var d=document.createElement('div');d.className='item '+c;d.textContent=t;""" +
             """lg.appendChild(d);}""" +
             """function why(x){var t='';try{t=(JSON.parse(x.responseText)||{}).err||'';}catch(e){t='';}""" +
             """if(x.status===413||t==='too-large')return '檔案太大（上限 300 MB）';""" +
-            """if(t==='no-name')return '收唔到檔名，請用頁面上面嗰個按鈕揀檔';""" +
+            """if(t==='no-name')return '未收到檔案名稱，請使用頁面上方的按鈕選擇檔案';""" +
             """if(t==='unsupported')return '只收 APK 或圖片';""" +
-            """if(t==='short')return '傳輸中斷，檔案唔完整，請再傳一次';""" +
-            """if(t==='no-length')return '手機冇報檔案大小，請換用 Chrome／Safari 再試';""" +
-            """if(t==='bad-url')return '連結唔啱，要 http:// 或 https:// 開頭';""" +
+            """if(t==='short')return '傳輸中斷，檔案不完整，請重新傳輸';""" +
+            """if(t==='no-length')return '手機未提供檔案大小，請改用 Chrome／Safari 重試';""" +
+            """if(t==='bad-url')return '連結不正確，須以 http:// 或 https:// 開頭';""" +
             """if(x.status===403)return '連結已失效，請在電視上重新掃碼';""" +
             """return 'HTTP '+x.status;}""" +
             """function poll(){var r=new XMLHttpRequest();r.open('GET',B+'/status');""" +
@@ -657,12 +657,12 @@ class PushCenter(ctx: Context) {
             // v9.8：貼連結由電視下載
             """var u=document.getElementById('u'),gu=document.getElementById('gu'),hu=document.getElementById('hu');""" +
             """gu.onclick=function(){var v=u.value.trim();""" +
-            """if(!/^https?:\/\//i.test(v)){hu.textContent='要係 http:// 或 https:// 開頭';return;}""" +
+            """if(!/^https?:\/\//i.test(v)){hu.textContent='須以 http:// 或 https:// 開頭';return;}""" +
             """gu.disabled=true;var x=new XMLHttpRequest();x.open('POST',B+'/fetch');""" +
             """x.setRequestHeader('Content-Type','text/plain');""" +
-            """x.onload=function(){if(x.status===200){hu.textContent='已叫電視下載，下面狀態欄有進度';""" +
+            """x.onload=function(){if(x.status===200){hu.textContent='已通知電視下載，下方狀態欄會顯示進度';""" +
             """add('… 電視開始下載連結','dim');setTimeout(poll,800);}""" +
-            """else{hu.textContent='電視收唔到（HTTP '+x.status+'）';}gu.disabled=false;};""" +
+            """else{hu.textContent='電視未收到回應（HTTP '+x.status+'）';}gu.disabled=false;};""" +
             """x.onerror=function(){hu.textContent='連線中斷，請確認電視仍在推送頁';gu.disabled=false;};x.send(v);};""" +
             // v9.8：入口去管理頁
             """var mg=document.getElementById('mg');var ma=document.createElement('a');ma.href=B+'/manage';""" +
@@ -673,7 +673,7 @@ class PushCenter(ctx: Context) {
             """ma2.style.cssText='display:inline-block;margin-left:16px;color:#ffc46b;text-decoration:none;font-size:15px';""" +
             """mg.appendChild(ma2);""" +
             """go.onclick=function(){var fs=Array.prototype.slice.call(f.files);go.disabled=true;pr.style.display='block';""" +
-            """var i=0;(function next(){if(i>=fs.length){go.disabled=false;h.textContent='全部完成。可以再揀檔。';pr.style.display='none';return;}""" +
+            """var i=0;(function next(){if(i>=fs.length){go.disabled=false;h.textContent='全部完成。可再次選擇檔案。';pr.style.display='none';return;}""" +
             """var file=fs[i++];var x=new XMLHttpRequest();x.open('POST',B+'/up');""" +
             """x.setRequestHeader('X-File-Name',encodeURIComponent(file.name));""" +
             """x.setRequestHeader('Content-Type','application/octet-stream');""" +
@@ -688,20 +688,20 @@ class PushCenter(ctx: Context) {
     }
 
     /**
-     * v9.8：手機端「管理電視上的應用」頁。純瀏覽器，唔裝 App、唔開 ADB。
-     * 只做三件普通權限下真做得到的事：打開、強制停止、卸載（系統自己彈確認框）。
-     * 停用／清除資料這些要系統權限的，一律唔假裝做得到。
+     * v9.8：手機端「管理電視上的應用」頁。純瀏覽器，不裝 App、不開 ADB。
+     * 只做三件普通權限下真做得到的事：打開、強制停止、卸載（系統自己顯示確認框）。
+     * 停用／清除資料這些要系統權限的，一律不假裝做得到。
      */
     private fun managePage(): String {
         return """<div class=card>""" +
-            """<input id=q type=text placeholder='搵應用（名稱或包名）' """ +
+            """<input id=q type=text placeholder='搜尋應用（名稱或包名）' """ +
             """style='width:100%;box-sizing:border-box;padding:13px;border-radius:12px;""" +
             """border:1px solid #262b34;background:#0f1116;color:#f4f6fa;font-size:15px'>""" +
             """<div id=list style='margin-top:8px'></div>""" +
-            """<p class=hint>清單直接讀電視的系統，唔經 ADB、唔上網。卸載會彈電視自己的確認框。</p>""" +
+            """<p class=hint>清單直接讀取電視系統，不經 ADB、不連網。卸載時會顯示電視本身的確認對話框。</p>""" +
             """</div>""" +
             """<div class=card><a href='javascript:history.length>1?history.back():0' """ +
-            """style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返上傳頁</a></div>""" +
+            """style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返回上傳頁</a></div>""" +
             """<script>""" +
             """var B=location.pathname.replace(/\/manage$/,'');""" +
             """var list=document.getElementById('list'),q=document.getElementById('q'),ALL=[];""" +
@@ -725,7 +725,7 @@ class PushCenter(ctx: Context) {
             """if(!a.sys){row.appendChild(btn('停止',function(){act(a.p,'stop');}));""" +
             """row.appendChild(btn('卸載',function(){act(a.p,'uninstall');}));}""" +
             """d.appendChild(row);list.appendChild(d);});""" +
-            """if(!n){list.innerHTML='<p class=hint>搵唔到；清單可能仲未讀完，等一秒再打。</p>';}}""" +
+            """if(!n){list.innerHTML='<p class=hint>找不到；清單可能尚未讀取完成，請稍候一秒再輸入。</p>';}}""" +
             """function load(){var x=new XMLHttpRequest();x.open('GET',B+'/apps');""" +
             """x.onload=function(){try{var j=JSON.parse(x.responseText);""" +
             """ALL=(j.apps||[]).sort(function(a,b){return a.n.localeCompare(b.n);});draw();}catch(e){}};""" +
@@ -791,11 +791,11 @@ class PushCenter(ctx: Context) {
 
     private fun sharePage(): String {
         return """<div class=card>""" +
-            """<p class=hint style='margin:0 0 10px'>以下係電視上嘅匯出檔同備份，點一下即可下載到手機。</p>""" +
+            """<p class=hint style='margin:0 0 10px'>以下為電視上的匯出檔案與備份，輕按一下即可下載至手機。</p>""" +
             """<div id=list style='margin-top:4px'><p class=hint>讀取中…</p></div>""" +
             """</div>""" +
             """<div class=card><a href='javascript:history.length>1?history.back():0' """ +
-            """style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返上傳頁</a></div>""" +
+            """style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返回上傳頁</a></div>""" +
             """<script>""" +
             """var B=location.pathname.replace(/\/share$/,'');""" +
             """var list=document.getElementById('list');""" +
@@ -806,7 +806,7 @@ class PushCenter(ctx: Context) {
             """function load(){list.innerHTML='<p class=hint>讀取中…</p>';""" +
             """var x=new XMLHttpRequest();x.open('GET',B+'/share/list');""" +
             """x.onload=function(){try{var j=JSON.parse(x.responseText);var fs=j.files||[];""" +
-            """if(!fs.length){list.innerHTML='<p class=hint>電視上暫時未有可以領取嘅檔案。先喺電視匯出報告或備份應用再嚟。</p>';return;}""" +
+            """if(!fs.length){list.innerHTML='<p class=hint>電視上暫時沒有可領取的檔案。請先在電視匯出報告或備份應用。</p>';return;}""" +
             """list.innerHTML='';fs.forEach(function(f){var a=document.createElement('a');""" +
             """a.className='item';a.style.cssText='display:block;color:#f4f6fa;text-decoration:none';""" +
             """a.href=B+'/share/file?k='+encodeURIComponent(f.k);""" +
@@ -1069,7 +1069,7 @@ class PushCenter(ctx: Context) {
 
         /**
          * 所有可用的區網 IPv4（v9.1）。電視同時接有線與無線、或者有 VPN／虛擬網卡時，
-         * v9.0 只會盲揀一條，揀中手機去不到那個網段就等於掃碼開不到頁；
+         * v9.0 只會盲選擇一條，選擇中手機去不到那個網段就等於掃碼開不到頁；
          * 這裡全部列出，第一條仍然是最可能的，其餘在電視介面上寫出來當後備。
          */
         @JvmStatic
@@ -1163,7 +1163,7 @@ class PushCenter(ctx: Context) {
         /**
          * 列出電視上可以領取的檔案：Downloads/AppManagerTV（匯出 CSV／設定備份／報告）連 backup 子目錄，
          * 以及本 App 外部目錄（手機推送收到的 APK、崩潰日誌）。
-         * 只讀目錄，唔會改動任何檔案；冇權限時目錄列出為空，唔會拋錯。
+         * 只讀目錄，不會改動任何檔案；沒有權限時目錄列出為空，不會拋錯。
          */
         @JvmStatic
         fun listShareFiles(ctx: Context): List<ShareFile> {
