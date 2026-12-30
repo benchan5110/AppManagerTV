@@ -866,21 +866,23 @@ class DemoShell : Activity() {
 
     // ------------------------------------------------------------------ 應用頁
 
+    /** v9.9.25：預設每行 5 格（對齊參考圖的疏朗排法），可用設定改成 4 或 6 列。 */
     private fun gridCols(): Int {
         val p = prefInt("cols", 0)
-        return if (p < 5 || p > 7) 6 else p
+        return if (p in 4..6) p else 5
     }
 
+    /** 橫向卡片：左圖示、右名稱＋副標，逐級放大留白。 */
     private fun cardH(): Float = when (prefInt("card_size", 1)) {
-        0 -> 94f
-        2 -> 132f
-        else -> 112f
+        0 -> 82f
+        2 -> 112f
+        else -> 96f
     }
 
     private fun cardIcon(): Float = when (prefInt("card_size", 1)) {
-        0 -> 42f
-        2 -> 62f
-        else -> 50f
+        0 -> 44f
+        2 -> 66f
+        else -> 58f
     }
 
     private fun buildApps(): View {
@@ -984,8 +986,8 @@ class DemoShell : Activity() {
 
         val grid = GridView(this)
         grid.numColumns = gridCols()
-        grid.verticalSpacing = s(10f)
-        grid.horizontalSpacing = s(10f)
+        grid.verticalSpacing = s(14f)
+        grid.horizontalSpacing = s(16f)
         grid.stretchMode = GridView.STRETCH_COLUMN_WIDTH
         grid.isVerticalScrollBarEnabled = false
         appAdapter = AppGridAdapter()
@@ -1182,19 +1184,18 @@ class DemoShell : Activity() {
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val e = shownApps[position]
+            val on = selected.contains(e.pkg)
             val tile = LinearLayout(this@DemoShell)
-            tile.orientation = LinearLayout.VERTICAL
-            tile.gravity = Gravity.CENTER
-            tile.setBackgroundDrawable(
-                if (selected.contains(e.pkg)) Shapes.chipSelected(this@DemoShell, t)
-                else Shapes.cardSelector4(this@DemoShell, t)
-            )
-            tile.setPadding(s(8f), s(10f), s(8f), s(8f))
+            // v9.9.25：改成「左圖示、右名稱＋分類」的橫卡，比舊版直排大頭卡疏朗，5 列剛好唔逼
+            tile.orientation = LinearLayout.HORIZONTAL
+            tile.gravity = Gravity.CENTER_VERTICAL
+            tile.setBackgroundDrawable(Shapes.cardState(this@DemoShell, t, selectMode && on))
+            tile.setPadding(s(18f), s(10f), s(18f), s(10f))
             tile.layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, s(cardH()))
             tile.isFocusable = true
             tile.setOnFocusChangeListener { v, has ->
                 if (prefBool("anim", true)) {
-                    v.animate().scaleX(if (has) 1.03f else 1f).scaleY(if (has) 1.03f else 1f)
+                    v.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
                         .setDuration(100).start()
                 }
             }
@@ -1207,26 +1208,34 @@ class DemoShell : Activity() {
             tile.addView(icon, LinearLayout.LayoutParams(s(cardIcon()), s(cardIcon())))
             icons?.load(e.info, icon)
 
-            val name = label(e.label, 16f,
+            val texts = LinearLayout(this@DemoShell)
+            texts.orientation = LinearLayout.VERTICAL
+            texts.setPadding(s(16f), 0, s(8f), 0)
+            val name = label(e.label, 18f,
                 if (e.disabled) t.textDim else t.textPrimary, true)
             name.maxLines = 1
-            name.gravity = Gravity.CENTER
             name.ellipsize = android.text.TextUtils.TruncateAt.END
-            tile.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, s(22f)).apply {
-                topMargin = s(8f)
-            })
+            texts.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            texts.addView(vSpace(4f))
+            val sub = label(if (e.system) "系統應用" else "第三方應用", 13f, t.textDim)
+            sub.maxLines = 1
+            texts.addView(sub)
+            tile.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
             if (favs.contains(e.pkg)) {
-                val star = label("★", 12f, t.accent, true)
-                star.gravity = Gravity.END
-                tile.addView(star, LinearLayout.LayoutParams(MATCH_PARENT, s(14f)))
+                val star = label("★", 15f, t.accent, true)
+                tile.addView(star, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                    .apply { rightMargin = s(8f) })
             }
 
             if (selectMode) {
-                val mark = label(if (selected.contains(e.pkg)) "☑" else "☐", 16f,
-                    if (selected.contains(e.pkg)) t.accent else t.textDim, true)
-                mark.gravity = Gravity.END
-                tile.addView(mark, LinearLayout.LayoutParams(MATCH_PARENT, s(18f)))
+                // 勾選用畫出嚟的方塊，唔靠 ☑ 字型（個別 ROM 會變豆腐）
+                val mark = View(this@DemoShell)
+                mark.setBackgroundDrawable(
+                    if (on) Shapes.roundRect(this@DemoShell, t.accent, 6f, 0, 0f)
+                    else Shapes.roundRect(this@DemoShell, 0x00000000, 6f, 0x5AFFFFFF, 2f)
+                )
+                tile.addView(mark, LinearLayout.LayoutParams(s(22f), s(22f)))
             }
             return tile
         }
@@ -2896,9 +2905,9 @@ class DemoShell : Activity() {
                 recreate()
             }
         })
-        add(look, "每行卡片數", if (prefInt("cols", 0) == 0) "自動" else "${prefInt("cols", 0)} 列", "應用頁密度", {
-            pick("每行卡片數", arrayOf("自動", "5 列", "6 列", "7 列"), colsIndexOf()) { w ->
-                savePref("cols", intArrayOf(0, 5, 6, 7)[w])
+        add(look, "每行卡片數", if (prefInt("cols", 0) == 0) "自動（5 列）" else "${prefInt("cols", 0)} 列", "應用頁疏密", {
+            pick("每行卡片數", arrayOf("自動（5 列）", "4 列", "5 列", "6 列"), colsIndexOf()) { w ->
+                savePref("cols", intArrayOf(0, 4, 5, 6)[w])
                                 rebuildApps()
                 openSettings(settingsGroup)
             }
@@ -3204,9 +3213,9 @@ class DemoShell : Activity() {
     }
 
     private fun colsIndexOf(): Int = when (prefInt("cols", 0)) {
-        5 -> 1
-        6 -> 2
-        7 -> 3
+        4 -> 1
+        5 -> 2
+        6 -> 3
         else -> 0
     }
 
