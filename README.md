@@ -3,17 +3,17 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-474%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-472%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
 設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
 以及內建線上更新，介面**繁體中文／简体中文／English 可切換**。
 
-- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 474 KB（Kotlin stdlib 由 R8 收窄）
+- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 472 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9.5（versionCode 33）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9.24（versionCode 52）｜minSdk 21 / targetSdk 34
 
 > 以下為 v9.9.5 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
 
@@ -41,7 +41,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `appmanager-tv-v9.9.5.apk`（約 474 KB）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.24.apk`（約 472 KB），同一頁另有 `AppManagerTV-9.9.24-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -530,6 +530,11 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.24** | 修清理頁「五類全部失效」：五類掃描改為逐類獨立計算（一類出錯不再拖累其餘四類）、勾選改用形狀方塊並支援 OK／Enter 雙通道、掃描診斷寫入安裝記錄；文案改專業書面語（暫無可清理項目等）。APK 472 KB |
+| **v9.9.22** | 重繪 TV 首頁橫幅（320×180）：深藍綠漸層 + 圓角圖示卡 + 「應用管家 TV」字標 |
+| **v9.9.21** | 垃圾掃描改成固定五類（本應用快取／上傳殘留／縮圖快取／安裝包／卸載殘留），新增卸載殘留掃描 |
+| **v9.9.20** | 全新應用圖示（薄荷玻璃電視）；回退 v9.9.19 誤改的清理頁按鈕，保留「一鍵加速」 |
+| **v9.9.6 – v9.9.19** | 安裝通道、推送頁、介面去重與細節修整，逐版說明見 Releases 頁 |
 | **v9.9.5** | TV／Google TV 穩定性：圖示快取改按位元組計（10 MB 上限）並壓到 192 px、記憶體緊張時主動釋放、uiMode 變更不重建介面、更新校驗與推送解析搬離主線程、新增全局崩潰記錄 `crash_log.txt`。APK 474 KB |
 | **v9.9.4** | 修安裝通道四個實質問題：更新失敗沒有後備網址可重試、session 開啟失敗未關閉（累積後 Too many sessions）、安裝結果廣播不送時面板永遠停在「正在安裝」（改 70 秒版本看門狗）、交系統安裝器沒帶 ClipData（個別 ROM 只抄 0 B 報 parse error）。APK 469 KB |
 | **v9.9.3** | 程式碼開始 Java → Kotlin 遷移，第一批：`AppEntry`（資料模型）、`Ui`（dp／大小／日期）、`Theme`（四套主題）三個類改寫成 Kotlin；公開欄位一律 `@JvmField`、靜態方法一律 `@JvmStatic`，Java 端的取值與呼叫語法完全不變，行為與畫面零改動。APK 466 KB |
