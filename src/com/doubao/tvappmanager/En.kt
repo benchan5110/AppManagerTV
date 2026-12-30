@@ -332,6 +332,17 @@ object En {
         put("工具", "Tools")
         put("配色、字級、語言與應用頁排版", "Colours, type sizes, language and app grid")
         put("5 套配色", "5 palettes")
+        put("儲存空間分析", "Storage analysis")
+        put("大檔案 · 空資料夾 · 重複 APK", "Large files · empty folders · duplicate APKs")
+        put("深入掃描共用空間", "Deep scan of shared storage")
+        put("空間分析", "Space analysis")
+        put("準備掃描…", "Preparing…")
+        put("正在掃描儲存空間…", "Scanning storage…")
+        put("大檔案 Top 20", "Largest files Top 20")
+        put("只列出 5 MB 以上的檔案", "Only files over 5 MB are listed")
+        put("未發現 5 MB 以上的大檔案", "No files over 5 MB found")
+        put("未發現空資料夾", "No empty folders found")
+        put("未發現重複安裝包", "No duplicate installers found")
         put("整體大小", "Overall size")
         put("應用頁密度", "App grid density")
         put("圖示與文字比例", "Icon and text ratio")
@@ -604,6 +615,13 @@ object En {
         arrayOf("日落橙", "Sunset Orange"),
         arrayOf("冰川藍", "Glacier Blue"),
         arrayOf("橫幅藍", "Banner Blue"),
+        arrayOf("已掃描 ", "Scanned "),
+        arrayOf("用時 ", "Took "),
+        arrayOf(" 秒", " s"),
+        arrayOf("可省 ", "Save "),
+        arrayOf("空資料夾", "Empty folders"),
+        arrayOf("重複安裝包", "Duplicate installers"),
+        arrayOf("已達掃描上限", "Scan cap reached"),
         arrayOf("極光青", "Aurora Teal"),
         arrayOf("篩選：", "Filter: "),
         arrayOf("空檔案", "empty file"),

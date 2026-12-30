@@ -3,19 +3,19 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-465%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-487%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
 設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
 以及內建線上更新，介面**繁體中文／简体中文／English 可切換**。
 
-- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 472 KB（Kotlin stdlib 由 R8 收窄）
+- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 487 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9.38（versionCode 66）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9.40（versionCode 68）｜minSdk 21 / targetSdk 34
 
-> 以下為 v9.9.5 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
+> 以下為 v9.9.5 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `DemoShell`）還原，不是實機截圖；實機照片待補。
 
 ![主界面](docs/main.jpg)
 
@@ -41,7 +41,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.38.apk`（約 476 KB），同一頁另有 `AppManagerTV-9.9.38-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.40.apk`（約 487 KB），同一頁另有 `AppManagerTV-9.9.40-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -87,8 +87,8 @@
 選完**即時重建介面**，並自動回到設定頁（不會把你踢回主畫面）；選擇寫進
 `SharedPreferences("appmgr").lang_mode`，重開 App 依然生效。
 
-實作見 `Lang.java` 二十行：把 `Configuration` 複製一份、`setLocale` 之後用
-`createConfigurationContext()` 包一層 Context，`App`（Application）與 `MainActivity`
+實作見 `Lang.kt` 二十行：把 `Configuration` 複製一份、`setLocale` 之後用
+`createConfigurationContext()` 包一層 Context，`App`（Application）與 `DemoShell`
 都在 `attachBaseContext` 各包一次，所以連 `getApplicationContext().getString()` 都是同一語言。
 所有文案已從 Java 硬編碼搬進 `res/values/strings.xml`（繁體，304 條）、
 `res/values-zh-rCN/strings.xml`（簡體，由繁體逐字轉出）與 `res/values-en/strings.xml`
@@ -117,9 +117,9 @@
 設定頁會直接顯示電視回報的數字，例如
 `電視回報 3840×2160 px · 320 dpi → 介面約 1000×563 dp`，出問題時一眼看到實際值。
 
-實作（`UiScale.java`，約 150 行）：
+實作（`UiScale.kt`，約 150 行）：
 
-```java
+```	ext
 新dpi = 真實像素寬 × 160 ÷ 目標邏輯寬
 cfg.densityDpi = 新dpi;
 cfg.screenWidthDp / screenHeightDp / smallestScreenWidthDp = 按新密度重算;
@@ -169,12 +169,12 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 
 ### 實作位置
 
-- `Updater.java`：查 Releases（含快取與 markdown 清理）、續傳下載、三重校驗、`compareVersion()`
-- `InstallReceiver.java`：`PackageInstaller` 的 `STATUS_*` → 可翻譯的 toast
-- 面板：`res/layout/activity_main.xml` 的 `updOverlay`；邏輯在 `MainActivity` 的「線上更新」區段
+- `Updater.kt`：查 Releases（含快取與 markdown 清理）、續傳下載、三重校驗、`compareVersion()`
+- `InstallReceiver.kt`：`PackageInstaller` 的 `STATUS_*` → 可翻譯的 toast
+- 面板：`res/layout/activity_main.xml` 的 `updOverlay`；邏輯在 `DemoShell` 的「線上更新」區段
 - 啟動 1.5 秒後自動檢查（可關）；發現新版只彈一次 toast，不中斷操作
 
-想自己 fork 一份用？改 `Updater.java` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
+想自己 fork 一份用？改 `Updater.kt` 頂部的 `OWNER` / `REPO` / `PKG` 三個常數，再把下面「建置」跑一次就得。
 
 ## v9.0：推送中心 · 桌面管理 · 垃圾清理 · 設備診斷
 
@@ -201,7 +201,7 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 
 **為甚麼不用 multipart**：上傳頁是本專案自己寫的，直接用 `fetch(url, {body: file})` 把原始位元組 POST 過來、檔名放 `X-File-Name`（URL 編碼），伺服器一次串流落盤 —— 不需要寫 multipart 解析器，記憶體佔用與檔案大小無關，300 MB 的檔也不會 OOM。
 
-### 2. QR 碼是自己寫的（`QrCode.java`）
+### 2. QR 碼是自己寫的（`QrCode.kt`）
 
 零第三方依賴的規矩唔可以為這個功能破例，所以照 ISO/IEC 18004 寫了一個 byte mode 編碼器：版本 1~12、ECC L/M、Reed-Solomon 分塊、交錯、定位／時序／校正圖、格式與版本資訊、八個遮罩逐個算罰分取最好。
 
@@ -211,9 +211,9 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 - 自動選版／自動選遮罩的路徑，輸出亦等於 `python-qrcode` 在同版本下的其中一個合法矩陣；
 - 預覽圖上那個 QR，就是用 App 自己的 `QrCode` 算出來的矩陣畫的（`work/qr_preview.py`）。
 
-RS 分塊表與校正圖座標冇手抄：由 `qrcode.base.rs_blocks()`、`qrcode.util.pattern_position()` 匯出後貼進 Java（`work/qr_tables.py`）。
+RS 分塊表與校正圖座標冇手抄：由 `qrcode.base.rs_blocks()`、`qrcode.util.pattern_position()` 匯出後貼進 Kotlin 原始碼（`work/qr_tables.py`）。
 
-### 3. 桌面管理（`LauncherHub.java`）
+### 3. 桌面管理（`LauncherHub.kt`）
 
 列出所有宣告 `CATEGORY_HOME` 的候選桌面、標出目前預設、按 OK 直接開啟；「設為預設」走 API 29+ 的 `RoleManager` HOME 角色授權畫面，更早版本或 Role 不可用時退回系統「主畫面」設定頁；「清除預設」用 `clearPackagePreferredActivities`。
 
@@ -233,7 +233,7 @@ RS 分塊表與校正圖座標冇手抄：由 `qrcode.base.rs_blocks()`、`qrcod
 
 其他 App 的 `cache` 與沙箱內部檔案一律不碰。Android 11+ 要讀 `Android/data` 與下載夾需「所有檔案存取」；未開時對應分類會直接寫明「需開啟「所有檔案存取」權限方可掃描」，不會假裝「暫無可清理項目」。清除卸載殘留會先彈確認框（刪除後無法復原）。
 
-### 5. 設備診斷（`DeviceReport.java`）
+### 5. 設備診斷（`DemoShell` 內）
 
 解像度、dpi、介面縮放模式、儲存（已用／總量／可用）、記憶體、預設桌面與候選清單、應用統計、本 App 狀態（安全更新／所有檔案存取／推送端口），可一鍵匯出 `Downloads/AppManagerTV/tv_report_*.txt` —— 報問題時直接把這個檔傳過來，唔使再猜「你部機係乜」。
 
@@ -255,7 +255,7 @@ RS 分塊表與校正圖座標冇手抄：由 `qrcode.base.rs_blocks()`、`qrcod
 
 這一版一次加四個新功能，全部係「電視上用得到但原本睇唔到」的東西，而且照舊零依賴、唔加權限。
 
-### 1. 儲存空間總覽（`StorageRing.java`）
+### 1. 儲存空間總覽（`DemoShell` 內）
 
 設定 → 資料 → **儲存空間總覽**：自繪環圖 + 數字 + 前 8 大。
 
@@ -269,7 +269,7 @@ RS 分塊表與校正圖座標冇手抄：由 `qrcode.base.rs_blocks()`、`qrcod
 base + split 大小累加。環圖係自繪 `View`（`onDraw` 用 `Canvas.drawArc` 三段），
 所以唔需要引入任何圖表庫，APK 只多幾 KB。
 
-### 2. 進階應用資訊（`AppFacts.java`）
+### 2. 進階應用資訊（`DemoShell` 內）
 
 詳情頁新增 **進階資訊**（原本的「系統資訊」保留）：
 
@@ -297,7 +297,7 @@ Name,Package,Version,VersionCode,Size,Bytes,Installed,Type,State
 寫到 `Downloads/AppManagerTV/apps_yyyyMMdd_HHmm.csv`，Excel／Numbers 直接開，
 用來點算「邊部電視裝咗幾多嘢、邊個版本舊」最方便。
 
-### 4. 設定備份／還原（`SettingsBackup.java`）
+### 4. 設定備份／還原（`SettingsBackup.kt`）
 
 | 動作 | 產物 | 說明 |
 | --- | --- | --- |
@@ -420,12 +420,12 @@ API 29 起走 `MediaStore.Downloads`（不需要任何儲存權限），之前�
 
 ### 1. 介面語言可切換（繁中／English／跟隨系統）
 
-新增 `Lang.java` 與 `App.java`，Activity 與 Application 都在 `attachBaseContext` 套一層語言
+新增 `Lang.kt` 與 `App.kt`，Activity 與 Application 都在 `attachBaseContext` 套一層語言
 Configuration；設定頁最上方多了「語言」段，選完 `recreate()` 即時生效並自動重開設定頁。
 
 ### 2. 全體文案搬出 Java
 
-原本散落在 `MainActivity`、`AppRepository`、更新模組的中文字串（行首提示、讀取中、
+原本散落在 `DemoShell`、`AppRepository`、更新模組的中文字串（行首提示、讀取中、
 備份計數、強制停止、詳情 2×2 統計、權限清單、關於頁 changelog、各種錯誤訊息…）
 全部改成資源字串，中英各 213 條。更新失敗也由原本一句中文，改成可翻譯的錯誤碼
 （`KIND_HTTP` / `KIND_RATE` / `KIND_404` / `KIND_NOVER` / `KIND_NOAPK` / `KIND_EMPTY` / `KIND_PARTIAL`），
@@ -502,30 +502,28 @@ getApplicationEnabledSetting），100 個應用就 300 次，電視 CPU 弱會�
 有的回報 320dpi（960dp 寬），有的回報 240dpi（1280dp 寬），4K 機甚至可能回報 1920dp 寬。
 v7.1 之前只用 `f = clamp(widthDp / 960, 0.85, 1.35)` 去乘程式裡算的 dp，
 但 xml 裡寫死的 `860dp`／`900dp` 不受影響，結果兩把尺不一致——4K 電視上面板只佔畫面一半、字細到看不清。
-v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.java`）：
+v7.2 改成在 `attachBaseContext` 直接改寫 Resources 密度（`UiScale.kt`）：
 `新dpi = 真實像素寬 × 160 ÷ 目標邏輯寬`，同時重填 `screenWidthDp / screenHeightDp / smallestScreenWidthDp`，
 讓 xml 與程式用同一把尺。目標邏輯寬落在 940~1120dp（版面最寬的固定元素是 900dp 設定面板，
 低過 940dp 就會被切），本來就在區間內就完全不插手。
 
-## 程式語言：Java → Kotlin 的遷移
+## 程式語言：全 Kotlin（v9.9.40 起）
 
-建置由 v9.6 起已是 **Gradle + Kotlin DSL**，原始碼則是一批一批換，每批一個 commit、建置通過才推。
+建置由 v9.6 起已是 **Gradle + Kotlin DSL**；原始碼的 Java → Kotlin 遷移已於 v9.9.40 完成：
+`src` 下 25 個原始檔全部是 `.kt`，`.java` 檔數為 0（release APK 的 dex 亦核實無 Java 來源檔）。
 
 | 批次 | 內容 | 狀態 |
 | --- | --- | --- |
-| 0 | `Lang`（語言覆寫）——先做混編樣板 | ✅ v9.6 |
+| 0 | `Lang`（語言覆寫） | ✅ v9.6 |
 | 1 | `AppEntry`、`Ui`、`Theme` | ✅ v9.9.3 |
-| 2 | `Shapes`（drawable 工廠）、`Backdrop`（背景自繪） | 下一批 |
-| 3 | 純資料／演算法：`QrCode`、`AppFacts`、`DeviceReport`、`Cleaner` | 待做 |
-| 4 | 流程層：`Updater`、`SafeInstall`、`Installer`（session／回報）、`BackupHelper` | 待做 |
-| 5 | `PushCenter`（HTTP 服務與手機頁） | 待做 |
-| 6 | `MainActivity`（最大，先抽出設定頁、更新面板、多選浮層再逐塊換） | 待做 |
+| 2 | 舊版主介面及工具類改寫、遷移到 `ui2/DemoShell` 新介面 | ✅ v9.9.x |
+| 3 | 最後一批 17 個：`Shapes`、`Backdrop`、`UiScale`、`IconLoader`、`InstallLog`、`QrView`、`ApkProvider`、`LauncherHub`、`App`、`AppRepository`、`Cleaner`、`InstallReceiver`、`SettingsBackup`、`SafeInstall`、`QrCode`、`Updater`、`PushCenter` | ✅ v9.9.40 |
 
-規矩：Java 端呼叫語法不變（`@JvmField`／`@JvmStatic`），不混寫在同一個檔案，每批都要能建置、
-可覆蓋安裝，功能與畫面零改動。
+規矩：公開欄位一律 `@JvmField`、靜態方法一律 `@JvmStatic`，對外呼叫語法不變；不再新增 `.java`，
+每批都要能建置、可覆蓋安裝，功能與畫面零改動。
 
 **零依賴的代价。** 沒有 RecyclerView / AppCompat / Material，全部自己用
-`GridView` + `Shapes.java` 生成 drawable。好處是細、啟動快、無供應鏈風險；
+`GridView` + `Shapes.kt` 生成 drawable。好處是細、啟動快、無供應鏈風險；
 壞處是每個控制項都要手寫焦點態。
 
 v9.9 起背景不再用 XML gradient，改成自繪的 `Backdrop`（`Drawable` 子類）：
@@ -540,6 +538,8 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.40** | 程式碼徹底去 Java：最後 17 個 `.java` 檔（`Shapes`、`Backdrop`、`UiScale`、`IconLoader`、`InstallLog`、`QrView`、`ApkProvider`、`LauncherHub`、`App`、`AppRepository`、`Cleaner`、`InstallReceiver`、`SettingsBackup`、`SafeInstall`、`QrCode`、`Updater`、`PushCenter`）全部改寫成 Kotlin 並刪除原檔，`src` 下再無任何 `.java`（dex 核實無 Java 來源檔）；公開欄位與靜態方法以 `@JvmField`／`@JvmStatic` 保持對外語法不變，功能與畫面零改動；README 語言分界與專案結構同步更新。APK 487 KB |
+| **v9.9.39** | 新增「儲存空間分析」（設定 → 資料 → 儲存空間分析，或「儲存空間」面板底部按鈕）：背景執行緒深入掃描共用空間一次過列出 ① 大檔案 Top 20（≥ 5 MB，按大小排）、② 空資料夾（總數＋最多 40 個路徑）、③ 重複安裝包（先按大小分組、再抽 CRC32 核實內容真係一樣，顯示每組可省空間）；列表行可聚焦（遙控方向鍵逐行捲動），頂部實時顯示已掃描檔案數／總大小／用時，未開「所有檔案存取」時顯示授權提示列（授權返回自動重掃）；只讀唔刪檔，掃描上限 22 萬目錄項防卡死；英文介面同步補翻譯 |
 | **v9.9.38** | 新增第 5 套外觀主題「橫幅藍」（設定 → 主題）：深寶藍漸層底＋右上藍色光暈，卡片常態就係飽和亮藍玻璃橫幅（`#2E90F0 → #1661BF`），聚焦時整塊提亮成 `#5AB2FF → #1F7AD9` 加淺藍白邊，浮層面板同步改藍玻璃，文字改用純白／淺藍階梯；`Theme` 由只換底色＋強調色擴充成可換整套餐具（卡片、聚焦卡、面板、文字色），另四套主題外觀不變；設定頁與主題選擇面板的「套配色」數量改為讀 `Theme.count()`（動態顯示 5 套），英文補「橫幅藍 = Banner Blue」「5 套配色 = 5 palettes」 |
 | **v9.9.37** | 修復應用詳情面板全部按鈕「㩒唔到」：① 圖層／對話框開住時，派鍵前先檢查焦點是否真的留在圖層內，若跌咗去被遮住的背景（ROM 喺 addView 同一幀 requestFocus 失敗就會咁）即刻強制拉返並重派該鍵，權威性地封死「背景控件偷咗個鍵」呢條路；② `showLayer` 加 200ms 後備焦點補位，並記住圖層內最後聚焦控件；③ 應用詳情面板 11 粒掣寫死上下左右 `nextFocus*` 鄰居（3-3-2-3 排列），唔再靠系統 FocusFinder 猜；④ 全部標準按鈕自帶遙控確定鍵監聽（按落＋放手由按鈕自己收，放手即 `performClick`），唔靠 ROM 預設 View 按下狀態流程，避免個別電視喺浮層內按鍵冇反應 |
 | **v9.9.36** | 全面收拾介面質感：① 全部 8 處系統 `AlertDialog`（批量卸載、APK 安裝／刪除確認、卸載殘留清理確認、桌面選單、線上更新檢查、發現新版本、下載進度）換成自家深色玻璃對話框——標題＋分隔線＋訊息＋直排按鈕（主動作強調色），返回鍵即取消，關框還原焦點，長文可捲動；② 首頁六格工具、設定頁徽章、設定卡箭咀、收藏星號、已選剔號、底部圓點全部由文字字符（↗ ▤ ▦ ⇪ ▣ ◎ ⚙ › ★ ✓ ＋）改成向量圖示（`res/drawable/ic_*.xml`），唔怕個別 ROM 缺字變豆腐；③ 左欄設備卡不再重複用 app icon，改放電視機圖示；④ 推送頁左欄 QR、網址、提示、狀態整組置中並補「掃碼上傳」標題，「手機領取」面板左欄同樣置中；⑤ 資訊面板（使用說明／自檢報告等）文字區可聚焦捲動，遙控上下鍵睇得完長文；移除已廢棄的舊設定列元件；APK 476 KB |
@@ -678,34 +678,31 @@ res/values-en/strings.xml     # English 字串（304 條，與中文一一對應
 res/drawable-nodpi/*          # ic_launcher.png、tv_banner.png（v7.0 新版）
 .github/workflows/build.yml   # push / tag 自動編譯，打 tag 自動發 Release
 src/com/doubao/tvappmanager/
-  MainActivity.java   畫面組裝、tab、搜尋、設定、多選、匯出、按鍵分發
-  AppRepository.java  PackageManager 掃描（3 次 IPC）、排序、最近使用、強制停止、權限查詢
-  AppEntry.kt         資料模型（sourceDir、版本號、可啟動／停用旗標，v9.9.3 改 Kotlin）
-  AppAdapter.java     GridView 適配器（回收 + 多選 + 四態背景）
-  IconLoader.java     非同步圖示 + LruCache(160) + 世代號 prefetch
-  BackupHelper.java   匯出 APK（分流派：MediaStore / 直寫公共目錄）
-  BackupModern.java   Android 10+ 的 MediaStore 實作（獨立類，避免舊機載入）
-  Theme.kt            四套主題、持久化（v9.9.3 改 Kotlin）
-  Shapes.java         圓角／描邊／漸層 drawable 生成
-  Ui.kt               dp 換算、大小、日期（v9.9.3 改 Kotlin）
-  ApkFinder.java      掃描下載夾／USB／AppBackup 的 APK（上限 80，時間倒序）
-  ApkProvider.java    純 Framework ContentProvider，只放行 .apk
-  Updater.java        查 Releases（含快取／markdown 清理）、續傳下載、三重校驗（v7.1 取代 UpdateChecker）
-  InstallReceiver.java  PackageInstaller 成敗回報 → 可翻譯的 toast（v7.1 新增）
-  Lang.kt             介面語言覆寫（AUTO／ZH／HANS／EN + Configuration 包裝，v7.0 新增；v9.6 改 Kotlin；v9.9.1 加 HANS）
-  Hans.kt             繁→簡字表（231 字，只供寫死文案的推送頁／安裝狀態用，v9.9.1 新增）
-  UiScale.java        依電視真實解像度改寫 Resources 密度（v7.2 新增）
-  SafeInstall.java    安裝前六關 preflight + 另存 Downloads（v7.4 新增）
-  StorageRing.java    儲存空間環圖自繪 View（v8.0 新增）
-  AppFacts.java       進階應用資訊（安裝來源、SDK、簽名、ABI、UID，v8.0 新增）
-  SettingsBackup.java 設定 JSON 備份／還原、應用清單 CSV、任意文字報告落地（v8.0／v9.0）
-  QrCode.java         自寫 QR 編碼器（byte mode、v1~12、ECC L/M、八遮罩，v9.0 新增）
-  QrView.java         把 QR 矩陣放大畫到 Canvas（白底黑碼＋4 模組靜區，v9.0 新增）
-  PushCenter.java     局域網 HTTP 服務：上傳頁、token 校驗、串流落盤、圖片落地（v9.0 新增）
-  LauncherHub.java    候選桌面／目前預設／Role 授權／清除預設（v9.0 新增）
-  Cleaner.java        六類垃圾掃描與刪除（v9.0 新增）
-  DeviceReport.java   設備診斷報告（v9.0 新增）
-  App.java            Application，attachBaseContext 套語言（v7.0 新增）
+  ui2/DemoShell.kt    主介面：應用頁、清理頁、工具、設定、各浮層、遙控按鍵分發
+  App.kt              Application，attachBaseContext 套語言、全局崩潰記錄
+  AppRepository.kt    PackageManager 掃描、排序、最近使用、強制停止、權限查詢
+  AppEntry.kt         資料模型（sourceDir、版本號、可啟動／停用旗標）
+  IconLoader.kt       非同步圖示 + LruCache(10 MB) + 世代號 prefetch
+  Theme.kt            五套主題（極光青／霓虹紫／冰川藍／日落橙／橫幅藍）、持久化
+  Shapes.kt           圓角／描邊／漸層 drawable 生成
+  Backdrop.kt         背景自繪（底色 + 極光 + 暗角）
+  Ui.kt               dp 換算、大小、日期
+  UiScale.kt          依電視真實解像度改寫 Resources 密度
+  Lang.kt             介面語言覆寫（AUTO／ZH／HANS／EN + Configuration 包裝）
+  Hans.kt             繁→簡字對照（補寫死文案用）
+  En.kt               英文介面字串對照表
+  Installer.kt        系統安裝器 / PackageInstaller 通道與 session 回報
+  InstallReceiver.kt  PackageInstaller 成敗回報 → 可翻譯的 toast
+  InstallLog.kt       安裝／診斷記錄（install_log.txt）
+  Updater.kt          查 Releases（含快取／markdown 清理）、續傳下載、三重校驗
+  SafeInstall.kt      安裝前六關 preflight + 另存 Downloads
+  Cleaner.kt          垃圾掃描五類與刪除
+  SettingsBackup.kt   設定 JSON 備份／還原、應用清單 CSV、任意文字報告落地
+  QrCode.kt           自寫 QR 編碼器（byte mode、v1~12、ECC L/M、八遮罩）
+  QrView.kt           把 QR 矩陣放大畫到 Canvas（白底黑碼＋4 模組靜區）
+  ApkProvider.kt      純 Framework ContentProvider，只放行 .apk
+  LauncherHub.kt      候選桌面／目前預設／Role 授權／清除預設
+  PushCenter.kt       局域網 HTTP 服務：上傳頁、token 校驗、串流落盤、圖片落地
 ```
 
 ## 建置

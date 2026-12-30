@@ -146,6 +146,12 @@ class DemoShell : Activity() {
     private val K_CLEAN_APK = 3
     private val K_CLEAN_ORPHAN = 4
 
+    // v9.9.39：儲存空間分析（大檔案 Top 20／空資料夾／重複安裝包）
+    private var spaceHost: LinearLayout? = null
+    private var spaceSub: TextView? = null
+    private var spacePermBar: View? = null
+    private var spaceSeq = 0
+
     private var tvBottomHint: TextView? = null
 
     // 推送頁
@@ -244,6 +250,13 @@ class DemoShell : Activity() {
             val was = bar.visibility == View.VISIBLE
             bar.visibility = if (need) View.VISIBLE else View.GONE
             if (was && !need) refreshClean()
+        }
+        // v9.9.39：空間分析面板開住時，由系統授權頁返嚟即刻重新掃描
+        spacePermBar?.let { bar ->
+            val need = needsAllFiles()
+            val was = bar.visibility == View.VISIBLE
+            bar.visibility = if (need) View.VISIBLE else View.GONE
+            if (was && !need && overlayKind == "space") startSpaceScan()
         }
         // v9.9.16：由安裝器／系統設定頁／外部應用返嚟一律重讀清單。
         // 之前裝完新 app 返嚟仍然係舊清單，睇落就似「裝完都冇出現」。
@@ -3520,6 +3533,9 @@ class DemoShell : Activity() {
         overlay = null
         overlayKind = ""
         overlayLastFocus = null
+        spaceHost = null
+        spaceSub = null
+        spacePermBar = null
         // v9.9.29：圖層一走，裡面原本有焦點的控件就跟住消失，唔補返焦點就會「所有鍵都冇反應」。
         root.post { if (currentFocus == null || !currentFocus!!.isShown) ensureFocus() }
     }
@@ -3756,6 +3772,8 @@ class DemoShell : Activity() {
         add(data, "還原設定", "由 JSON 匯入", "換機或重設後用", { pickSettingsFile() })
         add(data, "匯出應用清單", "CSV", "名稱／包名／版本", { exportAppsCsv() })
         add(data, "儲存空間", Ui.readableSize(storeFree) + " 可用", "三段環形明細", { showStorageInfo() })
+        // v9.9.39：新功能——深入掃描共用空間：大檔案 Top 20／空資料夾／重複安裝包
+        add(data, "儲存空間分析", "大檔案 · 空資料夾 · 重複 APK", "深入掃描共用空間", { showStorageAnalyzer() })
 
         val tools = g("工具", "診斷、自檢與說明")
         add(tools, "設備診斷", "系統 / 記憶體 / 網絡", "可匯出報告", { showDeviceInfo() })
@@ -4162,9 +4180,16 @@ class DemoShell : Activity() {
         card.addView(top)
         card.addView(vSpace(10f))
 
+        // v9.9.39：加「空間分析」入口，順手由儲存空間面板跳去深入掃描
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        val bAna = button("空間分析", 19f)
+        bAna.setOnClickListener { act("空間分析") { showStorageAnalyzer() } }
+        bar.addView(bAna, LinearLayout.LayoutParams(0, s(48f), 1f))
         val close = button("關閉", 19f, true)
         close.setOnClickListener { act("關閉") { closeOverlay() } }
-        card.addView(close, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)))
+        bar.addView(close, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
+        card.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)))
 
         box.addView(card, FrameLayout.LayoutParams(s(880f), WRAP_CONTENT).apply { gravity = Gravity.CENTER })
         showLayer(box, "info")
@@ -4191,6 +4216,296 @@ class DemoShell : Activity() {
         row.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         row.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, s(30f))
         return row
+    }
+
+    // ------------------------------------------------------------------ 儲存空間分析（v9.9.39）
+
+    /** 一個掃描到的檔案（大檔案／重複安裝包共用）。 */
+    private class SpaceItem(val path: String, val size: Long) {
+        val name: String get() = path.substringAfterLast('/')
+    }
+
+    /** 一次空間掃描的結果。 */
+    private class SpaceReport {
+        var root: String = ""
+        var files = 0
+        var dirs = 0
+        var bytes = 0L
+        var truncated = false
+        var tookMs = 0L
+        var error: String? = null
+        val big = ArrayList<SpaceItem>()
+        val emptyDirs = ArrayList<String>()
+        var emptyTotal = 0
+        val dupGroups = ArrayList<ArrayList<SpaceItem>>()
+        var dupReclaim = 0L
+    }
+
+    /**
+     * v9.9.39：深入掃描共用儲存空間（外部儲存根目錄），一次過收集三類資料：
+     *
+     * 1. 大檔案 Top 20（≥ 5 MB，按大小排序）；
+     * 2. 空資料夾（一個檔都冇嘅資料夾，最多記 40 個路徑、總數照計）；
+     * 3. 重複安裝包（先按檔案大小分組，再計 CRC32 核實內容真係一樣，列出可省空間）。
+     *
+     * 全部只讀，唔會刪任何嘢。掃描有上限（22 萬個目錄項），到頂就停並標記 truncated，
+     * 免得低階盒子掃半日都冇反應；逐個目錄 try／catch，個別目錄讀唔到唔會拖死全個掃描。
+     */
+    private fun scanSpace(): SpaceReport {
+        val rep = SpaceReport()
+        val t0 = System.currentTimeMillis()
+        val root = try { Environment.getExternalStorageDirectory() } catch (e: Throwable) { null }
+        if (root == null || !root.exists()) {
+            rep.error = "無法存取外部儲存空間"
+            return rep
+        }
+        rep.root = root.absolutePath
+        val bigAll = ArrayList<SpaceItem>()
+        val apkBySize = HashMap<Long, ArrayList<File>>()
+        val stack = java.util.ArrayDeque<Pair<File, Int>>()
+        stack.addLast(Pair(root, 0))
+        var visited = 0
+        val cap = 220_000
+        while (!stack.isEmpty()) {
+            if (visited > cap) { rep.truncated = true; break }
+            val cur = stack.removeLast()
+            val dir = cur.first
+            val depth = cur.second
+            val kids = try { dir.listFiles() } catch (e: Throwable) { null } ?: continue
+            visited += kids.size
+            rep.dirs++
+            if (kids.isEmpty()) {
+                if (dir.absolutePath != rep.root) {
+                    rep.emptyTotal++
+                    if (rep.emptyDirs.size < 40) rep.emptyDirs.add(dir.absolutePath)
+                }
+                continue
+            }
+            for (f in kids) {
+                if (f.isDirectory) {
+                    if (depth < 14) stack.addLast(Pair(f, depth + 1))
+                    continue
+                }
+                if (!f.isFile) continue
+                val sz = try { f.length() } catch (e: Throwable) { 0L }
+                rep.files++
+                rep.bytes += sz
+                if (sz >= 5L * 1024L * 1024L) bigAll.add(SpaceItem(f.absolutePath, sz))
+                if (sz >= 1024L * 1024L && f.name.lowercase(Locale.ROOT).endsWith(".apk")) {
+                    val l = apkBySize[sz] ?: ArrayList<File>().also { apkBySize[sz] = it }
+                    if (l.size < 12) l.add(f)
+                }
+            }
+        }
+        bigAll.sortByDescending { it.size }
+        rep.big.addAll(bigAll.take(20))
+        // 重複安裝包：同大小嘅先抽 CRC32 核實，避免「同大小但唔同內容」誤判成重複
+        for ((_, files) in apkBySize) {
+            if (files.size < 2) continue
+            val byCrc = HashMap<Long, ArrayList<SpaceItem>>()
+            for (f in files) {
+                val crc = crc32Of(f) ?: continue
+                val l = byCrc[crc] ?: ArrayList<SpaceItem>().also { byCrc[crc] = it }
+                l.add(SpaceItem(f.absolutePath, f.length()))
+            }
+            for ((_, g) in byCrc) {
+                if (g.size < 2) continue
+                rep.dupGroups.add(g)
+                rep.dupReclaim += g[0].size * (g.size - 1)
+            }
+        }
+        rep.dupGroups.sortByDescending { it[0].size * (it.size - 1) }
+        rep.tookMs = System.currentTimeMillis() - t0
+        return rep
+    }
+
+    /** 串流計 CRC32（大檔唔會成個讀入記憶體）；讀唔到就回 null。 */
+    private fun crc32Of(f: File): Long? {
+        var input: java.io.InputStream? = null
+        return try {
+            val crc = java.util.zip.CRC32()
+            input = java.io.BufferedInputStream(f.inputStream(), 64 * 1024)
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = try { input.read(buf) } catch (e: Throwable) { -1 }
+                if (n < 0) break
+                if (n > 0) crc.update(buf, 0, n)
+            }
+            crc.value
+        } catch (e: Throwable) {
+            null
+        } finally {
+            try { input?.close() } catch (ignored: Throwable) { }
+        }
+    }
+
+    private fun showStorageAnalyzer() {
+        val box = FrameLayout(this)
+        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        box.isClickable = true
+
+        val card = panel()
+        card.setPadding(s(26f), s(20f), s(26f), s(20f))
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("儲存空間分析", 25f, t.textPrimary, true))
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val sub = label("準備掃描…", 15f, t.textDim)
+        sub.maxLines = 1
+        sub.ellipsize = android.text.TextUtils.TruncateAt.END
+        spaceSub = sub
+        head.addView(sub)
+        card.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        card.addView(vSpace(10f))
+
+        // 未開「所有檔案存取」時的提示列（同清理頁一致）
+        val permBar = LinearLayout(this)
+        permBar.orientation = LinearLayout.HORIZONTAL
+        permBar.gravity = Gravity.CENTER_VERTICAL
+        permBar.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x1A), 14f, tint(t.accent, 0x66), 1f))
+        permBar.setPadding(s(16f), s(6f), s(16f), s(6f))
+        permBar.addView(label("未開啟「所有檔案存取」，無法掃描安裝包與卸載殘留", 15f, t.textPrimary))
+        permBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val bPerm = button("開啟權限", 15f)
+        bPerm.setOnClickListener { act("權限") { gotoAllFilesSettings() } }
+        permBar.addView(bPerm, LinearLayout.LayoutParams(s(112f), s(34f)))
+        permBar.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
+        spacePermBar = permBar
+        card.addView(permBar, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { bottomMargin = s(10f) })
+
+        val sv = ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
+        val host = LinearLayout(this)
+        host.orientation = LinearLayout.VERTICAL
+        sv.addView(host, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        spaceHost = host
+        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        val bScan = button("重新掃描", 19f)
+        bScan.setOnClickListener { act("重新掃描") { startSpaceScan() } }
+        bar.addView(bScan, LinearLayout.LayoutParams(0, s(48f), 1f))
+        val bClose = button("關閉", 19f, true)
+        bClose.setOnClickListener { act("關閉") { closeOverlay() } }
+        bar.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
+        card.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(12f) })
+
+        box.addView(card, FrameLayout.LayoutParams(s(980f), s(760f)).apply { gravity = Gravity.CENTER })
+        showLayer(box, "space")
+        bScan.requestFocus()
+        startSpaceScan()
+    }
+
+    /** 空間分析面板的列表行：左邊名＋路徑、右邊大小；可以聚焦（方便遙控捲動）。 */
+    private fun spaceRow(title: String, subline: String, right: String, subLines: Int = 1): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setBackgroundDrawable(Shapes.tabSelector(this, t))
+        row.setPadding(s(16f), s(8f), s(16f), s(8f))
+        row.isFocusable = true
+        focusFocus(row, 1.0f, false)
+
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        val nm = label(title, 17f, t.textPrimary, true)
+        nm.maxLines = 1
+        nm.ellipsize = android.text.TextUtils.TruncateAt.END
+        texts.addView(nm, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val sub = label(subline, 13f, t.textDim)
+        sub.maxLines = subLines
+        sub.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        texts.addView(sub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+        val rv = label(right, 17f, t.textSecondary, true)
+        rv.maxLines = 1
+        row.addView(rv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(12f) })
+        return row
+    }
+
+    private fun renderSpace(rep: SpaceReport) {
+        val host = spaceHost ?: return
+        val prev = currentFocus
+        val lost = prev == null || isInside(prev, host) || !prev.isShown
+        host.removeAllViews()
+        val rootPrefix = rep.root.trimEnd('/') + "/"
+        fun rel(p: String): String = if (p.startsWith(rootPrefix)) p.substring(rootPrefix.length) else p
+
+        val sec = String.format(Locale.ROOT, "%.1f", rep.tookMs / 1000.0)
+        var subText = "已掃描 ${rep.files} 個檔案 · ${Ui.readableSize(rep.bytes)} · 用時 $sec 秒"
+        if (rep.truncated) subText += " · 已達掃描上限，僅列出部份結果"
+        spaceSub?.text = subText
+
+        var firstRow: View? = null
+        fun add(v: View, top: Float = 0f) {
+            host.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(top) })
+            if (firstRow == null && v.isFocusable) firstRow = v
+        }
+        fun header(text: String, note: String = "") {
+            val h = label(text, 18f, t.accent, true)
+            host.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(14f) })
+            if (note.isNotEmpty()) {
+                host.addView(label(note, 14f, t.textDim), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(2f) })
+            }
+        }
+        fun none(text: String) {
+            val v = label(text, 16f, t.textDim)
+            v.setPadding(s(16f), s(10f), s(16f), s(10f))
+            add(v, 6f)
+        }
+
+        // 1) 大檔案 Top 20
+        header("大檔案 Top 20", "只列出 5 MB 以上的檔案")
+        if (rep.big.isEmpty()) none("未發現 5 MB 以上的大檔案")
+        else for (it in rep.big) {
+            add(spaceRow(it.name, rel(it.path), Ui.readableSize(it.size)), 6f)
+        }
+
+        // 2) 空資料夾
+        header("空資料夾 · ${rep.emptyTotal}")
+        if (rep.emptyDirs.isEmpty()) none("未發現空資料夾")
+        else for (p in rep.emptyDirs) {
+            val nm = p.substringAfterLast('/')
+            add(spaceRow(nm, rel(p), ""), 6f)
+        }
+
+        // 3) 重複安裝包
+        header("重複安裝包 · ${rep.dupGroups.size}", if (rep.dupGroups.isEmpty()) "" else "可省 ${Ui.readableSize(rep.dupReclaim)}")
+        if (rep.dupGroups.isEmpty()) none("未發現重複安裝包")
+        else for (g in rep.dupGroups) {
+            val lines = g.joinToString("\n") { rel(it.path) }
+            add(spaceRow(g[0].name, lines, Ui.readableSize(g[0].size * (g.size - 1)), g.size.coerceAtMost(4)), 6f)
+        }
+
+        if (lost && firstRow != null) {
+            val target = firstRow
+            host.post { if (overlayKind == "space") target?.requestFocus() }
+        }
+    }
+
+    private fun startSpaceScan() {
+        val seq = ++spaceSeq
+        spaceSub?.text = "正在掃描儲存空間…"
+        spacePermBar?.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
+        Thread({
+            val rep = try { scanSpace() } catch (e: Throwable) {
+                SpaceReport().also { it.error = e.message ?: e.javaClass.simpleName }
+            }
+            runOnUiThread {
+                if (seq != spaceSeq || overlayKind != "space") return@runOnUiThread
+                if (rep.error != null) {
+                    spaceSub?.text = "掃描出錯：${rep.error}"
+                    toast("掃描出錯：${rep.error}")
+                } else {
+                    renderSpace(rep)
+                }
+                spacePermBar?.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
+            }
+        }, "space-scan").start()
     }
 
     /** 自繪環形圖：三段比例 + 中心大字（唔用第三方庫）。 */
