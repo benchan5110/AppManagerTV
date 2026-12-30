@@ -1432,6 +1432,48 @@ class DemoShell : Activity() {
         val result = label(if (query.isEmpty()) "打到一半就即時篩選" else "關鍵字：$query", 16f, t.textDim)
         card.addView(result, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
 
+        // v9.9.46：遙控器友善螢幕鍵盤（唔使靠系統輸入法；D-pad 逐格揀、確定鍵輸入即時篩選）
+        val kbHost = LinearLayout(this)
+        kbHost.orientation = LinearLayout.VERTICAL
+        fun kbRow(keys: String) {
+            val r = LinearLayout(this)
+            r.orientation = LinearLayout.HORIZONTAL
+            for ((ki, ch) in keys.withIndex()) {
+                val b = button(ch.toString(), 17f)
+                b.setPadding(0, 0, 0, 0)
+                b.setOnClickListener {
+                    act("鍵盤") {
+                        input.text.append(ch.lowercaseChar())
+                        input.setSelection(input.text.length)
+                    }
+                }
+                r.addView(b, LinearLayout.LayoutParams(0, s(42f), 1f).apply { if (ki > 0) leftMargin = s(5f) })
+            }
+            kbHost.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { topMargin = s(5f) })
+        }
+        kbRow("1234567890")
+        kbRow("QWERTYUIOP")
+        kbRow("ASDFGHJKL")
+        kbRow("ZXCVBNM")
+        val spRow = LinearLayout(this)
+        spRow.orientation = LinearLayout.HORIZONTAL
+        val bSpace = button("空白", 17f)
+        bSpace.setOnClickListener { act("鍵盤") { input.text.append(' '); input.setSelection(input.text.length) } }
+        val bDel = button("退格", 17f)
+        bDel.setOnClickListener {
+            act("鍵盤") {
+                val t0 = input.text
+                if (t0.isNotEmpty()) t0.delete(t0.length - 1, t0.length)
+            }
+        }
+        val bClr = button("清空", 17f)
+        bClr.setOnClickListener { act("鍵盤") { input.setText("") } }
+        spRow.addView(bSpace, LinearLayout.LayoutParams(0, s(42f), 2f))
+        spRow.addView(bDel, LinearLayout.LayoutParams(0, s(42f), 1f).apply { leftMargin = s(5f) })
+        spRow.addView(bClr, LinearLayout.LayoutParams(0, s(42f), 1f).apply { leftMargin = s(5f) })
+        kbHost.addView(spRow, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { topMargin = s(5f) })
+        card.addView(kbHost, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
+
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         val ok = button("套用", 19f, true)
