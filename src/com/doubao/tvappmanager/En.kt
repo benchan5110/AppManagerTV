@@ -362,6 +362,8 @@ object En {
         put("操作出錯：", "Action failed: ")
         put("繁中 · 简中 · English", "Traditional · Simplified · English")
         put("外部暫存", "External cache")
+        put("全選重複副本", "Select all duplicates")
+        put("取消全選", "Clear selection")
         put("儲存空間分析", "Storage analysis")
         put("大檔案 · 空資料夾 · 重複 APK", "Large files · empty folders · duplicate APKs")
         put("深入掃描共用空間", "Deep scan of shared storage")

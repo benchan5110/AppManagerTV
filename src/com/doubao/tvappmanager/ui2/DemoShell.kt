@@ -157,6 +157,9 @@ class DemoShell : Activity() {
     private var spaceBtnClean: TextView? = null
     /** v9.9.43：底部「已選 N 項 · 可釋放 X」即時摘要。 */
     private var spaceSelInfo: TextView? = null
+    /** v9.9.45：「全選重複副本」快捷鍵與清理後標記。 */
+    private var spaceDupToggle: TextView? = null
+    private var spaceCleaned = false
 
     private var tvBottomHint: TextView? = null
 
@@ -4394,6 +4397,8 @@ class DemoShell : Activity() {
         spaceReport = null
         spaceBtnClean = null
         spaceSelInfo = null
+        spaceDupToggle = null
+        spaceCleaned = false
         val box = FrameLayout(this)
         box.setBackgroundColor(tint(t.bgBottom, 0xF2))
         box.isClickable = true
@@ -4463,6 +4468,8 @@ class DemoShell : Activity() {
                 spaceReport = null
                 spaceBtnClean = null
                 spaceSelInfo = null
+                spaceDupToggle = null
+                spaceCleaned = false
                 closeOverlay()
             }
         }
@@ -4667,6 +4674,13 @@ class DemoShell : Activity() {
     private fun renderSpace(rep: SpaceReport, cleaned: Boolean = false) {
         val host = spaceHost ?: return
         spaceReport = rep
+        spaceCleaned = cleaned
+        // v9.9.45：重新掃描後清走已經唔存在嘅勾選鍵，免得「清理所選（N）」個數同實際可刪項目對唔上
+        val validKeys = HashSet<String>()
+        for (it in rep.big) validKeys.add("B:" + it.path)
+        for (p in rep.emptyDirs) validKeys.add("E:$p")
+        for (g in rep.dupGroups) if (g.isNotEmpty()) validKeys.add("D:" + g[0].path)
+        spaceSelected.retainAll(validKeys)
         val prev = currentFocus
         val lost = prev == null || isInside(prev, host) || !prev.isShown
         host.removeAllViews()
@@ -4712,8 +4726,35 @@ class DemoShell : Activity() {
             add(spaceSelectRow("E:$p", nm, rel(p), ""), 6f)
         }
 
-        // 3) 重複安裝包
-        header("重複安裝包 · ${rep.dupGroups.size}", if (rep.dupGroups.isEmpty()) "" else "可省 ${Ui.readableSize(rep.dupReclaim)}")
+        // 3) 重複安裝包（v9.9.45：段標題右邊加「全選重複副本」快捷鍵）
+        val dupHead = LinearLayout(this)
+        dupHead.orientation = LinearLayout.HORIZONTAL
+        dupHead.gravity = Gravity.CENTER_VERTICAL
+        dupHead.addView(label("重複安裝包 · ${rep.dupGroups.size}", 18f, t.accent, true),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        spaceDupToggle = null
+        if (rep.dupGroups.isNotEmpty()) {
+            val allOn = rep.dupGroups.all { it.isNotEmpty() && spaceSelected.contains("D:" + it[0].path) }
+            val tb = button(if (allOn) "取消全選" else "全選重複副本", 14f)
+            tb.setPadding(s(14f), 0, s(14f), 0)
+            tb.setOnClickListener {
+                act("全選重複副本") {
+                    val cur = spaceReport ?: return@act
+                    val keys = cur.dupGroups.filter { it.isNotEmpty() }.map { "D:" + it[0].path }
+                    val on = keys.all { spaceSelected.contains(it) }
+                    if (on) for (k in keys) spaceSelected.remove(k) else for (k in keys) spaceSelected.add(k)
+                    renderSpace(cur, spaceCleaned)
+                    host.post { spaceDupToggle?.requestFocus() }
+                }
+            }
+            spaceDupToggle = tb
+            dupHead.addView(tb, LinearLayout.LayoutParams(WRAP_CONTENT, s(32f)).apply { leftMargin = s(10f) })
+        }
+        host.addView(dupHead, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(14f) })
+        if (rep.dupGroups.isNotEmpty()) {
+            host.addView(label("可省 ${Ui.readableSize(rep.dupReclaim)}", 14f, t.textDim),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(2f) })
+        }
         if (rep.dupGroups.isEmpty()) none("未發現重複安裝包")
         else for (g in rep.dupGroups) {
             val lines = g.joinToString("\n") { rel(it.path) }
