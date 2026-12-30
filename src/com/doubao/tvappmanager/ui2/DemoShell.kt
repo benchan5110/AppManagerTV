@@ -19,10 +19,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -78,7 +76,6 @@ class DemoShell : Activity() {
     private lateinit var repo: AppRepository
     private var icons: IconLoader? = null
     private var apps: List<AppEntry> = ArrayList()
-    private var appAdapter: AppGridAdapter? = null
     private var appsLoading = true
     private var appsError: String? = null
     private var startApplied = false
@@ -109,7 +106,17 @@ class DemoShell : Activity() {
     private var sortMode = 0
     private var query = ""
     private var shownApps: List<AppEntry> = ArrayList()
-    private var appGrid: GridView? = null
+    /**
+     * v9.9.32：應用清單由 GridView 改成 ScrollView + 垂直 LinearLayout。
+     *
+     * GridView 只會為「可視範圍」建立子項，下一行未建立時焦點搜尋搵唔到目標（按向下冇反應／跳去第二度）；
+     * 而 scrollListBy 又會把有焦點的子項回收掉，令焦點亂跳。改成全部磁貼一次建立：
+     * 焦點搜尋永遠搵到下一行，ScrollView 亦會自動把聚焦中的子項捲入視窗（requestChildFocus）。
+     */
+    private var appGrid: ScrollView? = null
+    private var appGridBox: LinearLayout? = null
+    /** adapter 索引 → 磁貼 View（全部已建立，位置固定）。 */
+    private val tileViews = ArrayList<View>()
     private var tvAppState: TextView? = null
     private var tvSort: TextView? = null
     private var tvMulti: TextView? = null
@@ -316,19 +323,18 @@ class DemoShell : Activity() {
         if (!dpad) return false
 
         val focus = currentFocus
-        if (focus == null) {
-            if (ensureFocus()) {
-                keyFixLog("按鍵自救：視窗原本冇焦點（key=$k），已把焦點放回目前頁面")
-                return true
+        if (focus == null || !focus.isAttachedToWindow || !focus.isShown) {
+            val restored = ensureFocus()
+            if (restored) {
+                keyFixLog("按鍵自救：" + (if (focus == null) "視窗原本冇焦點" else "焦點指住已隱藏控件") +
+                    "（key=$k），已把焦點放回目前頁面")
+                // v9.9.32：焦點補好之後即刻重派一次，唔使再按第二下
+                return super.dispatchKeyEvent(event)
             }
-            keyFixLog("按鍵自救：視窗冇焦點而且搵唔到可聚焦控件（key=$k）")
+            if (focus == null) {
+                keyFixLog("按鍵自救：視窗冇焦點而且搵唔到可聚焦控件（key=$k）")
+            }
             return false
-        }
-        if (!focus.isAttachedToWindow || !focus.isShown) {
-            if (ensureFocus()) {
-                keyFixLog("按鍵自救：焦點指住已隱藏控件（${focus.javaClass.simpleName}），已重新放焦點")
-                return true
-            }
         }
         val isOk = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
             k == android.view.KeyEvent.KEYCODE_ENTER ||
@@ -825,7 +831,7 @@ class DemoShell : Activity() {
         focusFirstIn(target)
         // 應用頁：磁貼係自己可聚焦，頁面一出現就把焦點放到第一格，遙控唔會「唔知去邊」
         if (index == 2) {
-            appGrid?.post { appGrid?.getChildAt(0)?.requestFocus() }
+            appGrid?.post { tileViews.firstOrNull()?.requestFocus() }
         }
     }
 
@@ -962,28 +968,30 @@ class DemoShell : Activity() {
     }
 
     /**
-     * v9.9.27：把已聚焦的磁貼捲入清單可視範圍。
+     * v9.9.32：把已聚焦的磁貼捲入清單可視範圍（保險用）。
      *
-     * GridView／ListView 自己唔會跟「子項聚焦」捲動（ScrollView 會），因為佢哋只認自己嘅選中格。
-     * 本頁磁貼自行聚焦，所以焦點去到底部以外的行時畫面唔動，遙控就好似拉唔落。
-     * 這裡直接用視窗座標比對：格子上緣超出頂部就向上捲，下緣超出底部就向下捲。
+     * ScrollView 自己會在 requestChildFocus 時捲動，但個別 ROM 在「版面未完成」時會漏掉，
+     * 這裡再補一次：用座標比對，上緣超出頂部就向上捲，下緣超出底部就向下捲。
      */
     private fun revealTile(v: View?) {
-        val g = appGrid ?: return
+        val sv = appGrid ?: return
         if (v == null) return
-        g.post {
-            if (v !== g.focusedChild) return@post
-            if (g.childCount <= 0 || g.height <= 0 || v.height <= 0) return@post
-            if (v.height >= g.height) return@post
-            val pad = s(10f).toInt()
-            val top = v.top
-            val bottom = v.bottom
+        sv.post {
+            if (v !== currentFocus) return@post
+            if (sv.height <= 0 || v.height <= 0 || v.width <= 0) return@post
+            if (v.height >= sv.height) return@post
+            val pad = s(10f)
+            val r = android.graphics.Rect()
+            v.getDrawingRect(r)
+            try {
+                sv.offsetDescendantRectToMyCoords(v, r)
+            } catch (t: Throwable) { return@post }
             val dy = when {
-                top < pad -> top - pad
-                bottom > g.height - pad -> bottom - (g.height - pad)
+                r.top < pad -> r.top - pad
+                r.bottom > sv.height - pad -> r.bottom - (sv.height - pad)
                 else -> 0
             }
-            if (dy != 0 && g.canScrollVertically(dy)) g.smoothScrollBy(dy, 120)
+            if (dy != 0) sv.smoothScrollBy(0, dy)
         }
     }
 
@@ -999,26 +1007,21 @@ class DemoShell : Activity() {
             if (ev.action == android.view.KeyEvent.ACTION_DOWN &&
                 keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
             ) {
-                val g = appGrid
-                val first = g?.getChildAt(0)
+                val first = tileViews.firstOrNull()
                 if (first != null && first.requestFocus()) true else false
             } else false
         }
     }
 
-    /** v9.9.28：按位置（adapter 索引）搵返已建立嘅磁貼；未建立就回 null。 */
-    private fun findTileAt(position: Int): View? {
-        val g = appGrid ?: return null
-        if (position < 0) return null
-        for (i in 0 until g.childCount) {
-            val c = g.getChildAt(i)
-            val p = c.tag as? Int ?: continue
-            if (p == position) return c
-        }
-        return null
-    }
+    /** v9.9.28：按位置（清單索引）搵返磁貼；v9.9.32 起全部已建立，直接取。 */
+    private fun findTileAt(position: Int): View? = tileViews.getOrNull(position)
 
-    private fun focusTileAt(position: Int): Boolean = findTileAt(position)?.requestFocus() ?: false
+    /** 目前聚焦中的磁貼位置，冇就回 -1。 */
+    private fun focusedTilePosition(): Int {
+        val f = currentFocus ?: return -1
+        for (i in tileViews.indices) if (tileViews[i] === f) return i
+        return -1
+    }
 
     private fun buildApps(): View {
         val wrap = LinearLayout(this)
@@ -1105,7 +1108,7 @@ class DemoShell : Activity() {
             act("全選") {
                 selected.clear()
                 for (e in shownApps) selected.add(e.pkg)
-                appAdapter?.notifyDataSetChanged()
+                renderAppsGrid()
                 updateSelectInfo()
             }
         }
@@ -1121,28 +1124,27 @@ class DemoShell : Activity() {
         selectBar!!.addView(bExit, LinearLayout.LayoutParams(s(96f), s(38f)).apply { leftMargin = s(8f) })
         wrap.addView(selectBar!!, LinearLayout.LayoutParams(MATCH_PARENT, s(38f)).apply { topMargin = s(8f) })
 
-        val grid = GridView(this)
-        grid.numColumns = gridCols()
-        grid.verticalSpacing = s(14f)
-        grid.horizontalSpacing = s(16f)
-        grid.stretchMode = GridView.STRETCH_COLUMN_WIDTH
-        grid.isVerticalScrollBarEnabled = false
-        appAdapter = AppGridAdapter()
-        grid.adapter = appAdapter
-        appGrid = grid
-        // 唔用 OnItemClickListener：TV 上子項自己聚焦時，GridView 的 mSelectedPosition 係 -1，
-        // DPAD 中央鍵唔一定會觸發 onItemClick，就會出現「撳落去冇反應」。改為磁貼自己收 click。
-        grid.isFocusable = false
-        wrap.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(10f) })
+        // v9.9.32：ScrollView + 垂直 LinearLayout，全部磁貼一次建立（唔再用會回收子項的 GridView）
+        val sv = ScrollView(this)
+        sv.isFocusable = false
+        sv.isVerticalScrollBarEnabled = false
+        sv.setFillViewport(true)
+        sv.overScrollMode = View.OVER_SCROLL_NEVER
+        val box2 = LinearLayout(this)
+        box2.orientation = LinearLayout.VERTICAL
+        sv.addView(box2, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        appGrid = sv
+        appGridBox = box2
+        wrap.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(10f) })
 
         paintFilters()
         applyFilter()
         // v9.9.28：把版面數字寫入「安裝記錄」，回報「拉唔落」時可以直接睇到係邊個環節
-        grid.post {
+        sv.post {
             try {
                 InstallLog.add(this, "apps",
-                    "應用頁版面：${gridCols()} 列 · 清單高 ${grid.height}px · 已建立 ${grid.childCount} 格" +
-                    " · 共 ${shownApps.size} 個 · 卡片 ${s(cardH())}px · 間距 ${grid.verticalSpacing}px")
+                    "應用頁版面：${gridCols()} 列 · 清單高 ${sv.height}px · 已建立 ${tileViews.size} 格" +
+                    " · 共 ${shownApps.size} 個 · 卡片 ${s(cardH())}px · 間距 ${s(14f)}px")
             } catch (ignored: Throwable) { }
         }
         return wrap
@@ -1205,7 +1207,7 @@ class DemoShell : Activity() {
             }
         }
         shownApps = list
-        appAdapter?.notifyDataSetChanged()
+        renderAppsGrid()
         paintFilters()
         val state = when {
             appsLoading -> "讀取中…"
@@ -1229,7 +1231,7 @@ class DemoShell : Activity() {
         if (first != null) selected.add(first.pkg)
         if (selectBar != null) selectBar!!.visibility = View.VISIBLE
         tvMulti?.text = "完成"
-        appAdapter?.notifyDataSetChanged()
+        renderAppsGrid()
         updateSelectInfo()
     }
 
@@ -1238,13 +1240,13 @@ class DemoShell : Activity() {
         selected.clear()
         if (selectBar != null) selectBar!!.visibility = View.GONE
         tvMulti?.text = "多選"
-        appAdapter?.notifyDataSetChanged()
+        renderAppsGrid()
         updateSelectInfo()
     }
 
     private fun toggleSelect(e: AppEntry) {
         if (!selected.remove(e.pkg)) selected.add(e.pkg)
-        appAdapter?.notifyDataSetChanged()
+        renderAppsGrid()
         updateSelectInfo()
     }
 
@@ -1324,105 +1326,117 @@ class DemoShell : Activity() {
         input.post { input.requestFocus() }
     }
 
-    private inner class AppGridAdapter : BaseAdapter() {
-
-        override fun getCount(): Int = shownApps.size
-
-        override fun getItem(position: Int): Any = shownApps[position]
-
-        override fun getItemId(position: Int): Long = position.toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val e = shownApps[position]
-            val on = selected.contains(e.pkg)
-            val tile = LinearLayout(this@DemoShell)
-            // v9.9.25：改成「左圖示、右名稱＋分類」的橫卡，比舊版直排大頭卡疏朗，5 列剛好唔逼
-            tile.orientation = LinearLayout.HORIZONTAL
-            tile.gravity = Gravity.CENTER_VERTICAL
-            tile.setBackgroundDrawable(Shapes.cardState(this@DemoShell, t, selectMode && on))
-            tile.setPadding(s(18f), s(10f), s(18f), s(10f))
-            tile.layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, s(cardH()))
-            tile.isFocusable = true
-            tile.tag = position
-            tile.setOnFocusChangeListener { v, has ->
-                if (has) {
-                    // v9.9.27：GridView 只會在自己「選中某一格」時才自動捲動；本頁為免中央鍵失效，
-                    // 磁貼係各自聚焦、清單本身唔揀格，所以焦點落到畫面外嗰行時清單唔會跟住捲，
-                    // 遙控就好似「拉唔落、揀唔到下面嘅應用」。這裡在聚焦時主動把該格捲入可視範圍。
-                    revealTile(v)
-                }
-                if (prefBool("anim", true)) {
-                    v.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
-                        .setDuration(100).start()
-                }
+    /** v9.9.32：建立一格磁貼（左圖示、右名稱＋分類副標）。 */
+    private fun makeTile(position: Int, e: AppEntry): View {
+        val on = selected.contains(e.pkg)
+        val tile = LinearLayout(this)
+        // v9.9.25：改成「左圖示、右名稱＋分類」的橫卡，比舊版直排大頭卡疏朗，5 列剛好唔逼
+        tile.orientation = LinearLayout.HORIZONTAL
+        tile.gravity = Gravity.CENTER_VERTICAL
+        tile.setBackgroundDrawable(Shapes.cardState(this, t, selectMode && on))
+        tile.setPadding(s(18f), s(10f), s(18f), s(10f))
+        tile.isFocusable = true
+        tile.tag = position
+        tile.setOnFocusChangeListener { v, has ->
+            // 聚焦即捲入可視範圍（ScrollView 自己會做，這裡再補一次保險）
+            if (has) revealTile(v)
+            if (prefBool("anim", true)) {
+                v.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
+                    .setDuration(100).start()
             }
-            tile.setOnClickListener {
-                act("應用") { if (selectMode) toggleSelect(e) else showAppDetail(e) }
-            }
-            // v9.9.28：GridView 只會為「可視範圍」建立子項，下一行未建立時焦點搜尋根本搵唔到目標，
-            // 就會出現「按向下冇反應／跳去第二度」。這裡自己接手：先捲一行令目標出現，再交焦點。
-            tile.setOnKeyListener { v, keyCode, ev ->
-                if (ev.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN &&
-                    keyCode != android.view.KeyEvent.KEYCODE_DPAD_UP
-                ) return@setOnKeyListener false
-                val down = keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
-                val g = appGrid ?: return@setOnKeyListener false
-                val cols = g.numColumns.coerceAtLeast(1)
-                val target = if (down) position + cols else position - cols
-                if (target < 0 || target >= shownApps.size) return@setOnKeyListener false
-                // 目標已經喺畫面上（已建立）→ 交返系統正常焦點移動
-                if (findTileAt(target) != null) return@setOnKeyListener false
-                val step = (s(cardH()).toInt() + s(14f).toInt()).coerceAtLeast(1)
-                val scrolled = try {
-                    g.scrollListBy(if (down) step else -step)
-                    true
-                } catch (t: Throwable) { false }
-                if (!scrolled) return@setOnKeyListener false
-                keyFixLog("清單捲動：$position → $target（${if (down) "下" else "上"}）")
-                if (focusTileAt(target)) return@setOnKeyListener true
-                // v9.9.29：捲完目標仍未聚焦到，就唔吞鍵，讓系統即刻重新搜尋（目標已存在）；
-                // 下一幀再兜一次，避免連按時漏掉。
-                g.post { if (!focusTileAt(target)) focusTileAt(position) }
-                false
-            }
-
-            val icon = ImageView(this@DemoShell)
-            icon.scaleType = ImageView.ScaleType.FIT_CENTER
-            tile.addView(icon, LinearLayout.LayoutParams(s(cardIcon()), s(cardIcon())))
-            icons?.load(e.info, icon)
-
-            val texts = LinearLayout(this@DemoShell)
-            texts.orientation = LinearLayout.VERTICAL
-            texts.setPadding(s(16f), 0, s(8f), 0)
-            val name = label(e.label, 18f,
-                if (e.disabled) t.textDim else t.textPrimary, true)
-            name.maxLines = 1
-            name.ellipsize = android.text.TextUtils.TruncateAt.END
-            texts.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            texts.addView(vSpace(4f))
-            val sub = label(if (e.system) "系統應用" else "第三方應用", 13f, t.textDim)
-            sub.maxLines = 1
-            texts.addView(sub)
-            tile.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-
-            if (favs.contains(e.pkg)) {
-                val star = label("★", 15f, t.accent, true)
-                tile.addView(star, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
-                    .apply { rightMargin = s(8f) })
-            }
-
-            if (selectMode) {
-                // 勾選用畫出嚟的方塊，唔靠 ☑ 字型（個別 ROM 會變豆腐）
-                val mark = View(this@DemoShell)
-                mark.setBackgroundDrawable(
-                    if (on) Shapes.roundRect(this@DemoShell, t.accent, 6f, 0, 0f)
-                    else Shapes.roundRect(this@DemoShell, 0x00000000, 6f, 0x5AFFFFFF, 1.5f)
-                )
-                tile.addView(mark, LinearLayout.LayoutParams(s(22f), s(22f)))
-            }
-            return tile
         }
+        tile.setOnClickListener {
+            act("應用") { if (selectMode) toggleSelect(e) else showAppDetail(e) }
+        }
+
+        val icon = ImageView(this)
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        tile.addView(icon, LinearLayout.LayoutParams(s(cardIcon()), s(cardIcon())))
+        icons?.load(e.info, icon)
+
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(s(16f), 0, s(8f), 0)
+        val name = label(e.label, 18f,
+            if (e.disabled) t.textDim else t.textPrimary, true)
+        name.maxLines = 1
+        name.ellipsize = android.text.TextUtils.TruncateAt.END
+        texts.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        texts.addView(vSpace(4f))
+        val sub = label(if (e.system) "系統應用" else "第三方應用", 13f, t.textDim)
+        sub.maxLines = 1
+        texts.addView(sub)
+        tile.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+        if (favs.contains(e.pkg)) {
+            val star = label("★", 15f, t.accent, true)
+            tile.addView(star, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                .apply { rightMargin = s(8f) })
+        }
+
+        if (selectMode) {
+            // 勾選用畫出嚟的方塊，唔靠 ☑ 字型（個別 ROM 會變豆腐）
+            val mark = View(this)
+            mark.setBackgroundDrawable(
+                if (on) Shapes.roundRect(this, t.accent, 6f, 0, 0f)
+                else Shapes.roundRect(this, 0x00000000, 6f, 0x5AFFFFFF, 1.5f)
+            )
+            tile.addView(mark, LinearLayout.LayoutParams(s(22f), s(22f)))
+        }
+        return tile
+    }
+
+    /**
+     * v9.9.32：重建整張應用清單（每行 `gridCols()` 格）。
+     *
+     * 重建前記住原本聚焦的位置，重建後把焦點放回同一格；原本冇焦點就唔搶（交 ensureFocus 處理）。
+     */
+    private fun renderAppsGrid() {
+        val box = appGridBox ?: return
+        val keep = focusedTilePosition()
+        box.removeAllViews()
+        tileViews.clear()
+        val cols = gridCols().coerceAtLeast(1)
+        val gap = s(16f)
+        val rowGap = s(14f)
+        var row: LinearLayout? = null
+        for ((i, e) in shownApps.withIndex()) {
+            val col = i % cols
+            val r: LinearLayout
+            if (col == 0) {
+                r = LinearLayout(this)
+                r.orientation = LinearLayout.HORIZONTAL
+                box.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    if (i > 0) topMargin = rowGap
+                })
+                row = r
+            } else {
+                r = row!!
+            }
+            val tile = makeTile(i, e)
+            val lp = LinearLayout.LayoutParams(0, s(cardH()), 1f)
+            if (col > 0) lp.leftMargin = gap
+            r.addView(tile, lp)
+            tileViews.add(tile)
+        }
+        // 最後一行不足 cols 格：補透明佔位，令每格闊度同上面一致
+        val lastCount = shownApps.size % cols
+        if (shownApps.isNotEmpty() && lastCount != 0) {
+            row?.let { r ->
+                for (k in lastCount until cols) {
+                    val lp = LinearLayout.LayoutParams(0, s(cardH()), 1f)
+                    lp.leftMargin = gap
+                    r.addView(View(this), lp)
+                }
+            }
+        }
+        if (shownApps.isEmpty()) {
+            val empty = label(if (appsLoading) "讀取中…" else "沒有符合條件的應用", 20f, t.textDim)
+            empty.gravity = Gravity.CENTER
+            empty.setPadding(s(20f), s(40f), s(20f), s(40f))
+            box.addView(empty, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        if (keep in tileViews.indices) tileViews[keep].requestFocus()
     }
 
     private fun loadApps() {
