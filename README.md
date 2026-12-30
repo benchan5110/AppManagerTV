@@ -3,7 +3,7 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-472%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-473%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
@@ -13,7 +13,7 @@
 - **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 472 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9.25（versionCode 53）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9.26（versionCode 54）｜minSdk 21 / targetSdk 34
 
 > 以下為 v9.9.5 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
 
@@ -41,7 +41,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.25.apk`（約 472 KB），同一頁另有 `AppManagerTV-9.9.25-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.26.apk`（約 473 KB），同一頁另有 `AppManagerTV-9.9.26-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -71,7 +71,7 @@
 | 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 4/5/6 列或自動（預設 5 列）、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／简体中文／English 四選一，選完即時重載介面（v7.0 新增，v9.9.1 加簡體） |
 | 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交系統安裝；設定頁可看更新暫存大小並一鍵清除（可關自動檢查） |
-| 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼下載連結由電視自己抓、手機頁同步顯示安裝狀態）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（六類逐項勾選）、設備診斷（可匯出 txt） |
+| 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼下載連結由電視自己抓、手機頁同步顯示安裝狀態）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（五類逐項勾選，可逐包核對卸載殘留）、設備診斷（可匯出 txt） |
 
 ## 中英切換（v7.0 起，v9.9.1 加簡體）
 
@@ -219,9 +219,19 @@ RS 分塊表與校正圖座標冇手抄：由 `qrcode.base.rs_blocks()`、`qrcod
 
 刻意不做 `addPreferredActivity` 靜默搶預設 —— 那要 `SET_PREFERRED_APPLICATIONS`（系統簽名權限），普通 APK 拿不到，硬寫只會被部分 ROM 當惡意行為。做不到就明說做不到。
 
-### 4. 垃圾清理（`Cleaner.java`）
+### 4. 垃圾清理（清理頁五類掃描）
 
-只掃「確定係垃圾」的六類，每類都寫清楚路徑與大小，逐項勾選再刪：本 App 快取、更新暫存（`update.apk`／`.part`）、推送暫存（`cache/push`）、App 外部暫存、系統縮圖（`DCIM/.thumbnails`）、下載夾內超過 3 日的 APK。其他 App 的 cache／`Android/data` 一律唔碰（冇 root 也讀不到）。
+只掃「確定係垃圾」的五類，每類都寫清楚來源與大小，逐項勾選再刪：
+
+| 分類 | 實際掃什麼 |
+| --- | --- |
+| 本應用快取 | 快取目錄（排除上傳暫存）＋ `filesDir` 內的更新暫存（`update.apk`／`.part`）＋ App 外部暫存 |
+| 上傳殘留 | 手機上傳後未安裝的殘檔：`externalFilesDir/apk`（並相容舊版 `cache/push`）；10 分鐘內改動過的視為正在上傳，不列入 |
+| 縮圖快取 | `DCIM/.thumbnails`、`Pictures/.thumbnails`、`Movies/.thumbnails`（相簿會自行重建） |
+| 安裝包 | 本應用匯出到 `Downloads/AppManagerTV` 的副本＋下載夾放超過 1 日的 APK；`backup` 子目錄（備份正本）不列入 |
+| 卸載殘留 | `Android/data`、`Android/obb` 內已卸載應用的資料夾：逐個包名向系統核對，只有明確「查無此包」才算已卸載，問不到一律保留 |
+
+其他 App 的 `cache` 與沙箱內部檔案一律不碰。Android 11+ 要讀 `Android/data` 與下載夾需「所有檔案存取」；未開時對應分類會直接寫明「需開啟「所有檔案存取」權限方可掃描」，不會假裝「暫無可清理項目」。清除卸載殘留會先彈確認框（刪除後無法復原）。
 
 ### 5. 設備診斷（`DeviceReport.java`）
 
@@ -530,6 +540,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.26** | 清理頁「垃圾掃描」五類全部重做：上傳殘留改掃 `externalFilesDir/apk`（之前只掃 `cache/push`，所以永遠 0 B）、縮圖補上 Pictures／Movies、安裝包與外部暫存不再重複計算、快取說明開頭不再多一個分隔符；卸載殘留改逐包向系統核對（只認明確「查無此包」，避免誤刪在用 App 的資料）、刪除前加二次確認；重掃保留已勾選、舊掃描結果不再覆蓋新結果；權限不足時明確寫「需開啟「所有檔案存取」權限方可掃描」。應用頁沿用 5 列疏朗橫卡。APK 473 KB |
 | **v9.9.25** | 應用頁改成疏朗橫卡排法：預設 5 列（可選 4／5／6 列），左圖示 + 右名稱／分類副標，卡片 96dp 高、格子間距橫 16dp 縱 14dp；收藏星移到卡片右端，勾選用畫出的方塊。APK 472 KB |
 | **v9.9.24** | 修清理頁「五類全部失效」：五類掃描改為逐類獨立計算（一類出錯不再拖累其餘四類）、勾選改用形狀方塊並支援 OK／Enter 雙通道、掃描診斷寫入安裝記錄；文案改專業書面語（暫無可清理項目等）。APK 472 KB |
 | **v9.9.22** | 重繪 TV 首頁橫幅（320×180）：深藍綠漸層 + 圓角圖示卡 + 「應用管家 TV」字標 |
@@ -550,7 +561,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 | **v9.3** | 安裝全過程落地日誌 `install_log.txt`（檔案大小／包名版本／session 開成未／系統 STATUS） |
 | **v9.2** | 安裝改走 session 先行（反推檔案＋該 APK 自己的包名），失敗才退回系統安裝器 |
 | **v9.1** | 推送中心加固：連線上限 4 → 24、讀標頭 12 s／讀內容 120 s、支援 `Expect: 100-continue` 與 `Transfer-Encoding: chunked`、列出多個內網網址、QR 由 240dp 放大到 320dp |
-| **v9.0** | 工具大版：推送中心（電視開帶 token 的局域網頁，手機掃碼上傳 APK 即裝，亦可傳圖）、自寫 QR 編碼器（48 組矩陣與 python-qrcode 逐格比對全對）、桌面管理（候選／預設／清除）、垃圾清理（六類勾選）、設備診斷（可匯出 txt）；**唔加任何新權限**，字串 301 條 |
+| **v9.0** | 工具大版：推送中心（電視開帶 token 的局域網頁，手機掃碼上傳 APK 即裝，亦可傳圖）、自寫 QR 編碼器（48 組矩陣與 python-qrcode 逐格比對全對）、桌面管理（候選／預設／清除）、垃圾清理（五類勾選）、設備診斷（可匯出 txt）；**唔加任何新權限**，字串 301 條 |
 | **v8.1** | 修更新流程：已是最新時主鍵鎖住並顯示「已是最新」；同版本落到機上亦收成「已是最新」，不再彈紅字 |
 | **v8.0** | 超級大改版：儲存空間環圖（總量／應用／可用＋前 8 大）、進階應用資訊（安裝來源／SDK／簽名／ABI／UID）、應用清單出 CSV、設定備份與還原；設定頁新增「資料」段，字串 247 條 |
 | **v7.4** | 安全更新：安裝前六關（ZIP／解析／包名／版本／**簽名**／空間）全過才交手；APK 另存 `Downloads/AppManagerTV`；交付改 session → `ACTION_INSTALL_PACKAGE` → 手動提示 |

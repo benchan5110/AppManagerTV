@@ -2046,7 +2046,11 @@ class DemoShell : Activity() {
         return wrap
     }
 
+    /** 掃描序號：防止先開後到的舊結果蓋掉新結果（例如載入時同「重新掃描」同時跑）。 */
+    private var cleanScanSeq = 0
+
     private fun refreshClean(announce: Boolean = false) {
+        val seq = ++cleanScanSeq
         Thread {
             var snapshot: List<Cleaner.Item> = ArrayList()
             var err: String? = null
@@ -2056,6 +2060,13 @@ class DemoShell : Activity() {
             val snap = snapshot
             val e2 = err
             runOnUiThread {
+                if (seq != cleanScanSeq) return@runOnUiThread
+                // v9.9.26：重新掃描保留已勾選的類別，唔會一掃就全部取消勾
+                val prev = cleanItems
+                for (it in snap) {
+                    val p = prev.firstOrNull { o -> o.kind == it.kind }
+                    if (p != null) it.checked = p.checked
+                }
                 renderClean(snap)
                 cleanPermBar?.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
                 if (e2 != null) {
@@ -2119,28 +2130,47 @@ class DemoShell : Activity() {
             val ek = try { ext?.listFiles() } catch (e: Throwable) { null }
             if (ek != null) {
                 val before = cache.size
-                for (k in ek) addCleanTarget(cache, k, used)
+                // apk 目錄係手機上傳的落腳點，歸「上傳殘留」，唔好重複算入快取
+                for (k in ek) if (k.name != "apk") addCleanTarget(cache, k, used)
                 if (cache.size > before) parts.add("外部暫存")
             }
         } catch (e: Throwable) { note("外部暫存", e) }
         cache.detail = if (cache.targets.isEmpty()) "暫無可清理項目"
-        else parts.joinToString(" · ") + " · ${cache.targets.size} 個位置"
+        else (if (parts.isEmpty()) "快取" else parts.joinToString(" · ")) + " · ${cache.targets.size} 項"
 
-        // 2) 上傳殘留：cache/push
+        // 2) 上傳殘留：手機上傳後未安裝的殘檔（externalFilesDir/apk）＋ 舊版 cache/push
         try {
-            val pd = File(cacheDir, "push")
-            addCleanTarget(push, pd, used)
+            val ext = try { getExternalFilesDir(null) } catch (e: Throwable) { null }
+            val stage = if (ext != null) File(ext, "apk") else null
+            val kids = try { stage?.listFiles() } catch (e: Throwable) { null }
+            if (kids != null) {
+                val now = System.currentTimeMillis()
+                for (k in kids) {
+                    if (!k.isFile) continue
+                    // 10 分鐘內改動過的可能是正在上傳／安裝，唔好郁
+                    if (now - k.lastModified() < 10L * 60L * 1000L) continue
+                    addCleanTarget(push, k, used)
+                }
+            }
+            val legacy = File(cacheDir, "push")
+            val lk = try { legacy.listFiles() } catch (e: Throwable) { null }
+            if (lk != null) for (k in lk) addCleanTarget(push, k, used)
         } catch (e: Throwable) { note("上傳殘留", e) }
         push.detail = if (push.targets.isEmpty()) "暫無可清理項目"
-        else "已上傳但未保留的暫存 · ${push.targets.size} 個位置"
+        else "上傳後未安裝的殘檔 · ${push.targets.size} 個"
 
-        // 3) 縮圖快取
+        // 3) 縮圖快取：三個相簿常見的 .thumbnails
         try {
             val sd = try { Environment.getExternalStorageDirectory() } catch (e: Throwable) { null }
-            if (sd != null) addCleanTarget(thumb, File(sd, "DCIM/.thumbnails"), used)
+            if (sd != null) {
+                for (sub in arrayOf("DCIM/.thumbnails", "Pictures/.thumbnails", "Movies/.thumbnails")) {
+                    addCleanTarget(thumb, File(sd, sub), used)
+                }
+            }
         } catch (e: Throwable) { note("縮圖快取", e) }
         thumb.detail = if (thumb.targets.isEmpty()) "暫無可清理項目"
-        else "DCIM/.thumbnails · 相簿會自己重建"
+        else "DCIM／Pictures／Movies 的縮圖 · 相簿會自己重建"
+        if (thumb.targets.isEmpty() && needsAllFiles()) thumb.detail = "需開啟「所有檔案存取」權限方可掃描"
 
         // 4) 安裝包：本應用匯出的副本（不限日期）＋ 下載夾放超過 1 日的 APK
         var ownCount = 0
@@ -2151,7 +2181,8 @@ class DemoShell : Activity() {
             } catch (e: Throwable) { null }
             val ownDir = if (pub != null) File(pub, "AppManagerTV") else null
             val ownFiles = ArrayList<File>()
-            if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles)
+            // v9.9.26：跳過 backup 子目錄 —— 那是應用頁「備份」留下的正本，唔應該被當垃圾一鍵清走
+            if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles, true)
             val dlFiles = ArrayList<File>()
             val dirs = ArrayList<File>()
             if (pub != null) dirs.add(pub)
@@ -2168,6 +2199,7 @@ class DemoShell : Activity() {
             dlCount = dlFiles.size
         } catch (e: Throwable) { note("安裝包", e) }
         apk.detail = when {
+            apk.targets.isEmpty() && needsAllFiles() -> "需開啟「所有檔案存取」權限方可掃描"
             apk.targets.isEmpty() -> "暫無可清理項目"
             ownCount > 0 && dlCount > 0 -> "本應用匯出 $ownCount 個 · 下載夾 $dlCount 個"
             ownCount > 0 -> "本應用匯出 $ownCount 個"
@@ -2232,7 +2264,14 @@ class DemoShell : Activity() {
         return try { f.delete() || !f.exists() } catch (e: Throwable) { !f.exists() }
     }
 
-    /** 掃 Android/data 與 Android/obb 內「套件已不存在」的資料夾；回傳係唔係讀得到（Android 11+ 要所有檔案存取）。 */
+    /**
+     * 掃 Android/data 與 Android/obb 內「套件已不存在」的資料夾；回傳係唔係讀得到（Android 11+ 要所有檔案存取）。
+     *
+     * v9.9.26 安全修正：唔再單靠 getInstalledPackages 的清單判斷「已卸載」——
+     * 部分 ROM 只會回可見包，誤判就會把仍在用嘅 App 資料夾當垃圾清走。
+     * 現在逐個目錄再問 PackageManager.getPackageInfo：只有明確 NameNotFoundException 才算已卸載，
+     * 其他例外一律當「仲在用」跳過；順手只認含「.」的包名，唔會動到 media／隨機目錄。
+     */
     private fun scanOrphanDirs(used: MutableSet<String>, out: ArrayList<File>): Boolean {
         val installed = HashSet<String>()
         try {
@@ -2250,7 +2289,17 @@ class DemoShell : Activity() {
                 val pkg = f.name
                 if (pkg.isEmpty() || pkg == packageName) continue
                 if (pkg == "media" || pkg == "0" || pkg.startsWith(".")) continue
+                if (!pkg.contains(".")) continue
                 if (installed.contains(pkg)) continue
+                val gone = try {
+                    packageManager.getPackageInfo(pkg, 0)
+                    false
+                } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+                    true
+                } catch (e: Throwable) {
+                    false   // 問唔到就當仲在用，寧可漏清都唔誤刪
+                }
+                if (!gone) continue
                 if (!used.add(f.absolutePath)) continue
                 out.add(f)
             }
@@ -2258,11 +2307,17 @@ class DemoShell : Activity() {
         return readable
     }
 
-    private fun collectApkFiles(dir: File?, depth: Int, cutoff: Long, used: MutableSet<String>, out: ArrayList<File>) {
+    private fun collectApkFiles(dir: File?, depth: Int, cutoff: Long,
+                                used: MutableSet<String>, out: ArrayList<File>,
+                                skipBackup: Boolean = false) {
         if (dir == null || depth > 2) return
         val fs = try { dir.listFiles() } catch (e: Throwable) { null } ?: return
         for (f in fs) {
-            if (f.isDirectory) { collectApkFiles(f, depth + 1, cutoff, used, out); continue }
+            if (f.isDirectory) {
+                if (skipBackup && f.name.equals("backup", true)) continue
+                collectApkFiles(f, depth + 1, cutoff, used, out, skipBackup)
+                continue
+            }
             if (!f.name.lowercase(Locale.ROOT).endsWith(".apk")) continue
             if (cutoff != Long.MAX_VALUE && f.lastModified() > cutoff) continue
             if (used.contains(f.absolutePath)) continue
@@ -2399,6 +2454,25 @@ class DemoShell : Activity() {
     private fun cleanSelected() {
         val picked = cleanItems.filter { it.checked && it.size > 0 }
         if (picked.isEmpty()) { toast("未選擇任何可清理項目"); return }
+        // v9.9.26：卸載殘留係其他 App 的資料夾，刪咗救唔返，先確認一次
+        if (picked.any { it.kind == K_CLEAN_ORPHAN }) {
+            AlertDialog.Builder(this)
+                .setTitle(z("刪除卸載殘留"))
+                .setMessage(z("會永久刪除已卸載應用留在 Android/data、Android/obb 的資料夾，刪除後無法復原。"))
+                .setPositiveButton(z("刪除")) { d, _ -> d.dismiss(); doClean(picked) }
+                .setNegativeButton(z("取消")) { d, _ -> d.dismiss() }
+                .show()
+            return
+        }
+        doClean(picked)
+    }
+
+    private fun doClean(picked: List<Cleaner.Item>) {
+        if (needsAllFiles() && picked.any {
+                it.kind == K_CLEAN_APK || it.kind == K_CLEAN_THUMB || it.kind == K_CLEAN_ORPHAN
+            }) {
+            toast("需開啟「所有檔案存取」，安裝包、縮圖與卸載殘留可能無法刪除")
+        }
         val want = picked.sumOf { it.size }
         Thread {
             var freed = 0L
@@ -3776,8 +3850,9 @@ class DemoShell : Activity() {
 
             清理
             · 固定五類：本應用快取、上傳殘留、縮圖快取、安裝包、卸載殘留
-            · 本應用快取＝快取＋更新暫存＋外部暫存；安裝包＝本應用匯出的副本＋下載夾放超過 1 日的 APK
-            · 卸載殘留＝Android/data、Android/obb 內已卸載應用的資料夾（Android 11 起要「所有檔案存取」）
+            · 本應用快取＝快取＋更新暫存＋外部暫存；安裝包＝本應用匯出的副本＋下載夾放超過 1 日的 APK（備份目錄唔算）
+            · 上傳殘留＝手機上傳後未安裝的殘檔；縮圖＝DCIM／Pictures／Movies 的 .thumbnails（相簿會自己重建）
+            · 卸載殘留＝Android/data、Android/obb 內已卸載應用的資料夾（逐個核對包名，問唔到一律唔清）
             · 每行按 OK 就勾選／取消：左邊方塊實心＝已選、空心＝未選，畫面即時轉底色並彈提示
             · 掃描不到內容的行會顯示「暫無可清理項目」；每類掃描結果都寫入「應用 → 安裝記錄」，方便查原因
             · 左下「一鍵加速」＝首頁第一格，同一個動作；勾選後按「清理所選」真刪，會報實際釋放量
