@@ -135,6 +135,9 @@ class DemoShell : Activity() {
     private var cleanPermBar: View? = null
     private var cleanSummary: TextView? = null
     private var btnClean: TextView? = null
+    // v9.9.54：全部可清理總量與「掃過至少一次」記號，主頁摘要唔再停留喺「掃描中…」
+    private var cleanTotal = 0L
+    private var cleanScanned = false
     private var cacheBytes = 0L
     private var pushBytes = 0L
     private var apkBytes = 0L
@@ -1131,10 +1134,13 @@ class DemoShell : Activity() {
 
     private fun updateHomeSubs() {
         if (memTotal > 0) homeSubs[0]?.text = "可用 ${Ui.readableSize(memAvail)} / 共 ${Ui.readableSize(memTotal)}"
-        val cleanSum = cacheBytes + pushBytes + apkBytes
-        if (cleanSum > 0) {
-            val tail = if (apkBytes > 0) " · 安裝包 ${Ui.readableSize(apkBytes)}" else ""
-            homeSubs[1]?.text = "快取 ${Ui.readableSize(cacheBytes)} · 上傳殘留 ${Ui.readableSize(pushBytes)}$tail"
+        // v9.9.54：主頁摘要涵蓋全部五類；清到 0 都會更新（之前清完仍然停舊字）
+        if (cleanScanned) {
+            if (cleanTotal > 0) {
+                homeSubs[1]?.text = "可清理 ${Ui.readableSize(cleanTotal)} · 快取 ${Ui.readableSize(cacheBytes)} · 上傳殘留 ${Ui.readableSize(pushBytes)}"
+            } else {
+                homeSubs[1]?.text = "目前未發現垃圾，系統狀態良好"
+            }
         }
         if (apps.isNotEmpty()) {
             homeSubs[2]?.text = "已安裝 ${apps.size} 個 · 第三方 ${apps.count { !it.system }} 個"
@@ -2613,7 +2619,8 @@ class DemoShell : Activity() {
         permBar.addView(bPerm, LinearLayout.LayoutParams(s(112f), s(34f)))
         permBar.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
         cleanPermBar = permBar
-        wrap.addView(permBar, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { bottomMargin = s(10f) })
+        // v9.9.54：高度改 WRAP_CONTENT，固定 42f 會裁切文字同「開啟權限」按鈕
+        wrap.addView(permBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = s(10f) })
 
         val scroller = ScrollView(this)
         scroller.isVerticalScrollBarEnabled = false
@@ -2770,7 +2777,9 @@ class DemoShell : Activity() {
         else "DCIM／Pictures／Movies 的縮圖 · 相簿會自己重建"
         if (thumb.targets.isEmpty() && needsAllFiles()) thumb.detail = "需開啟「所有檔案存取」權限方可掃描"
 
-        // 4) 安裝包：本應用匯出的副本（不限日期）＋ 下載夾放超過 1 日的 APK
+        // 4) 安裝包：本應用匯出的副本（不限日期）＋ 下載夾內「機上已安裝且版本唔舊過 APK」的重複安裝包
+        // v9.9.54：唔再盲目刪「下載夾放超過 1 日」嘅 APK —— 用家可能專登下載定想裝；
+        // 只清真正多餘嘅重複包（同包名已安裝、機上 versionCode >= APK 版本）。未安裝或較新嘅一律保留。
         var ownCount = 0
         var dlCount = 0
         try {
@@ -2789,22 +2798,37 @@ class DemoShell : Activity() {
                 val cap = File(sd, "Download")
                 if (pub == null || cap.absolutePath != pub.absolutePath) dirs.add(cap)
             }
-            val cutoff = System.currentTimeMillis() - 24L * 3600L * 1000L
-            for (d in dirs) collectApkFiles(d, 0, cutoff, used, dlFiles)
+            for (d in dirs) collectApkFiles(d, 0, Long.MAX_VALUE, used, dlFiles)
+            val dupFiles = ArrayList<File>()
+            val instCache = HashMap<String, Long>()
+            for (f in dlFiles) {
+                val info = try { packageManager.getPackageArchiveInfo(f.absolutePath, 0) } catch (e: Throwable) { null }
+                if (info == null || info.packageName == null) continue
+                val apkVer = try {
+                    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                } catch (e: Throwable) { continue }
+                val instVer = instCache.getOrPut(info.packageName) {
+                    try {
+                        val pi = packageManager.getPackageInfo(info.packageName, 0)
+                        if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
+                    } catch (e: Throwable) { -1L }
+                }
+                if (instVer >= 0 && instVer >= apkVer) dupFiles.add(f)
+            }
             // v9.9.35：計數改用「實際入桶」的數量（解壓重複檔唔會再被重複計）
             val beforeOwn = apk.targets.size
             for (f in ownFiles) addCleanTarget(apk, f, used)
             ownCount = apk.targets.size - beforeOwn
             val beforeDl = apk.targets.size
-            for (f in dlFiles) addCleanTarget(apk, f, used)
+            for (f in dupFiles) addCleanTarget(apk, f, used)
             dlCount = apk.targets.size - beforeDl
         } catch (e: Throwable) { note("安裝包", e) }
         apk.detail = when {
             apk.targets.isEmpty() && needsAllFiles() -> "需開啟「所有檔案存取」權限方可掃描"
-            apk.targets.isEmpty() -> "暫無可清理項目"
-            ownCount > 0 && dlCount > 0 -> "本應用匯出 $ownCount 個 · 下載夾 $dlCount 個"
+            apk.targets.isEmpty() -> "暫無可清理項目（未安裝的 APK 會保留）"
+            ownCount > 0 && dlCount > 0 -> "本應用匯出 $ownCount 個 · 已安裝重複包 $dlCount 個"
             ownCount > 0 -> "本應用匯出 $ownCount 個"
-            else -> "下載夾放超過 1 日 · $dlCount 個"
+            else -> "已安裝應用的重複安裝包 · $dlCount 個"
         }
 
         // 5) 卸載殘留：Android/data 與 Android/obb 內「套件已經唔在機」的資料夾
@@ -2870,6 +2894,29 @@ class DemoShell : Activity() {
     }
 
     /**
+     * v9.9.54：逐個檔案刪並核實，回傳 [實際釋放位元組, 刪唔到嘅檔案數]。
+     * 唔再用「刪之前嘅目錄大小」當釋放量（部分刪除會計多），亦唔再把 0 B 失敗當成功。
+     */
+    private fun deleteTreeStat(f: File?): LongArray {
+        val res = longArrayOf(0L, 0L)
+        if (f != null && f.exists()) deleteInto(f, 0, res)
+        return res
+    }
+
+    private fun deleteInto(f: File, depth: Int, res: LongArray) {
+        if (depth > 24) { res[1] += 1; return }
+        if (f.isDirectory) {
+            val kids = try { f.listFiles() } catch (e: Throwable) { null }
+            if (kids != null) for (k in kids) deleteInto(k, depth + 1, res)
+            try { f.delete() } catch (ignored: Throwable) { }
+            return
+        }
+        val len = try { f.length() } catch (e: Throwable) { 0L }
+        val ok = try { f.delete() } catch (e: Throwable) { false }
+        if (ok || !f.exists()) res[0] += len else res[1] += 1
+    }
+
+    /**
      * 掃 Android/data 與 Android/obb 內「套件已不存在」的資料夾；回傳係唔係讀得到（Android 11+ 要所有檔案存取）。
      *
      * v9.9.26 安全修正：唔再單靠 getInstalledPackages 的清單判斷「已卸載」——
@@ -2884,7 +2931,8 @@ class DemoShell : Activity() {
         } catch (ignored: Throwable) { }
         val sd = try { Environment.getExternalStorageDirectory() } catch (e: Throwable) { null } ?: return false
         var readable = false
-        for (sub in arrayOf("Android/data", "Android/obb")) {
+        // v9.9.54：一併掃 Android/media（部分 App 把外部資料放呢度）
+        for (sub in arrayOf("Android/data", "Android/obb", "Android/media")) {
             val root = File(sd, sub)
             val kids = try { root.listFiles() } catch (e: Throwable) { null }
             if (kids == null) continue
@@ -2960,12 +3008,15 @@ class DemoShell : Activity() {
             cleanSummary?.text = "0 類 · 0 B"
             btnClean?.text = "清理所選（0 B）"
             cacheBytes = 0; pushBytes = 0; apkBytes = 0
+            cleanTotal = 0L; cleanScanned = true
             updateHomeSubs()
             return
         }
         cacheBytes = items.filter { it.kind == K_CLEAN_CACHE }.sumOf { it.size }
         pushBytes = items.filter { it.kind == K_CLEAN_PUSH }.sumOf { it.size }
         apkBytes = items.filter { it.kind == K_CLEAN_APK }.sumOf { it.size }
+        cleanTotal = items.sumOf { it.size }
+        cleanScanned = true
         for (i in items.indices) {
             val item = items[i]
             val row = LinearLayout(this)
@@ -3074,13 +3125,21 @@ class DemoShell : Activity() {
         val picked = cleanItems.filter { it.checked && it.size > 0 }
         if (picked.isEmpty()) { toast("未選擇任何可清理項目"); return }
         // v9.9.26：卸載殘留係其他 App 的資料夾，刪咗救唔返，先確認一次
-        if (picked.any { it.kind == K_CLEAN_ORPHAN }) {
+        // v9.9.54：安裝包（下載夾／匯出副本）同樣係真正檔案，一併確認，列明類別同合計
+        val risky = picked.filter { it.kind == K_CLEAN_APK || it.kind == K_CLEAN_ORPHAN }
+        if (risky.isNotEmpty()) {
+            val en = isEnglish()
+            val total = picked.sumOf { it.size }
+            val sb = StringBuilder()
+            sb.append(if (en) "These files will be permanently deleted:\n" else "以下檔案會永久刪除，無法復原：\n")
+            for (it in risky) sb.append("· ").append(it.label).append("（").append(Ui.readableSize(it.size)).append("）\n")
+            sb.append("\n").append(if (en) "Total to clean: ${Ui.readableSize(total)}" else "合計清理：${Ui.readableSize(total)}")
             appDialog(
-                "刪除卸載殘留",
-                "會永久刪除已卸載應用留在 Android/data、Android/obb 的資料夾，刪除後無法復原。",
+                if (en) "Confirm cleanup" else "確認清理",
+                sb.toString().trim(),
                 listOf(
-                    "刪除" to { doClean(picked) },
-                    "取消" to { }
+                    (if (en) "Delete" else "刪除") to { doClean(picked) },
+                    (if (en) "Cancel" else "取消") to { }
                 )
             )
             return
@@ -3094,32 +3153,60 @@ class DemoShell : Activity() {
             }) {
             toast("需開啟「所有檔案存取」，安裝包、縮圖與卸載殘留可能無法刪除")
         }
-        val want = picked.sumOf { it.size }
         Thread {
+            // v9.9.54：逐類記錄「實際刪到並核實唔存在」嘅位元組同失敗檔案數
+            val perKind = ArrayList<Pair<String, Long>>()
             var freed = 0L
             var failed = 0
             for (it in picked) {
+                var fk = 0L
                 for (f in it.targets) {
-                    val before = try { treeSize(f) } catch (e: Throwable) { 0L }
-                    val ok = try { deleteTree(f) } catch (e: Throwable) { false }
-                    if (ok) freed += before else failed++
+                    try {
+                        val r = deleteTreeStat(f)
+                        fk += r[0]
+                        failed += r[1].toInt()
+                    } catch (e: Throwable) { failed++ }
                 }
+                perKind.add(it.label to fk)
+                freed += fk
             }
             val f = freed
             val bad = failed
-            addFreedStat(f)
-            val totalNote = if (isEnglish()) " · total freed ${Ui.readableSize(freedTotal())}" else " · 累計已釋放 ${Ui.readableSize(freedTotal())}"
+            if (f > 0) addFreedStat(f)
+            val totalAll = freedTotal()
+            val en = isEnglish()
+            val sb = StringBuilder()
+            for ((lab, sz) in perKind) sb.append("· ").append(lab).append("：").append(Ui.readableSize(sz)).append("\n")
+            sb.append("\n")
+            sb.append(
+                if (bad > 0) {
+                    if (en) "Freed ${Ui.readableSize(f)}; $bad file(s) could not be deleted — turn on \"All files access\" and try again\n"
+                    else "已釋放 ${Ui.readableSize(f)}；另有 $bad 個檔案無法刪除，請開啟「所有檔案存取」後重試\n"
+                } else {
+                    if (en) "Freed ${Ui.readableSize(f)}\n" else "已釋放 ${Ui.readableSize(f)}\n"
+                }
+            )
+            sb.append(if (en) "Total freed so far: ${Ui.readableSize(totalAll)}" else "累計已釋放：${Ui.readableSize(totalAll)}")
+            val msg = sb.toString().trim()
             runOnUiThread {
+                val totalNote = if (en) " · total freed ${Ui.readableSize(totalAll)}" else " · 累計已釋放 ${Ui.readableSize(totalAll)}"
                 toast(
-                    (if (f + 64L * 1024L < want) "已清理 ${Ui.readableSize(f)}，部分項目無法刪除（請開啟「所有檔案存取」後重試）"
+                    (if (bad > 0) "已清理 ${Ui.readableSize(f)}，${bad} 個檔案無法刪除"
                     else "已清理 ${Ui.readableSize(f)}") + totalNote
                 )
-
                 try {
-                    InstallLog.add(this, "clean", "清理完成：釋放 ${Ui.readableSize(f)}，刪唔到 $bad 項")
+                    InstallLog.add(this, "clean", "清理完成：釋放 ${Ui.readableSize(f)}，刪唔到 $bad 個檔案")
                 } catch (ignored: Throwable) { }
                 refreshClean()
                 refreshStats()
+                // v9.9.54：清理結果面板（各類釋放明細＋總計＋失敗提示），唔再只靠幾秒就消失嘅 toast
+                if (tabIndex == 1 && overlay == null && dialogLayer == null) {
+                    appDialog(
+                        if (en) "Cleanup complete" else "清理完成",
+                        msg,
+                        listOf((if (en) "OK" else "好") to { })
+                    )
+                }
             }
         }.start()
     }
