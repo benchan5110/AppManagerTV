@@ -226,6 +226,11 @@ class DemoShell : Activity() {
         // 之前裝完新 app 返嚟仍然係舊清單，睇落就似「裝完都冇出現」。
         // v9.9.17：2 秒內嘅重複 resume 唔再掃一次（低階盒子掃全清單要時間）。
         if (!appsLoading && System.currentTimeMillis() - lastAppsLoad > 2000L) loadApps()
+        // v9.9.29：由安裝器／系統頁返嚟，視窗可能已經冇焦點（遙控全部冇反應），補返一次
+        rootView?.post {
+            val f = currentFocus
+            if (f == null || !f.isShown || !f.isAttachedToWindow) ensureFocus()
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -287,6 +292,76 @@ class DemoShell : Activity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * v9.9.29：按鍵總兜底。
+     *
+     * 遙控「大規模失靈」通常唔係某個按鈕寫錯，而是整個視窗冇咗焦點（例如圖層關閉、
+     * 清單重建、把有焦點的控件移走之後）——Android TV 冇焦點時，方向鍵同確定鍵一律冇反應，
+     * 睇落就好似全部按鈕都壞。這裡在三種情況下自救：
+     *   1. 完全冇焦點 → 找回目前頁面／頂欄的第一個可聚焦控件；
+     *   2. 焦點仍指住已隱藏或已移走的控件 → 同樣重放焦點；
+     *   3. 確定鍵完全冇人處理 → 直接對焦點控件 performClick（個別 ROM 唔會自動轉 click）。
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (super.dispatchKeyEvent(event)) return true
+        if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
+        val k = event.keyCode
+        val dpad =
+            k == android.view.KeyEvent.KEYCODE_DPAD_UP || k == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+            k == android.view.KeyEvent.KEYCODE_DPAD_LEFT || k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
+            k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER ||
+            k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (!dpad) return false
+
+        val focus = currentFocus
+        if (focus == null) {
+            if (ensureFocus()) {
+                keyFixLog("按鍵自救：視窗原本冇焦點（key=$k），已把焦點放回目前頁面")
+                return true
+            }
+            keyFixLog("按鍵自救：視窗冇焦點而且搵唔到可聚焦控件（key=$k）")
+            return false
+        }
+        if (!focus.isAttachedToWindow || !focus.isShown) {
+            if (ensureFocus()) {
+                keyFixLog("按鍵自救：焦點指住已隱藏控件（${focus.javaClass.simpleName}），已重新放焦點")
+                return true
+            }
+        }
+        val isOk = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+            k == android.view.KeyEvent.KEYCODE_ENTER ||
+            k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (isOk && focus.isClickable) {
+            val ok = try { focus.performClick() } catch (t: Throwable) { false }
+            if (ok) {
+                keyFixLog("按鍵自救：確定鍵冇人處理，已直接觸發 ${focus.javaClass.simpleName} 的點擊")
+                return true
+            }
+        }
+        return false
+    }
+
+    private var lastKeyFixAt = 0L
+
+    /** 自救記錄唔好洗版：同類情況 2 秒內只寫一次。 */
+    private fun keyFixLog(msg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastKeyFixAt < 2000L) return
+        lastKeyFixAt = now
+        try { InstallLog.add(this, "ui", msg) } catch (ignored: Throwable) { }
+    }
+
+    /** 保證畫面有焦點：先找圖層／目前分頁，再退到頂欄分頁膠囊。 */
+    private fun ensureFocus(): Boolean {
+        val ov = overlay
+        val target = if (ov != null) firstFocusable(ov) else views.getOrNull(tabIndex)?.let { firstFocusable(it) }
+        if (target != null && target.requestFocus()) return true
+        val pill = tabPills.getOrNull(tabIndex)
+        if (pill != null && pill.requestFocus()) return true
+        for (p in tabPills) if (p.requestFocus()) return true
+        return false
     }
 
     // ------------------------------------------------------------------ 尺寸與小工具
@@ -439,7 +514,9 @@ class DemoShell : Activity() {
     }
 
     private fun focusFirstIn(container: View) {
-        container.post { firstFocusable(container)?.requestFocus() }
+        container.post {
+            if (firstFocusable(container)?.requestFocus() != true) ensureFocus()
+        }
     }
 
     private fun progress(pct: Float, color: Int): LinearLayout {
@@ -1139,6 +1216,11 @@ class DemoShell : Activity() {
         tvAppState?.text = state
         updateSelectInfo()
         updateHomeSubs()
+        // v9.9.29：篩選／排序後，原本聚焦的磁貼可能已經唔存在 → 補回焦點
+        appGrid?.post {
+            val f = currentFocus
+            if (f == null || !f.isShown || !f.isAttachedToWindow) ensureFocus()
+        }
     }
 
     private fun enterSelect(first: AppEntry?) {
@@ -1297,15 +1379,12 @@ class DemoShell : Activity() {
                     true
                 } catch (t: Throwable) { false }
                 if (!scrolled) return@setOnKeyListener false
-                try {
-                    InstallLog.add(this@DemoShell, "apps",
-                        "清單捲動：$position → $target（${if (down) "下" else "上"}）")
-                } catch (ignored: Throwable) { }
+                keyFixLog("清單捲動：$position → $target（${if (down) "下" else "上"}）")
                 if (focusTileAt(target)) return@setOnKeyListener true
-                g.post {
-                    if (!focusTileAt(target)) focusTileAt(position)
-                }
-                true
+                // v9.9.29：捲完目標仍未聚焦到，就唔吞鍵，讓系統即刻重新搜尋（目標已存在）；
+                // 下一幀再兜一次，避免連按時漏掉。
+                g.post { if (!focusTileAt(target)) focusTileAt(position) }
+                false
             }
 
             val icon = ImageView(this@DemoShell)
@@ -2547,6 +2626,11 @@ class DemoShell : Activity() {
         }
         refreshCleanTotal()
         updateHomeSubs()
+        // v9.9.29：重掃會重建整份清單，舊焦點控件會被移走 → 補返焦點，否則整頁按鍵冇反應
+        host.post {
+            val f = currentFocus
+            if (f == null || !f.isShown || !f.isAttachedToWindow) ensureFocus()
+        }
     }
 
     private fun refreshCleanTotal() {
@@ -3025,6 +3109,17 @@ class DemoShell : Activity() {
         root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         overlay = box
         overlayKind = kind
+        // v9.9.29：圖層彈出後，如果焦點仍然留喺後面嘅頁面，按鍵就會「好似全部失效」
+        // （其實係按落被蓋住的背景）。這裡強制把焦點收進圖層。
+        box.post {
+            var p: View? = currentFocus
+            var inside = false
+            while (p != null) {
+                if (p === box) { inside = true; break }
+                p = p.parent as? View
+            }
+            if (!inside) firstFocusable(box)?.requestFocus()
+        }
     }
 
     private fun dismissOverlayOnly() {
@@ -3033,6 +3128,8 @@ class DemoShell : Activity() {
         root.removeView(ov)
         overlay = null
         overlayKind = ""
+        // v9.9.29：圖層一走，裡面原本有焦點的控件就跟住消失，唔補返焦點就會「所有鍵都冇反應」。
+        root.post { if (currentFocus == null || !currentFocus!!.isShown) ensureFocus() }
     }
 
     private fun closeOverlay() {
