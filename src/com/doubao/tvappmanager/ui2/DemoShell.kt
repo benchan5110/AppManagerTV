@@ -4498,6 +4498,10 @@ class DemoShell : Activity() {
         val bScan = button("重新掃描", 19f)
         bScan.setOnClickListener { act("重新掃描") { spaceSelected.clear(); updateSpaceCleanBtn(); startSpaceScan() } }
         bar.addView(bScan, LinearLayout.LayoutParams(0, s(48f), 1f))
+        // v9.9.47：把掃描結果匯出成 txt（存去 Downloads/AppManagerTV，可用「手機領取」下載）
+        val bExport = button("匯出報告", 19f)
+        bExport.setOnClickListener { act("匯出報告") { exportSpaceReport() } }
+        bar.addView(bExport, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
         // v9.9.42：勾選大檔案／空資料夾／重複安裝包之後可以真正清理
         val bClean = button("清理所選", 19f, true)
         bClean.setOnClickListener { act("清理所選") { confirmSpaceClean() } }
@@ -4524,7 +4528,63 @@ class DemoShell : Activity() {
         startSpaceScan()
     }
 
+    /** v9.9.47：把儲存空間分析結果寫成 txt（Downloads/AppManagerTV/storage-report-<時間>.txt）。 */
+    private fun exportSpaceReport() {
+        val rep = spaceReport
+        if (rep == null) { toast("尚未完成掃描"); return }
+        val rootPrefix = rep.root.trimEnd('/') + "/"
+        fun rel(p: String): String = if (p.startsWith(rootPrefix)) p.substring(rootPrefix.length) else p
+        val en = isEnglish()
+        val sb = StringBuilder()
+        sb.append(if (en) "App Manager TV · Storage analysis report\n" else "應用管家 TV · 儲存空間分析報告\n")
+        sb.append(if (en) "Time: " else "時間：").append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())).append('\n')
+        sb.append(if (en) "Root: " else "掃描根目錄：").append(rep.root).append('\n')
+        sb.append(if (en) "Scanned " else "已掃描 ").append(rep.files)
+            .append(if (en) " files · " else " 個檔案 · ").append(Ui.readableSize(rep.bytes))
+            .append(if (en) " · took " else " · 用時 ")
+            .append(String.format(Locale.ROOT, "%.1f", rep.tookMs / 1000.0))
+            .append(if (en) " s\n" else " 秒\n")
+        if (rep.truncated) sb.append(if (en) "Scan limit reached; results may be partial.\n" else "已達掃描上限，僅列出部份結果。\n")
+        sb.append('\n')
+        sb.append(if (en) "== Large files (top 20, 5 MB or larger) ==\n" else "== 大檔案 Top 20（5 MB 以上）==\n")
+        if (rep.big.isEmpty()) sb.append(if (en) "(none)\n" else "（無）\n")
+        else for (it in rep.big) sb.append(Ui.readableSize(it.size)).append("  ").append(rel(it.path)).append('\n')
+        sb.append('\n')
+        sb.append(if (en) "== Empty folders (" else "== 空資料夾（").append(rep.emptyTotal)
+            .append(if (en) ") ==\n" else " 個）==\n")
+        if (rep.emptyDirs.isEmpty()) sb.append(if (en) "(none)\n" else "（無）\n")
+        else for (p in rep.emptyDirs) sb.append(rel(p)).append('\n')
+        sb.append('\n')
+        sb.append(if (en) "== Duplicate installers (" else "== 重複安裝包（").append(rep.dupGroups.size)
+            .append(if (en) " groups) ==\n" else " 組）==\n")
+        if (rep.dupGroups.isEmpty()) sb.append(if (en) "(none)\n" else "（無）\n")
+        else {
+            sb.append(if (en) "Reclaimable: " else "可省：").append(Ui.readableSize(rep.dupReclaim)).append('\n')
+            for (g in rep.dupGroups) {
+                sb.append('\n').append(g[0].name).append(" × ").append(g.size)
+                    .append(if (en) " · keeps the first, " else " · 保留第一份，其餘 ").append(g.size - 1)
+                    .append(if (en) " copy/copies reclaimable\n" else " 份可刪\n")
+                for (it in g) sb.append("  ").append(Ui.readableSize(it.size)).append("  ").append(rel(it.path)).append('\n')
+            }
+        }
+        val body = sb.toString()
+        val name = "storage-report-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val ctx = this@DemoShell
+        Thread({
+            val saved = try { SettingsBackup.exportText(ctx, name, body, "text/plain") } catch (e: Throwable) { null }
+            ui {
+                if (saved != null) {
+                    toast(if (en) "Report saved: Downloads/AppManagerTV/$name" else "報告已儲存：Downloads/AppManagerTV/$name")
+                    try { InstallLog.add(ctx, "space", "匯出空間報告 $name") } catch (ignored: Throwable) { }
+                } else {
+                    toast(if (en) "Export failed" else "匯出失敗")
+                }
+            }
+        }, "space-export").start()
+    }
+
     /** v9.9.42：空間分析面板的列表行：左邊勾選方塊＋名＋路徑、右邊大小；可聚焦，按確定鍵切換勾選。 */
+
     private fun spaceSelectRow(key: String, title: String, subline: String, right: String, subLines: Int = 1): View {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
