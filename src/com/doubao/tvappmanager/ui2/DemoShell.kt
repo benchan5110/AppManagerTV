@@ -929,6 +929,20 @@ class DemoShell : Activity() {
         }
     }
 
+    /** v9.9.28：按位置（adapter 索引）搵返已建立嘅磁貼；未建立就回 null。 */
+    private fun findTileAt(position: Int): View? {
+        val g = appGrid ?: return null
+        if (position < 0) return null
+        for (i in 0 until g.childCount) {
+            val c = g.getChildAt(i)
+            val p = c.tag as? Int ?: continue
+            if (p == position) return c
+        }
+        return null
+    }
+
+    private fun focusTileAt(position: Int): Boolean = findTileAt(position)?.requestFocus() ?: false
+
     private fun buildApps(): View {
         val wrap = LinearLayout(this)
         wrap.orientation = LinearLayout.VERTICAL
@@ -1046,6 +1060,14 @@ class DemoShell : Activity() {
 
         paintFilters()
         applyFilter()
+        // v9.9.28：把版面數字寫入「安裝記錄」，回報「拉唔落」時可以直接睇到係邊個環節
+        grid.post {
+            try {
+                InstallLog.add(this, "apps",
+                    "應用頁版面：${gridCols()} 列 · 清單高 ${grid.height}px · 已建立 ${grid.childCount} 格" +
+                    " · 共 ${shownApps.size} 個 · 卡片 ${s(cardH())}px · 間距 ${grid.verticalSpacing}px")
+            } catch (ignored: Throwable) { }
+        }
         return wrap
     }
 
@@ -1239,6 +1261,7 @@ class DemoShell : Activity() {
             tile.setPadding(s(18f), s(10f), s(18f), s(10f))
             tile.layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, s(cardH()))
             tile.isFocusable = true
+            tile.tag = position
             tile.setOnFocusChangeListener { v, has ->
                 if (has) {
                     // v9.9.27：GridView 只會在自己「選中某一格」時才自動捲動；本頁為免中央鍵失效，
@@ -1253,6 +1276,36 @@ class DemoShell : Activity() {
             }
             tile.setOnClickListener {
                 act("應用") { if (selectMode) toggleSelect(e) else showAppDetail(e) }
+            }
+            // v9.9.28：GridView 只會為「可視範圍」建立子項，下一行未建立時焦點搜尋根本搵唔到目標，
+            // 就會出現「按向下冇反應／跳去第二度」。這裡自己接手：先捲一行令目標出現，再交焦點。
+            tile.setOnKeyListener { v, keyCode, ev ->
+                if (ev.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN &&
+                    keyCode != android.view.KeyEvent.KEYCODE_DPAD_UP
+                ) return@setOnKeyListener false
+                val down = keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                val g = appGrid ?: return@setOnKeyListener false
+                val cols = g.numColumns.coerceAtLeast(1)
+                val target = if (down) position + cols else position - cols
+                if (target < 0 || target >= shownApps.size) return@setOnKeyListener false
+                // 目標已經喺畫面上（已建立）→ 交返系統正常焦點移動
+                if (findTileAt(target) != null) return@setOnKeyListener false
+                val step = (s(cardH()).toInt() + s(14f).toInt()).coerceAtLeast(1)
+                val scrolled = try {
+                    g.scrollListBy(if (down) step else -step)
+                    true
+                } catch (t: Throwable) { false }
+                if (!scrolled) return@setOnKeyListener false
+                try {
+                    InstallLog.add(this@DemoShell, "apps",
+                        "清單捲動：$position → $target（${if (down) "下" else "上"}）")
+                } catch (ignored: Throwable) { }
+                if (focusTileAt(target)) return@setOnKeyListener true
+                g.post {
+                    if (!focusTileAt(target)) focusTileAt(position)
+                }
+                true
             }
 
             val icon = ImageView(this@DemoShell)
