@@ -151,6 +151,10 @@ class DemoShell : Activity() {
     private var spaceSub: TextView? = null
     private var spacePermBar: View? = null
     private var spaceSeq = 0
+    /** v9.9.42：最後一次掃描結果與已勾選項目（key：B:大檔案路徑／E:空資料夾／D:重複組第一份路徑）。 */
+    private var spaceReport: SpaceReport? = null
+    private val spaceSelected = HashSet<String>()
+    private var spaceBtnClean: TextView? = null
 
     private var tvBottomHint: TextView? = null
 
@@ -943,7 +947,9 @@ class DemoShell : Activity() {
         focusFirstIn(target)
         // 應用頁：磁貼係自己可聚焦，頁面一出現就把焦點放到第一格，遙控唔會「唔知去邊」
         if (index == 2) {
-            appGrid?.post { tileViews.firstOrNull()?.requestFocus() }
+            appGrid?.post {
+                if (tileViews.none { it.isFocused || it.hasFocus() }) tileViews.firstOrNull()?.requestFocus()
+            }
         }
     }
 
@@ -956,8 +962,12 @@ class DemoShell : Activity() {
         wrap.setPadding(s(30f), s(26f), s(30f), s(26f))
         wrap.addView(label(title, 26f, t.textPrimary, true))
         wrap.addView(vSpace(10f))
-        val msg = label(e?.message ?: e?.javaClass?.name ?: "未知原因", 18f, t.textDim)
+        val detail = e?.message ?: "未知原因"
+        val msg = label(detail, 18f, t.textDim)
         wrap.addView(msg)
+        wrap.addView(vSpace(6f))
+        val kind = e?.javaClass?.simpleName ?: "Error"
+        wrap.addView(label("$kind · 已寫入安裝記錄，可於「應用 → 安裝記錄」查看", 15f, t.textDim))
         wrap.addView(vSpace(16f))
         val retry = button("重新嘗試", 20f, true)
         retry.setOnClickListener { act("重試") { views[tabIndex] = null; selectTab(tabIndex) } }
@@ -4097,8 +4107,26 @@ class DemoShell : Activity() {
     }
 
     private fun rebuildApps() {
+        // v9.9.42：記住原本聚焦的應用與捲動位置，重建完還原，改完列數／卡片大小唔會跳返最頂。
+        var keepPkg: String? = null
+        val pos = focusedTilePosition()
+        if (pos in shownApps.indices) keepPkg = shownApps[pos].pkg
+        val keepScroll = appGrid?.scrollY ?: 0
         views[2] = null
-        if (tabIndex == 2) selectTab(2)
+        if (tabIndex == 2) {
+            selectTab(2)
+            val pkg = keepPkg
+            appGrid?.post {
+                val idx = if (pkg != null) shownApps.indexOfFirst { it.pkg == pkg } else -1
+                val target = if (idx >= 0) tileViews.getOrNull(idx) else null
+                if (target != null && target.isAttachedToWindow) {
+                    target.requestFocus()
+                    appGrid?.post { appGrid?.scrollTo(0, keepScroll) }
+                } else {
+                    appGrid?.scrollTo(0, keepScroll)
+                }
+            }
+        }
     }
 
     private fun dirBytes(f: File?): Long = try {
@@ -4344,6 +4372,10 @@ class DemoShell : Activity() {
     }
 
     private fun showStorageAnalyzer() {
+        // v9.9.42：每次開啟都由乾淨狀態開始，勾選與上次掃描結果唔會殘留
+        spaceSelected.clear()
+        spaceReport = null
+        spaceBtnClean = null
         val box = FrameLayout(this)
         box.setBackgroundColor(tint(t.bgBottom, 0xF2))
         box.isClickable = true
@@ -4390,10 +4422,22 @@ class DemoShell : Activity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         val bScan = button("重新掃描", 19f)
-        bScan.setOnClickListener { act("重新掃描") { startSpaceScan() } }
+        bScan.setOnClickListener { act("重新掃描") { spaceSelected.clear(); updateSpaceCleanBtn(); startSpaceScan() } }
         bar.addView(bScan, LinearLayout.LayoutParams(0, s(48f), 1f))
-        val bClose = button("關閉", 19f, true)
-        bClose.setOnClickListener { act("關閉") { closeOverlay() } }
+        // v9.9.42：勾選大檔案／空資料夾／重複安裝包之後可以真正清理
+        val bClean = button("清理所選", 19f, true)
+        bClean.setOnClickListener { act("清理所選") { confirmSpaceClean() } }
+        spaceBtnClean = bClean
+        bar.addView(bClean, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
+        val bClose = button("關閉", 19f)
+        bClose.setOnClickListener {
+            act("關閉") {
+                spaceSelected.clear()
+                spaceReport = null
+                spaceBtnClean = null
+                closeOverlay()
+            }
+        }
         bar.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
         card.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(12f) })
 
@@ -4403,16 +4447,17 @@ class DemoShell : Activity() {
         startSpaceScan()
     }
 
-    /** 空間分析面板的列表行：左邊名＋路徑、右邊大小；可以聚焦（方便遙控捲動）。 */
-    private fun spaceRow(title: String, subline: String, right: String, subLines: Int = 1): View {
+    /** v9.9.42：空間分析面板的列表行：左邊勾選方塊＋名＋路徑、右邊大小；可聚焦，按確定鍵切換勾選。 */
+    private fun spaceSelectRow(key: String, title: String, subline: String, right: String, subLines: Int = 1): View {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setBackgroundDrawable(Shapes.tabSelector(this, t))
         row.setPadding(s(16f), s(8f), s(16f), s(8f))
         row.isFocusable = true
-        focusFocus(row, 1.0f, false)
+        row.isClickable = true
+        row.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
 
+        val chip = View(this)
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
         val nm = label(title, 17f, t.textPrimary, true)
@@ -4423,16 +4468,127 @@ class DemoShell : Activity() {
         sub.maxLines = subLines
         sub.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         texts.addView(sub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-
         val rv = label(right, 17f, t.textSecondary, true)
         rv.maxLines = 1
+
+        fun paint() {
+            val on = spaceSelected.contains(key)
+            // 勾選方塊同清理頁一致：實心＝已選、空心＝未選，用形狀畫唔靠字型
+            chip.setBackgroundDrawable(
+                if (on) Shapes.roundRect(this, t.accent, 8f, 0, 0f)
+                else Shapes.roundRect(this, 0x00000000, 8f, 0x5AFFFFFF, 2f)
+            )
+            row.setBackgroundDrawable(Shapes.cardState(this, t, on))
+            nm.setTextColor(if (on) t.textPrimary else t.textSecondary)
+            rv.setTextColor(if (on) t.accent else t.textSecondary)
+        }
+        paint()
+
+        row.addView(chip, LinearLayout.LayoutParams(s(24f), s(24f)))
+        texts.setPadding(s(14f), 0, s(12f), 0)
+        row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         row.addView(rv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(12f) })
+
+        var lastFlip = 0L
+        row.setOnClickListener {
+            val now = System.currentTimeMillis()
+            if (now - lastFlip < 200L) return@setOnClickListener
+            lastFlip = now
+            if (!spaceSelected.remove(key)) spaceSelected.add(key)
+            paint()
+            updateSpaceCleanBtn()
+        }
         return row
     }
 
+    /** v9.9.42：更新「清理所選」按鈕上的已選數目。 */
+    private fun updateSpaceCleanBtn() {
+        val n = spaceSelected.size
+        spaceBtnClean?.text = if (n > 0) "清理所選（$n）" else "清理所選"
+    }
+
+    /** v9.9.42：核對勾選項目、彈確認框，確認後交背景執行緒刪除再自動重掃。 */
+    private fun confirmSpaceClean() {
+        val rep = spaceReport
+        if (rep == null) { toast("尚未完成掃描"); return }
+        val files = ArrayList<File>()
+        val dirs = ArrayList<File>()
+        var reclaim = 0L
+        val lines = ArrayList<String>()
+        val rootPrefix = rep.root.trimEnd('/') + "/"
+        fun rel(p: String): String = if (p.startsWith(rootPrefix)) p.substring(rootPrefix.length) else p
+        fun addFile(f: File, size: Long) {
+            if (!files.contains(f)) { files.add(f); reclaim += size }
+        }
+        if (spaceSelected.isNotEmpty()) {
+            for (it in rep.big) {
+                if (!spaceSelected.contains("B:" + it.path)) continue
+                val f = File(it.path)
+                if (f.exists() && f.isFile) { addFile(f, it.size); lines.add("刪除檔案：${rel(it.path)}（${Ui.readableSize(it.size)}）") }
+            }
+            for (p in rep.emptyDirs) {
+                if (!spaceSelected.contains("E:" + p)) continue
+                val d = File(p)
+                if (d.exists() && d.isDirectory) { if (!dirs.contains(d)) dirs.add(d); lines.add("刪除空資料夾：${rel(p)}") }
+            }
+            for (g in rep.dupGroups) {
+                if (g.isEmpty() || !spaceSelected.contains("D:" + g[0].path)) continue
+                // 保留第一份，其餘重複副本刪走
+                for (k in 1 until g.size) {
+                    val f = File(g[k].path)
+                    if (f.exists() && f.isFile) { addFile(f, g[k].size); lines.add("刪除重複副本：${rel(g[k].path)}（${Ui.readableSize(g[k].size)}）") }
+                }
+            }
+        }
+        if (files.isEmpty() && dirs.isEmpty()) {
+            toast(if (spaceSelected.isEmpty()) "請先勾選要清理的項目" else "所選項目已不存在，請重新掃描")
+            return
+        }
+        val shown = if (lines.size > 6) lines.take(6).joinToString("\n") + "\n…另有 ${lines.size - 6} 項" else lines.joinToString("\n")
+        val msg = "會永久刪除以下 ${files.size + dirs.size} 項，刪除後無法復原：\n\n$shown\n\n合共可釋放約 ${Ui.readableSize(reclaim)}。"
+        appDialog(
+            "清理所選項目",
+            msg,
+            listOf(
+                "清理" to { runSpaceClean(files, dirs) },
+                "取消" to { }
+            ),
+            tall = lines.size > 6
+        )
+    }
+
+    private fun runSpaceClean(files: List<File>, dirs: List<File>) {
+        toast("正在清理…")
+        Thread({
+            var okFiles = 0
+            var okDirs = 0
+            var fail = 0
+            var freed = 0L
+            for (f in files) {
+                try {
+                    val sz = if (f.exists()) f.length() else 0L
+                    if (f.exists() && f.isFile && f.delete()) { okFiles++; freed += sz } else if (f.exists()) fail++
+                } catch (e: Throwable) { fail++ }
+            }
+            for (d in dirs) {
+                try {
+                    val kids = d.listFiles()
+                    if (kids != null && kids.isEmpty() && d.delete()) okDirs++ else if (d.exists()) fail++
+                } catch (e: Throwable) { fail++ }
+            }
+            val msg = "已刪除 $okFiles 個檔案、$okDirs 個空資料夾，釋放 ${Ui.readableSize(freed)}" + (if (fail > 0) "；$fail 項刪除失敗（可能冇權限）" else "")
+            try { InstallLog.add(this, "space", "儲存空間清理：$msg") } catch (ignored: Throwable) { }
+            runOnUiThread {
+                toast(msg)
+                spaceSelected.clear()
+                updateSpaceCleanBtn()
+                if (overlayKind == "space") startSpaceScan()
+            }
+        }, "space-clean").start()
+    }
     private fun renderSpace(rep: SpaceReport) {
         val host = spaceHost ?: return
+        spaceReport = rep
         val prev = currentFocus
         val lost = prev == null || isInside(prev, host) || !prev.isShown
         host.removeAllViews()
@@ -4466,7 +4622,7 @@ class DemoShell : Activity() {
         header("大檔案 Top 20", "只列出 5 MB 以上的檔案")
         if (rep.big.isEmpty()) none("未發現 5 MB 以上的大檔案")
         else for (it in rep.big) {
-            add(spaceRow(it.name, rel(it.path), Ui.readableSize(it.size)), 6f)
+            add(spaceSelectRow("B:" + it.path, it.name, rel(it.path), Ui.readableSize(it.size)), 6f)
         }
 
         // 2) 空資料夾
@@ -4474,7 +4630,7 @@ class DemoShell : Activity() {
         if (rep.emptyDirs.isEmpty()) none("未發現空資料夾")
         else for (p in rep.emptyDirs) {
             val nm = p.substringAfterLast('/')
-            add(spaceRow(nm, rel(p), ""), 6f)
+            add(spaceSelectRow("E:$p", nm, rel(p), ""), 6f)
         }
 
         // 3) 重複安裝包
@@ -4482,8 +4638,9 @@ class DemoShell : Activity() {
         if (rep.dupGroups.isEmpty()) none("未發現重複安裝包")
         else for (g in rep.dupGroups) {
             val lines = g.joinToString("\n") { rel(it.path) }
-            add(spaceRow(g[0].name, lines, Ui.readableSize(g[0].size * (g.size - 1)), g.size.coerceAtMost(4)), 6f)
+            add(spaceSelectRow("D:" + g[0].path, g[0].name, lines, "可省 " + Ui.readableSize(g[0].size * (g.size - 1)), g.size.coerceAtMost(4)), 6f)
         }
+        updateSpaceCleanBtn()
 
         if (lost && firstRow != null) {
             val target = firstRow

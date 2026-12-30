@@ -185,6 +185,14 @@ object En {
         put("再試一次", "Try again")
         put("清單係空", "The list is empty")
         put("重新掃描", "Rescan")
+        put("清理所選", "Clean selected")
+        put("清理所選項目", "Clean selected items")
+        put("尚未完成掃描", "Scan has not finished yet")
+        put("請先勾選要清理的項目", "Tick the items you want to clean first")
+        put("所選項目已不存在，請重新掃描", "The selected items no longer exist — please rescan")
+        put("正在清理…", "Cleaning…")
+        put("正在掃描儲存空間…", "Scanning storage…")
+        put("準備掃描…", "Preparing to scan…")
         put("系統預裝", "Preinstalled")
         put("桌面設定", "Launcher settings")
         put("取消收藏", "Remove favourite")
@@ -433,6 +441,21 @@ object En {
     }
 
     private val FRAG: Array<Array<String>> = arrayOf(
+        arrayOf("已寫入安裝記錄，可於「應用 → 安裝記錄」查看", "written to the install log (Apps → Install log)"),
+        arrayOf(" · 已寫入安裝記錄，可於「應用 → 安裝記錄」查看", " · written to the install log (Apps → Install log)"),
+        arrayOf("儲存空間清理：", "Storage cleanup: "),
+        arrayOf("會永久刪除以下 ", "This permanently deletes the following "),
+        arrayOf(" 項，刪除後無法復原：", " item(s); it cannot be undone:"),
+        arrayOf("合共可釋放約 ", "Frees about "),
+        arrayOf("已刪除 ", "Deleted "),
+        arrayOf(" 個檔案、", " file(s), "),
+        arrayOf(" 個空資料夾，釋放 ", " empty folder(s), freed "),
+        arrayOf(" 項刪除失敗（可能冇權限）", " item(s) could not be deleted (probably no permission)"),
+        arrayOf("刪除檔案：", "Delete file: "),
+        arrayOf("刪除空資料夾：", "Delete empty folder: "),
+        arrayOf("刪除重複副本：", "Delete duplicate copy: "),
+        arrayOf("另有 ", "and "),
+        arrayOf(" 項", " more"),
         arrayOf(" · 合計 ", " · total "),
         arrayOf("（按 OK 揀安裝或刪除）", "(press OK to install or delete)"),
         arrayOf("可升級 · 已裝 ", "Upgrade · installed "),
