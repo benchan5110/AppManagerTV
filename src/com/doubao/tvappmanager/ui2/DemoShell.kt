@@ -1140,6 +1140,9 @@ class DemoShell : Activity() {
     private fun buildApps(): View {
         val wrap = LinearLayout(this)
         wrap.orientation = LinearLayout.VERTICAL
+        // v9.9.41：分頁重建（例如改完每行卡片數／卡片大小）會再入一次 buildApps，
+        // 舊的篩選膠囊一定要清走，否則 filterChips 會累積成 12 個，paintFilters 讀 filterNames[6] 即崩潰。
+        filterChips.clear()
 
         // 第一行：篩選膠囊 + 狀態
         val chips = LinearLayout(this)
@@ -1286,6 +1289,7 @@ class DemoShell : Activity() {
             apps.count { it.disabled }, apps.count { recents.contains(it.pkg) },
             apps.count { favs.contains(it.pkg) })
         for (i in filterChips.indices) {
+            if (i >= filterNames.size || i >= counts.size) break
             val c = filterChips[i]
             c.text = "${filterNames[i]} ${counts[i]}"
             val on = i == filterMode

@@ -12,10 +12,10 @@
 - **本機、零第三方依賴** —— 純 Android Framework、100% Kotlin（零 `.java`），無支援庫、無廣告 SDK、無分析服務，整包約 487 KB。
 - **五套外觀主題、三種語言** —— 極光青／霓虹紫／冰川藍／日落橙／橫幅藍；繁體中文、简体中文、English 即時切換，亦可跟隨系統。
 - **主要功能** —— 應用清單與詳情、批量管理／卸載、APK 管理與匯出備份、儲存空間環圖與空間分析、五類垃圾清理、應用清單 CSV 與設定備份還原、推送中心（掃碼上傳 APK／圖片、手機端管理、手機領取檔案）、桌面管理、設備診斷、內建線上更新。
-- 包名 `com.doubao.tvappmanager`｜v9.9.40（versionCode 68）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
+- 包名 `com.doubao.tvappmanager`｜v9.9.41（versionCode 69）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.40.apk`（約 487 KB），同一頁另有 `AppManagerTV-9.9.40-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.41.apk`（約 487 KB），同一頁另有 `AppManagerTV-9.9.41-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -522,6 +522,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.41** | 修好應用頁「分頁載入失敗 length=6; index=6」：在設定改完「每行卡片數」或「卡片顯示大小」後重建應用頁時，舊的篩選膠囊沒有清走，`filterChips` 累積成 12 個，重畫篩選列讀到 `filterNames[6]` 即時拋出越界例外，整頁變錯誤畫面；現在 `buildApps()` 一開始先清空篩選膠囊，`paintFilters()` 亦加上索引護欄，重建後六個膠囊與應用清單正常顯示。APK 487 KB |
 | **v9.9.40** | 程式碼徹底去 Java：最後 17 個 `.java` 檔（`Shapes`、`Backdrop`、`UiScale`、`IconLoader`、`InstallLog`、`QrView`、`ApkProvider`、`LauncherHub`、`App`、`AppRepository`、`Cleaner`、`InstallReceiver`、`SettingsBackup`、`SafeInstall`、`QrCode`、`Updater`、`PushCenter`）全部改寫成 Kotlin 並刪除原檔，`src` 下再無任何 `.java`（dex 核實無 Java 來源檔）；公開欄位與靜態方法以 `@JvmField`／`@JvmStatic` 保持對外語法不變，功能與畫面零改動；README 語言分界與專案結構同步更新。APK 487 KB |
 | **v9.9.39** | 新增「儲存空間分析」（設定 → 資料 → 儲存空間分析，或「儲存空間」面板底部按鈕）：背景執行緒深入掃描共用空間一次過列出 ① 大檔案 Top 20（≥ 5 MB，按大小排）、② 空資料夾（總數＋最多 40 個路徑）、③ 重複安裝包（先按大小分組、再抽 CRC32 核實內容真係一樣，顯示每組可省空間）；列表行可聚焦（遙控方向鍵逐行捲動），頂部實時顯示已掃描檔案數／總大小／用時，未開「所有檔案存取」時顯示授權提示列（授權返回自動重掃）；只讀唔刪檔，掃描上限 22 萬目錄項防卡死；英文介面同步補翻譯 |
 | **v9.9.38** | 新增第 5 套外觀主題「橫幅藍」（設定 → 主題）：深寶藍漸層底＋右上藍色光暈，卡片常態就係飽和亮藍玻璃橫幅（`#2E90F0 → #1661BF`），聚焦時整塊提亮成 `#5AB2FF → #1F7AD9` 加淺藍白邊，浮層面板同步改藍玻璃，文字改用純白／淺藍階梯；`Theme` 由只換底色＋強調色擴充成可換整套餐具（卡片、聚焦卡、面板、文字色），另四套主題外觀不變；設定頁與主題選擇面板的「套配色」數量改為讀 `Theme.count()`（動態顯示 5 套），英文補「橫幅藍 = Banner Blue」「5 套配色 = 5 palettes」 |
