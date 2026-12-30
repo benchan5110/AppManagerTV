@@ -5,40 +5,14 @@
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![size](https://img.shields.io/badge/APK-487%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
-一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
-一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
-設定備份還原、**手機掃碼把 APK 推上電視**、桌面管理、垃圾清理、設備診斷，
-以及內建線上更新，介面**繁體中文／简体中文／English 可切換**。
+**應用管家 TV（AppManagerTV）** 是一個專為 Android TV／電視盒子而設的本機應用管理工具：一個 APK 看清電視裝了什麼、佔幾多空間、幾時裝、由邊個裝，並可直接管理、備份、清理與更新——全程一隻遙控器操作，不需要 ADB，不需要 root，也不需要電腦。
 
-- **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 487 KB（Kotlin stdlib 由 R8 收窄）
-- **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
-- **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9.40（versionCode 68）｜minSdk 21 / targetSdk 34
-
-> 以下為 v9.9.5 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `DemoShell`）還原，不是實機截圖；實機照片待補。
-
-![主界面](docs/main.jpg)
-
-| 設定（語言、外觀、更新、工具、資料） | 儲存空間總覽 |
-| --- | --- |
-| ![設定](docs/settings.jpg) | ![儲存空間](docs/storage.jpg) |
-
-**推送中心**：電視顯示帶隨機碼的 QR，手機同一個 Wi-Fi 掃一下即開上傳頁，揀 APK 就直接安裝：
-
-![推送中心](docs/push.jpg)
-
-切到 English 的樣子（同一份程式，語言即時切換）：
-
-| English 主界面 | English 設定頁 |
-| --- | --- |
-| ![English main](docs/main_en.jpg) | ![English settings](docs/settings_en.jpg) |
-
-切到简体中文（系统语言是简体就自动用简体，也可以在设定 → 语言手动选）：
-
-| 简体中文主界面 | 简体中文设定页 |
-| --- | --- |
-| ![简体中文主界面](docs/main_cn.jpg) | ![简体中文设定页](docs/settings_cn.jpg) |
-
+- **遙控器優先** —— 由首頁到每個浮層都以 D-pad 設計：方向鍵逐項移動、OK 確認、返回關層、MENU 開設定；數字鍵 1~5 直接切分類。
+- **唔使駁電腦、唔使 ADB** —— 一般 APK 安裝即可；想裝新 APK 又冇 USB？開「推送中心」，電視出 QR，手機同一個 Wi-Fi 掃碼上傳即裝。
+- **本機、零第三方依賴** —— 純 Android Framework、100% Kotlin（零 `.java`），無支援庫、無廣告 SDK、無分析服務，整包約 487 KB。
+- **五套外觀主題、三種語言** —— 極光青／霓虹紫／冰川藍／日落橙／橫幅藍；繁體中文、简体中文、English 即時切換，亦可跟隨系統。
+- **主要功能** —— 應用清單與詳情、批量管理／卸載、APK 管理與匯出備份、儲存空間環圖與空間分析、五類垃圾清理、應用清單 CSV 與設定備份還原、推送中心（掃碼上傳 APK／圖片、手機端管理、手機領取檔案）、桌面管理、設備診斷、內建線上更新。
+- 包名 `com.doubao.tvappmanager`｜v9.9.40（versionCode 68）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
 ## 下載
 
 到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.40.apk`（約 487 KB），同一頁另有 `AppManagerTV-9.9.40-src.zip`（同版原始碼，不含建置產物）。
@@ -68,7 +42,7 @@
 | 匯出 APK | 單個或批次，寫到 `Download/AppBackup`，檔名 `名稱_包名.apk` |
 | 安裝 APK | 「APK 管理」：掃下載夾／USB／備份目錄，標明「新安裝／可升級／同版本／舊版本」；按 OK 可揀安裝或刪除檔案（v9.9.33 加刪除與狀態標籤） |
 | 管理 | 開啟、系統資訊、強制停止、一鍵清背景、權限清單、卸載、收藏 |
-| 外觀 | 四套主題（琥珀金／冰川藍／紫羅蘭／薄荷綠）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 4/5/6 列或自動（預設 5 列）、顯示大小、聚焦動效 |
+| 外觀 | 五套主題（極光青／霓虹紫／冰川藍／日落橙／橫幅藍）、畫面縮放（自動／偏小／標準／偏大／關閉）、每行 4/5/6 列或自動（預設 5 列）、顯示大小、聚焦動效 |
 | 語言 | 跟隨系統／繁體中文／简体中文／English 四選一，選完即時重載介面（v7.0 新增，v9.9.1 加簡體） |
 | 更新 | 查本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交系統安裝；設定頁可看更新暫存大小並一鍵清除（可關自動檢查） |
 | 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼下載連結由電視自己抓、手機頁同步顯示安裝狀態；v9.9.33 加「手機領取檔案」：手機掃碼下載電視匯出的報告／CSV／備份 APK）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（五類逐項勾選，可逐包核對卸載殘留）、設備診斷（可匯出 txt） |
@@ -136,9 +110,7 @@ return base.createConfigurationContext(cfg);   // 在 attachBaseContext，早過
 
 > **v9.9.2**：下載不再只靠 `github.com` 一條線。實測個別寬頻／盒子 DNS 只擋了這一條，查得到新版本但下載永遠失敗；現在會依次試 `github.com` → `api.github.com` 的資產位址 → 兩個 ghproxy 鏡像，同一條線斷了可以續傳，全失敗才報錯並列出每條線的原因。
 
-不用再手動搬 APK 去電視。設定 → 更新 → 開更新面板：
-
-![更新面板](docs/update.jpg)
+不用再手動搬 APK 去電視。開法：設定 → 更新 → 開更新面板。
 
 ### 面板看得到什麼
 
