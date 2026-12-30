@@ -8,8 +8,10 @@ import android.graphics.drawable.StateListDrawable;
 /**
  * 用代碼生形狀，換主題即時生效（XML 資源做不到）。
  *
- * v9.9 統一了「圓角階梯」：卡 22dp、膠囊 22dp（等高）、按鈕 24dp、面板 30dp、小格 18dp。
+ * v9.9 統一了「圓角階梯」：卡 22dp、膠囊 14dp、按鈕 14dp、面板 24dp、小格 12dp。
  * 舊版每個畫面各自寫 14 / 16 / 18 / 20 / 26，視覺上湊不出一個系統，這次一次收乾淨。
+ * v9.9.30：膠囊／按鈕原本用 22～30dp，高度不夠就被夾成「正橢圓」，整塊看起來太圓太腫；
+ * 現在收到 14dp（接近方圓的圓角矩形），只保留卡片與面板的大圓角層級。
  */
 public final class Shapes {
 
@@ -96,63 +98,63 @@ public final class Shapes {
     /** 分類 tab（膠囊）：常態無底，聚焦淡霧 + accent 邊。 */
     public static Drawable tabSelector(Context c, Theme t) {
         return twoState(
-                roundRect(c, 0x00000000, 22f, 0x14FFFFFF, 1f),
-                roundRect(c, tint(t.accent, 0x1F), 22f, t.accent, 2f));
+                roundRect(c, 0x00000000, 14f, 0x14FFFFFF, 1f),
+                roundRect(c, tint(t.accent, 0x1F), 14f, t.accent, 2f));
     }
 
     public static Drawable tabSelected(Context c, Theme t) {
-        return roundRect(c, tint(t.accent, 0x26), 22f, tint(t.accent, 0x8C), 1.5f);
+        return roundRect(c, tint(t.accent, 0x26), 14f, tint(t.accent, 0x8C), 1.5f);
     }
 
     public static Drawable chipSelector(Context c, Theme t) {
         return twoState(
-                roundRect(c, 0x14FFFFFF, 16f, 0x00000000, 0f),
-                roundRect(c, tint(t.accent, 0x26), 16f, t.accent, 2f));
+                roundRect(c, 0x14FFFFFF, 12f, 0x00000000, 0f),
+                roundRect(c, tint(t.accent, 0x26), 12f, t.accent, 2f));
     }
 
     public static Drawable chipSelected(Context c, Theme t) {
-        return roundRect(c, tint(t.accent, 0x28), 16f, tint(t.accent, 0x80), 1.5f);
+        return roundRect(c, tint(t.accent, 0x28), 12f, tint(t.accent, 0x80), 1.5f);
     }
 
     /** 一般按鈕：常態玻璃膠囊，聚焦整塊填強調色（文字轉深色）。 */
     public static Drawable buttonSelector(Context c, Theme t) {
         return twoState(
-                vertical(c, 0x1FFFFFFF, 0x0FFFFFFF, 24f, 0x1FFFFFFF, 1f),
-                roundRect(c, t.accent, 24f, 0x00000000, 0f));
+                vertical(c, 0x1FFFFFFF, 0x0FFFFFFF, 14f, 0x1FFFFFFF, 1f),
+                roundRect(c, t.accent, 14f, 0x00000000, 0f));
     }
 
     public static Drawable dangerButtonSelector(Context c, Theme t) {
         int soft = tint(t.dangerTint, 0x22);
         return twoState(
-                vertical(c, soft, tint(t.dangerTint, 0x10), 24f, tint(t.dangerTint, 0x66), 1f),
-                roundRect(c, t.dangerTint, 24f, 0x00000000, 0f));
+                vertical(c, soft, tint(t.dangerTint, 0x10), 14f, tint(t.dangerTint, 0x66), 1f),
+                roundRect(c, t.dangerTint, 14f, 0x00000000, 0f));
     }
 
     public static Drawable panelBg(Context c, Theme t) {
-        return vertical(c, t.panelTop, t.panelBottom, 30f, t.knobs, 1f);
+        return vertical(c, t.panelTop, t.panelBottom, 24f, t.knobs, 1f);
     }
 
     /** 搜尋／設定層的內層卡（比面板更淡）。 */
     public static Drawable innerCard(Context c, Theme t) {
-        return vertical(c, 0x1AFFFFFF, 0x08FFFFFF, 24f, 0x0FFFFFFF, 1f);
+        return vertical(c, 0x1AFFFFFF, 0x08FFFFFF, 18f, 0x0FFFFFFF, 1f);
     }
 
     public static Drawable statCell(Context c, Theme t) {
-        return vertical(c, 0x1AFFFFFF, 0x0CFFFFFF, 18f, 0x0FFFFFFF, 1f);
+        return vertical(c, 0x1AFFFFFF, 0x0CFFFFFF, 14f, 0x0FFFFFFF, 1f);
     }
 
     public static Drawable searchBox(Context c, Theme t) {
-        return vertical(c, 0x26FFFFFF, 0x14FFFFFF, 23f, tint(t.accent, 0xB3), 2f);
+        return vertical(c, 0x26FFFFFF, 0x14FFFFFF, 14f, tint(t.accent, 0xB3), 2f);
     }
 
     /** 底部多選浮島。 */
     public static Drawable floatBar(Context c, Theme t) {
-        return vertical(c, 0xF51E2229, 0xFB0B0D12, 30f, t.knobs, 1f);
+        return vertical(c, 0xF51E2229, 0xFB0B0D12, 20f, t.knobs, 1f);
     }
 
     /** 左上角品牌標記的底：圓角方塊 + 強調色薄霧 + 一圈細邊。 */
     public static Drawable logoChip(Context c, Theme t) {
-        return vertical(c, tint(t.accent, 0x38), tint(t.accent, 0x10), 18f, tint(t.accent, 0x66), 1.5f);
+        return vertical(c, tint(t.accent, 0x38), tint(t.accent, 0x10), 14f, tint(t.accent, 0x66), 1.5f);
     }
 
     /** 標題列底下的極細分隔線（中間亮、兩端淡出）。 */

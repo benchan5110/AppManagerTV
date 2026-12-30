@@ -477,7 +477,7 @@ class DemoShell : Activity() {
     private fun button(text: String, size: Float = 21f, primary: Boolean = false): TextView {
         val b = label(text, size, if (primary) t.onAccent else t.textPrimary, true)
         b.gravity = Gravity.CENTER
-        b.setBackgroundDrawable(if (primary) Shapes.roundRect(this, t.accent, 24f, 0, 0f)
+        b.setBackgroundDrawable(if (primary) Shapes.roundRect(this, t.accent, 14f, 0, 0f)
         else Shapes.buttonSelector(this, t))
         focusFocus(b, 1.04f, false)
         return b
@@ -623,8 +623,8 @@ class DemoShell : Activity() {
             v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).setDuration(110).start()
             if (tabIndex != index) {
                 (v as TextView).setBackgroundDrawable(
-                    if (has) Shapes.roundRect(this, tint(t.accent, 0x26), 30f, t.accent, 2f)
-                    else Shapes.roundRect(this, 0x0FFFFFFF, 30f, 0x1FFFFFFF, 1f)
+                    if (has) Shapes.roundRect(this, tint(t.accent, 0x26), 14f, t.accent, 2f)
+                    else Shapes.roundRect(this, 0x0FFFFFFF, 14f, 0x1FFFFFFF, 1f)
                 )
             }
         }
@@ -637,8 +637,8 @@ class DemoShell : Activity() {
             val on = i == tabIndex
             p.setTextColor(if (on) t.onAccent else t.textSecondary)
             p.setBackgroundDrawable(
-                if (on) Shapes.roundRect(this, t.accent, 30f, 0, 0f)
-                else Shapes.roundRect(this, 0x0FFFFFFF, 30f, 0x1FFFFFFF, 1f)
+                if (on) Shapes.roundRect(this, t.accent, 14f, 0, 0f)
+                else Shapes.roundRect(this, 0x0FFFFFFF, 14f, 0x1FFFFFFF, 1f)
             )
         }
     }
@@ -1175,7 +1175,7 @@ class DemoShell : Activity() {
             val on = i == filterMode
             c.setTextColor(if (on) t.onAccent else t.textSecondary)
             c.setBackgroundDrawable(
-                if (on) Shapes.roundRect(this, t.accent, 24f, 0, 0f) else Shapes.chipSelector(this, t)
+                if (on) Shapes.roundRect(this, t.accent, 12f, 0, 0f) else Shapes.chipSelector(this, t)
             )
         }
     }
