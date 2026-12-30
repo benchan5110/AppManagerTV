@@ -41,7 +41,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.29.apk`（約 465 KB），同一頁另有 `AppManagerTV-9.9.29-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.31.apk`（約 465 KB），同一頁另有 `AppManagerTV-9.9.31-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
