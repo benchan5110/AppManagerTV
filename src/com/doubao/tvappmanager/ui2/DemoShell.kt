@@ -203,6 +203,11 @@ class DemoShell : Activity() {
 
     /** v9.9.37：圖層內最後一個有焦點的控件；焦點跌咗出圖層時用佢拉返入去。 */
     private var overlayLastFocus: View? = null
+    // v9.9.53：搜尋螢幕鍵盤自家選取模型（dispatchKeyEvent 直接操控，唔靠系統焦點）
+    private var searchRows: ArrayList<ArrayList<TextView>> = ArrayList()
+    private var searchRuns: ArrayList<ArrayList<() -> Unit>> = ArrayList()
+    private var searchRow = 0
+    private var searchCol = 0
 
     private var updBusy = false
     private var updCancel = false
@@ -362,6 +367,22 @@ class DemoShell : Activity() {
      *   3. 確定鍵完全冇人處理 → 直接對焦點控件 performClick（個別 ROM 唔會自動轉 click）。
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // v9.9.53：搜尋圖層的螢幕鍵盤完全由這裡接管（方向鍵移動選取格、確定鍵直接輸入）。
+        // 唔理系統焦點喺邊，亦唔等 ROM 把 OK 轉成 click，避免圖層內按鍵失靈。
+        if (dialogLayer == null && overlayKind == "search" && overlay != null && overlay!!.visibility == View.VISIBLE) {
+            val kk = event.keyCode
+            val nav = kk == android.view.KeyEvent.KEYCODE_DPAD_UP || kk == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+                kk == android.view.KeyEvent.KEYCODE_DPAD_LEFT || kk == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
+                kk == android.view.KeyEvent.KEYCODE_DPAD_CENTER || kk == android.view.KeyEvent.KEYCODE_ENTER ||
+                kk == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || kk == android.view.KeyEvent.KEYCODE_BUTTON_A ||
+                kk == android.view.KeyEvent.KEYCODE_BUTTON_1
+            if (nav) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                    try { searchKey(kk) } catch (e: Throwable) { toast("鍵盤出錯：${e.message ?: e.javaClass.simpleName}") }
+                }
+                return true
+            }
+        }
         // v9.9.37：對話框／圖層開住時，焦點必須留喺佢裡面。
         // 之前只在 super 處理完「冇人接」先自救；若果背景控件自己接咗個鍵（例如應用磁貼自己接確定鍵），
         // super 直接回 true，自救永遠唔會行，結果圖層每一粒掣都好似「㩒唔到」。這裡喺派鍵之前先拉返焦點。
@@ -437,6 +458,56 @@ class DemoShell : Activity() {
             p = p.parent as? View
         }
         return false
+    }
+    /** v9.9.53：重畫搜尋鍵盤的選取格（自己畫焦點，唔靠系統 state_focused）。 */
+    private fun searchPaint() {
+        for ((r, row) in searchRows.withIndex()) {
+            for ((c, v) in row.withIndex()) {
+                val on = r == searchRow && c == searchCol
+                v.setBackgroundDrawable(
+                    if (on) Shapes.roundRect(this, t.accent, 14f, 0, 0f)
+                    else Shapes.roundRect(this, 0x1FFFFFFF, 14f, 0x1FFFFFFF, 1f)
+                )
+                v.setTextColor(if (on) t.onAccent else t.textPrimary)
+                v.scaleX = if (on) 1.06f else 1f
+                v.scaleY = if (on) 1.06f else 1f
+            }
+        }
+    }
+
+    /** v9.9.53：搜尋鍵盤方向鍵移動＋確定鍵執行；回傳 true 表示已處理。 */
+    private fun searchKey(k: Int): Boolean {
+        if (searchRows.isEmpty()) return false
+        when (k) {
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                if (searchRow > 0) searchRow--
+                val len = searchRows[searchRow].size
+                if (searchCol >= len) searchCol = len - 1
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (searchRow < searchRows.size - 1) searchRow++
+                val len = searchRows[searchRow].size
+                if (searchCol >= len) searchCol = len - 1
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (searchCol > 0) searchCol--
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (searchCol < searchRows[searchRow].size - 1) searchCol++
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_BUTTON_A,
+            android.view.KeyEvent.KEYCODE_BUTTON_1 -> {
+                val run = searchRuns.getOrNull(searchRow)?.getOrNull(searchCol)
+                if (run != null) run()
+                return true
+            }
+            else -> return false
+        }
+        searchPaint()
+        return true
     }
 
     private var lastKeyFixAt = 0L
@@ -1467,8 +1538,7 @@ class DemoShell : Activity() {
         input.setBackgroundDrawable(Shapes.searchBox(this, t))
         input.setPadding(s(18f), s(10f), s(18f), s(10f))
         input.setText(query)
-        // v9.9.52：EditText 會食掉方向鍵（焦點一入去就出唔返），電視遙控用唔到螢幕鍵盤
-        // 所以輸入框只負責顯示，唔入焦點鏈；改由下面螢幕鍵盤逐鍵輸入
+        // v9.9.52：EditText 會食掉方向鍵，所以輸入框只負責顯示，唔入焦點鏈
         input.isFocusable = false
         input.isFocusableInTouchMode = false
         input.isCursorVisible = false
@@ -1477,100 +1547,82 @@ class DemoShell : Activity() {
         val result = label(if (query.isEmpty()) "打到一半就即時篩選" else "關鍵字：$query", 16f, t.textDim)
         card.addView(result, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
 
-        // v9.9.46：遙控器友善螢幕鍵盤（唔使靠系統輸入法；D-pad 逐格揀、確定鍵輸入即時篩選）
-        // v9.9.52：每粒鍵明確指定 ID 同上下走訪，避免個別 ROM 幾何搜尋搵唔到下一行／跳咗去後面按鈕
+        // v9.9.53：唔再靠系統焦點／預設 click 轉換。整塊螢幕鍵盤由 dispatchKeyEvent 自己接管：
+        // 方向鍵移動自家選取格、確定鍵直接執行。個別電視圖層內焦點入唔到或者 OK 唔會變 click 都照樣用得。
         val kbHost = LinearLayout(this)
         kbHost.orientation = LinearLayout.VERTICAL
-        val keyRows = ArrayList<List<View>>()
-        fun kbRow(keys: String) {
+        val rowViews = ArrayList<ArrayList<TextView>>()
+        val rowRuns = ArrayList<ArrayList<() -> Unit>>()
+
+        fun addRow(items: List<Pair<String, () -> Unit>>, weights: FloatArray?, h: Float, top: Float) {
             val r = LinearLayout(this)
             r.orientation = LinearLayout.HORIZONTAL
-            val rowViews = ArrayList<View>()
-            for ((ki, ch) in keys.withIndex()) {
-                val b = button(ch.toString(), 17f)
-                b.id = View.generateViewId()
+            val vs = ArrayList<TextView>()
+            val rs = ArrayList<() -> Unit>()
+            for ((i, it) in items.withIndex()) {
+                val b = label(it.first, 17f, t.textPrimary, true)
+                b.gravity = Gravity.CENTER
                 b.setPadding(0, 0, 0, 0)
+                b.isFocusable = false
+                b.isClickable = true
+                val run = it.second
                 b.setOnClickListener {
-                    act("鍵盤") {
-                        input.text.append(ch.lowercaseChar())
-                        input.setSelection(input.text.length)
-                    }
+                    try { run() } catch (e: Throwable) { toast("鍵盤出錯：${e.message ?: e.javaClass.simpleName}") }
                 }
-                r.addView(b, LinearLayout.LayoutParams(0, s(42f), 1f).apply { if (ki > 0) leftMargin = s(5f) })
-                rowViews.add(b)
+                r.addView(b, LinearLayout.LayoutParams(0, s(h), if (weights != null) weights[i] else 1f).apply {
+                    if (i > 0) leftMargin = s(5f)
+                })
+                vs.add(b)
+                rs.add(run)
             }
-            keyRows.add(rowViews)
-            kbHost.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { topMargin = s(5f) })
+            rowViews.add(vs)
+            rowRuns.add(rs)
+            kbHost.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, s(h)).apply { topMargin = s(top) })
         }
-        kbRow("1234567890")
-        kbRow("QWERTYUIOP")
-        kbRow("ASDFGHJKL")
-        kbRow("ZXCVBNM")
-        val spRow = LinearLayout(this)
-        spRow.orientation = LinearLayout.HORIZONTAL
-        val bSpace = button("空白", 17f)
-        bSpace.id = View.generateViewId()
-        bSpace.setOnClickListener { act("鍵盤") { input.text.append(' '); input.setSelection(input.text.length) } }
-        val bDel = button("退格", 17f)
-        bDel.id = View.generateViewId()
-        bDel.setOnClickListener {
+
+        fun typeChar(ch: Char) {
+            act("鍵盤") {
+                input.text.append(ch)
+                input.setSelection(input.text.length)
+            }
+        }
+
+        for (line in listOf("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")) {
+            val items = ArrayList<Pair<String, () -> Unit>>()
+            for (ch in line) items.add(ch.toString() to { typeChar(ch.lowercaseChar()) })
+            addRow(items, null, 42f, 5f)
+        }
+        val spItems = ArrayList<Pair<String, () -> Unit>>()
+        spItems.add("空白" to { typeChar(' ') })
+        spItems.add("退格" to {
             act("鍵盤") {
                 val t0 = input.text
                 if (t0.isNotEmpty()) t0.delete(t0.length - 1, t0.length)
             }
-        }
-        val bClr = button("清空", 17f)
-        bClr.id = View.generateViewId()
-        bClr.setOnClickListener { act("鍵盤") { input.setText("") } }
-        spRow.addView(bSpace, LinearLayout.LayoutParams(0, s(42f), 2f))
-        spRow.addView(bDel, LinearLayout.LayoutParams(0, s(42f), 1f).apply { leftMargin = s(5f) })
-        spRow.addView(bClr, LinearLayout.LayoutParams(0, s(42f), 1f).apply { leftMargin = s(5f) })
-        keyRows.add(arrayListOf(bSpace, bDel, bClr))
-        for ((r, rowViews) in keyRows.withIndex()) {
-            for ((c, v) in rowViews.withIndex()) {
-                if (r > 0) {
-                    val upRow = keyRows[r - 1]
-                    v.nextFocusUpId = upRow[Math.min(c, upRow.size - 1)].id
-                }
-                if (r < keyRows.size - 1) {
-                    val dnRow = keyRows[r + 1]
-                    v.nextFocusDownId = dnRow[Math.min(c, dnRow.size - 1)].id
-                }
-                if (c < rowViews.size - 1) v.nextFocusRightId = rowViews[c + 1].id
-                if (c > 0) v.nextFocusLeftId = rowViews[c - 1].id
-            }
-        }
-        val firstKey: View = keyRows[0][0]
-        kbHost.addView(spRow, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { topMargin = s(5f) })
-        card.addView(kbHost, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
+        })
+        spItems.add("清空" to { act("鍵盤") { input.setText("") } })
+        addRow(spItems, floatArrayOf(2f, 1f, 1f), 42f, 5f)
 
-
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        val ok = button("套用", 19f, true)
-        ok.setOnClickListener {
+        val okItems = ArrayList<Pair<String, () -> Unit>>()
+        okItems.add("套用" to {
             act("搜尋") {
                 query = input.text.toString().trim()
                 dismissOverlayOnly()
                 applyFilter()
                 toast(if (query.isEmpty()) "已清除搜尋" else "篩選：$query")
             }
-        }
-        val clear = button("清除", 19f)
-        clear.setOnClickListener {
+        })
+        okItems.add("清除" to {
             act("清除搜尋") {
                 query = ""
                 input.setText("")
                 result.text = "打到一半就即時篩選"
                 applyFilter()
             }
-        }
-        val cancel = button("取消", 19f)
-        cancel.setOnClickListener { act("取消搜尋") { dismissOverlayOnly() } }
-        row.addView(ok, LinearLayout.LayoutParams(0, s(48f), 1f))
-        row.addView(clear, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
-        row.addView(cancel, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
-        card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(18f) })
+        })
+        okItems.add("取消" to { act("取消搜尋") { dismissOverlayOnly() } })
+        addRow(okItems, null, 48f, 18f)
+        card.addView(kbHost, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
 
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
@@ -1581,11 +1633,14 @@ class DemoShell : Activity() {
             override fun afterTextChanged(s: Editable?) { }
         })
 
-        // v9.9.52：焦點直接放喺第一粒鍵「1」，唔再交畀輸入框
+        searchRows = rowViews
+        searchRuns = rowRuns
+        searchRow = 0
+        searchCol = 0
         showLayer(box, "search")
-        firstKey.post { if (overlay === box) firstKey.requestFocus() }
+        searchPaint()
+        box.post { if (overlay === box) searchPaint() }
     }
-
     /** v9.9.32：建立一格磁貼（左圖示、右名稱＋分類副標）。 */
     private fun makeTile(position: Int, e: AppEntry): View {
         val on = selected.contains(e.pkg)
@@ -3682,6 +3737,10 @@ class DemoShell : Activity() {
         val ov = overlay ?: return
         root.removeView(ov)
         overlay = null
+        if (overlayKind == "search") {
+            searchRows.clear()
+            searchRuns.clear()
+        }
         overlayKind = ""
         overlayLastFocus = null
         spaceHost = null
