@@ -3,7 +3,7 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-473%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-463%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 一個給 Android TV / 電視盒子用的**應用管理器**：看得到裝了什麼、多大、幾時裝、由邊個裝，
 一鍵匯出 APK、強制停止、卸載、裝新 APK，仲有儲存空間環圖、進階應用資訊、清單出 CSV、
@@ -13,7 +13,7 @@
 - **純 Android Framework，零第三方 App 依賴** —— 不用支援庫、不用廣告 SDK，整包 472 KB（Kotlin stdlib 由 R8 收窄）
 - **遙控器優先** —— 全 D-pad 可操作，數字鍵 1~5 切分類，MENU 開設定
 - **不需要 ADB、不需要 root** —— 一般 APK，檔案管理器點一下就裝；裝 APK 也不再需要用 USB 抄檔案
-- 包名 `com.doubao.tvappmanager`｜v9.9.26（versionCode 54）｜minSdk 21 / targetSdk 34
+- 包名 `com.doubao.tvappmanager`｜v9.9.27（versionCode 55）｜minSdk 21 / targetSdk 34
 
 > 以下為 v9.9.5 介面示意圖：色值、圓角、圖示尺寸、欄數全部照程式碼（`Theme` / `Shapes` / `AppAdapter`）還原，不是實機截圖；實機照片待補。
 
@@ -41,7 +41,7 @@
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.26.apk`（約 473 KB），同一頁另有 `AppManagerTV-9.9.26-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.27.apk`（約 463 KB），同一頁另有 `AppManagerTV-9.9.27-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，唔使 USB 唔使 ADB。
@@ -540,6 +540,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）走 `Local
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.27** | 修應用頁遙控「拉唔落」：磁貼自行聚焦時 GridView 唔會跟住捲動，焦點落到畫面外的行就只動焦點唔動畫面；現在聚焦即把該格捲入視窗（含上下留 10dp），並且由篩選列／工具列按向下鍵直接交焦點給清單第一格，唔再卡喺同一列。APK 463 KB |
 | **v9.9.26** | 清理頁「垃圾掃描」五類全部重做：上傳殘留改掃 `externalFilesDir/apk`（之前只掃 `cache/push`，所以永遠 0 B）、縮圖補上 Pictures／Movies、安裝包與外部暫存不再重複計算、快取說明開頭不再多一個分隔符；卸載殘留改逐包向系統核對（只認明確「查無此包」，避免誤刪在用 App 的資料）、刪除前加二次確認；重掃保留已勾選、舊掃描結果不再覆蓋新結果；權限不足時明確寫「需開啟「所有檔案存取」權限方可掃描」。應用頁沿用 5 列疏朗橫卡。APK 473 KB |
 | **v9.9.25** | 應用頁改成疏朗橫卡排法：預設 5 列（可選 4／5／6 列），左圖示 + 右名稱／分類副標，卡片 96dp 高、格子間距橫 16dp 縱 14dp；收藏星移到卡片右端，勾選用畫出的方塊。APK 472 KB |
 | **v9.9.24** | 修清理頁「五類全部失效」：五類掃描改為逐類獨立計算（一類出錯不再拖累其餘四類）、勾選改用形狀方塊並支援 OK／Enter 雙通道、掃描診斷寫入安裝記錄；文案改專業書面語（暫無可清理項目等）。APK 472 KB |

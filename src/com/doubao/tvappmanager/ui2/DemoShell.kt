@@ -873,8 +873,7 @@ class DemoShell : Activity() {
     }
 
     /** 橫向卡片：左圖示、右名稱＋副標，逐級放大留白。 */
-    private fun cardH(): Float = when (prefInt("card_size", 1)) {
-        0 -> 82f
+    private fun cardH(): Float = when (prefInt("card_size", 1)) {        0 -> 82f
         2 -> 112f
         else -> 96f
     }
@@ -883,6 +882,51 @@ class DemoShell : Activity() {
         0 -> 44f
         2 -> 66f
         else -> 58f
+    }
+
+    /**
+     * v9.9.27：把已聚焦的磁貼捲入清單可視範圍。
+     *
+     * GridView／ListView 自己唔會跟「子項聚焦」捲動（ScrollView 會），因為佢哋只認自己嘅選中格。
+     * 本頁磁貼自行聚焦，所以焦點去到底部以外的行時畫面唔動，遙控就好似拉唔落。
+     * 這裡直接用視窗座標比對：格子上緣超出頂部就向上捲，下緣超出底部就向下捲。
+     */
+    private fun revealTile(v: View?) {
+        val g = appGrid ?: return
+        if (v == null) return
+        g.post {
+            if (v !== g.focusedChild) return@post
+            if (g.childCount <= 0 || g.height <= 0 || v.height <= 0) return@post
+            if (v.height >= g.height) return@post
+            val pad = s(10f).toInt()
+            val top = v.top
+            val bottom = v.bottom
+            val dy = when {
+                top < pad -> top - pad
+                bottom > g.height - pad -> bottom - (g.height - pad)
+                else -> 0
+            }
+            if (dy != 0 && g.canScrollVertically(dy)) g.smoothScrollBy(dy, 120)
+        }
+    }
+
+    /**
+     * v9.9.27：篩選列／工具列按「向下」時，直接把焦點交給應用清單第一格。
+     *
+     * 個別電視 ROM 由按鈕向下搜尋焦點時，會停留喺同一列或者跳去其他按鈕，令遙控好似「拉唔落」。
+     * 按鈕本身唔處理 DPAD_DOWN，事件會浮上容器，這裡一次過接住；清單為空就交返系統處理。
+     */
+    private fun downToGrid(row: ViewGroup?) {
+        if (row == null) return
+        row.setOnKeyListener { _, keyCode, ev ->
+            if (ev.action == android.view.KeyEvent.ACTION_DOWN &&
+                keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            ) {
+                val g = appGrid
+                val first = g?.getChildAt(0)
+                if (first != null && first.requestFocus()) true else false
+            } else false
+        }
     }
 
     private fun buildApps(): View {
@@ -916,6 +960,7 @@ class DemoShell : Activity() {
         val bReload = button("重讀", 16f)
         bReload.setOnClickListener { act("重讀清單") { loadApps(); toast("重新讀取應用清單…") } }
         chipRow.addView(bReload, LinearLayout.LayoutParams(s(86f), s(38f)).apply { leftMargin = s(10f) })
+        downToGrid(chipRow)
         wrap.addView(chipRow, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)))
 
         wrap.addView(vSpace(10f))
@@ -953,6 +998,7 @@ class DemoShell : Activity() {
         tools.addView(bLog, LinearLayout.LayoutParams(s(132f), s(40f)).apply { leftMargin = s(8f) })
 
         tools.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        downToGrid(tools)
         wrap.addView(tools, LinearLayout.LayoutParams(MATCH_PARENT, s(40f)))
 
         // 多選工具列（平常隱藏）
@@ -1194,6 +1240,12 @@ class DemoShell : Activity() {
             tile.layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, s(cardH()))
             tile.isFocusable = true
             tile.setOnFocusChangeListener { v, has ->
+                if (has) {
+                    // v9.9.27：GridView 只會在自己「選中某一格」時才自動捲動；本頁為免中央鍵失效，
+                    // 磁貼係各自聚焦、清單本身唔揀格，所以焦點落到畫面外嗰行時清單唔會跟住捲，
+                    // 遙控就好似「拉唔落、揀唔到下面嘅應用」。這裡在聚焦時主動把該格捲入可視範圍。
+                    revealTile(v)
+                }
                 if (prefBool("anim", true)) {
                     v.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
                         .setDuration(100).start()
