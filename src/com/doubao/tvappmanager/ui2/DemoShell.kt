@@ -496,7 +496,43 @@ class DemoShell : Activity() {
         } catch (ignored: Throwable) { }
     }
 
+    private fun prefLong(key: String, def: Long): Long = try {
+        getSharedPreferences("appmgr", MODE_PRIVATE).getLong(key, def)
+    } catch (ignored: Throwable) { def }
+
+    /** v9.9.51：累積清理統計（freed_total 位元組、freed_count 次數），畀「設定 → 工具 → 清理統計」顯示。 */
+    private fun addFreedStat(bytes: Long) {
+        if (bytes <= 0) return
+        try {
+            val sp = getSharedPreferences("appmgr", MODE_PRIVATE)
+            sp.edit()
+                .putLong("freed_total", sp.getLong("freed_total", 0L) + bytes)
+                .putInt("freed_count", sp.getInt("freed_count", 0) + 1)
+                .apply()
+        } catch (ignored: Throwable) { }
+    }
+
+    private fun freedTotal(): Long = prefLong("freed_total", 0L)
+
+    private fun freedCount(): Int = prefInt("freed_count", 0)
+
+    private fun showCleanStats() {
+        val en = isEnglish()
+        val total = freedTotal()
+        val cnt = freedCount()
+        if (cnt <= 0) {
+            showInfoPanel(if (en) "Cleanup statistics" else "清理統計",
+                if (en) "No cleanup has been recorded yet.\nFreed space from 垃圾清理 and storage analysis cleanup will be counted here."
+                else "尚未有清理記錄。\n日後在「垃圾清理」或「儲存空間分析」清理所選項目，都會累計到這裡。")
+        } else {
+            showInfoPanel(if (en) "Cleanup statistics" else "清理統計",
+                if (en) "Total freed: ${Ui.readableSize(total)}\nCleanups: $cnt\n\nCounts every cleanup in 垃圾清理 and storage analysis cleanup; reset is not included, uninstalling the app clears it."
+                else "累計已釋放：${Ui.readableSize(total)}\n清理次數：$cnt 次\n\n包括「垃圾清理」與「儲存空間分析 → 清理所選」；記錄存在本機，卸載應用會一併清除。")
+        }
+    }
+
     /** 介面語言：pref 0 繁體、1 簡體、2 English、3 跟隨系統；實際用 langIndex（0/1/2）。 */
+
     private var langPref = 0
     private var langIndex = 0
 
@@ -2984,11 +3020,14 @@ class DemoShell : Activity() {
             }
             val f = freed
             val bad = failed
+            addFreedStat(f)
+            val totalNote = if (isEnglish()) " · total freed ${Ui.readableSize(freedTotal())}" else " · 累計已釋放 ${Ui.readableSize(freedTotal())}"
             runOnUiThread {
                 toast(
-                    if (f + 64L * 1024L < want) "已清理 ${Ui.readableSize(f)}，部分項目無法刪除（請開啟「所有檔案存取」後重試）"
-                    else "已清理 ${Ui.readableSize(f)}"
+                    (if (f + 64L * 1024L < want) "已清理 ${Ui.readableSize(f)}，部分項目無法刪除（請開啟「所有檔案存取」後重試）"
+                    else "已清理 ${Ui.readableSize(f)}") + totalNote
                 )
+
                 try {
                     InstallLog.add(this, "clean", "清理完成：釋放 ${Ui.readableSize(f)}，刪唔到 $bad 項")
                 } catch (ignored: Throwable) { }
@@ -3858,6 +3897,10 @@ class DemoShell : Activity() {
         val tools = g("工具", "診斷、自檢與說明")
         add(tools, "設備診斷", "系統 / 記憶體 / 網絡", "可匯出報告", { showDeviceInfo() })
         add(tools, "功能自檢", selfCheckSummary(selfCheckFail), "逐項測接口", { selfCheck() })
+        add(tools, "清理統計",
+            (if (isEnglish()) "Freed ${Ui.readableSize(freedTotal())}" else "累計釋放 ${Ui.readableSize(freedTotal())}"),
+            (if (isEnglish()) "${freedCount()} cleanups" else "${freedCount()} 次清理"),
+            { showCleanStats() })
         add(tools, "問題回報", "崩潰與安裝日誌", "出錯時睇這裡", { showProblemReport() })
         add(tools, "使用說明", "操作要點", "方向鍵／確定鍵", { showHelp() })
 
@@ -4743,7 +4786,9 @@ class DemoShell : Activity() {
                     if (kids != null && kids.isEmpty() && d.delete()) { okDirs++; gone.add(d.absolutePath) } else if (d.exists()) fail++
                 } catch (e: Throwable) { fail++ }
             }
-            val msg = "已刪除 $okFiles 個檔案、$okDirs 個空資料夾，釋放 ${Ui.readableSize(freed)}" + (if (fail > 0) "；$fail 項刪除失敗（可能冇權限）" else "")
+            addFreedStat(freed)
+            val spaceTotalNote = if (isEnglish()) " · total freed ${Ui.readableSize(freedTotal())}" else " · 累計已釋放 ${Ui.readableSize(freedTotal())}"
+            val msg = "已刪除 $okFiles 個檔案、$okDirs 個空資料夾，釋放 ${Ui.readableSize(freed)}" + (if (fail > 0) "；$fail 項刪除失敗（可能冇權限）" else "") + spaceTotalNote
             try { InstallLog.add(this, "space", "儲存空間清理：$msg") } catch (ignored: Throwable) { }
             runOnUiThread {
                 toast(msg)
