@@ -1386,6 +1386,13 @@ class DemoShell : Activity() {
     private fun selText(n: Int): String =
         if (isEnglish()) "Selected $n" else "已選 $n 個"
 
+    /** v9.9.44：自檢結果摘要（英文介面直接組英文句，免得片段表拼出「more要注意」）。 */
+    private fun selfCheckSummary(fail: Int): String = when {
+        fail < 0 -> if (isEnglish()) "Run check" else "執行檢查"
+        fail == 0 -> if (isEnglish()) "All passed" else "全部通過"
+        else -> if (isEnglish()) "$fail item(s) to review" else "$fail 項要注意"
+    }
+
     private fun updateSelectInfo() {
         tvSelectInfo?.text = selText(selected.size)
     }
@@ -1899,7 +1906,8 @@ class DemoShell : Activity() {
         card.setPadding(s(28f), s(22f), s(28f), s(22f))
         card.addView(label("應用大小排行", 24f, t.textPrimary, true))
         card.addView(vSpace(4f))
-        card.addView(label("依 APK 實際佔用排序，前 15 名 · 合計 ${Ui.readableSize(total)}", 15f, t.textDim))
+        val sizeHint = if (isEnglish()) "Sorted by real APK usage, top 15 · total ${Ui.readableSize(total)}" else "依 APK 實際佔用排序，前 15 名 · 合計 ${Ui.readableSize(total)}"
+        card.addView(label(sizeHint, 15f, t.textDim))
         card.addView(vSpace(12f))
 
         val bars = LinearLayout(this)
@@ -2000,7 +2008,8 @@ class DemoShell : Activity() {
                     if (n > 0) ok++ else fail++
                 } catch (ignored: Throwable) { fail++ }
             }
-            val msg = "備份完成：成功 $ok · 失敗 $fail · ${Ui.readableSize(bytes)}\n位置：Downloads/AppManagerTV/backup"
+            val msg = if (isEnglish()) "Backup done: $ok ok · $fail failed · ${Ui.readableSize(bytes)}\nLocation: Downloads/AppManagerTV/backup"
+            else "備份完成：成功 $ok · 失敗 $fail · ${Ui.readableSize(bytes)}\n位置：Downloads/AppManagerTV/backup"
             ui { toast(msg); InstallLog.add(this, "backup", msg.replace('\n', ' ')) }
         }.start()
     }
@@ -2393,7 +2402,7 @@ class DemoShell : Activity() {
         Thread({
             val why = Installer.viaSession(act0, src)
             if (why != null) {
-                act0.runOnUiThread { toast("改用系統安裝器（session：$why）") }
+                act0.runOnUiThread { toast(if (isEnglish()) "Switching to the system installer (session: $why)" else "改用系統安裝器（session：$why）") }
                 val ok = Installer.viaIntent(act0, src)
                 if (!ok) act0.runOnUiThread { toast("開唔到系統安裝器，可能被機型封鎖") }
             }
@@ -3799,7 +3808,7 @@ class DemoShell : Activity() {
 
         val tools = g("工具", "診斷、自檢與說明")
         add(tools, "設備診斷", "系統 / 記憶體 / 網絡", "可匯出報告", { showDeviceInfo() })
-        add(tools, "功能自檢", if (selfCheckFail < 0) "執行檢查" else if (selfCheckFail == 0) "全部通過" else "$selfCheckFail 項要注意", "逐項測接口", { selfCheck() })
+        add(tools, "功能自檢", selfCheckSummary(selfCheckFail), "逐項測接口", { selfCheck() })
         add(tools, "問題回報", "崩潰與安裝日誌", "出錯時睇這裡", { showProblemReport() })
         add(tools, "使用說明", "操作要點", "方向鍵／確定鍵", { showHelp() })
 
@@ -4666,8 +4675,8 @@ class DemoShell : Activity() {
 
         val sec = String.format(Locale.ROOT, "%.1f", rep.tookMs / 1000.0)
         var subText = "已掃描 ${rep.files} 個檔案 · ${Ui.readableSize(rep.bytes)} · 用時 $sec 秒"
-        if (rep.truncated) subText += " · 已達掃描上限，僅列出部份結果"
-        if (cleaned) subText += " · 已清理所選項目"
+        if (rep.truncated) subText += if (isEnglish()) " · scan limit reached, results may be partial" else " · 已達掃描上限，僅列出部份結果"
+        if (cleaned) subText += if (isEnglish()) " · selected items cleaned" else " · 已清理所選項目"
         spaceSub?.text = subText
 
         var firstRow: View? = null
@@ -5040,7 +5049,7 @@ class DemoShell : Activity() {
         line(crash == null || crash.length() == 0L, "冇未處理崩潰記錄" + (if (crash != null) "（${crash.length()} B）" else ""))
         line(storeTotal > 0, "儲存讀數正常（${Ui.readableSize(storeFree)} 可用）")
         selfCheckFail = fail
-        showInfoPanel("功能自檢 · " + if (fail == 0) "全部通過" else "$fail 項要注意", lines.joinToString("\n"))
+        showInfoPanel("功能自檢 · " + selfCheckSummary(fail), lines.joinToString("\n"))
     }
 
     private fun crashLogFile(): File? {
@@ -5324,7 +5333,7 @@ class DemoShell : Activity() {
                         if (ins == null) "開唔到檔案" else {
                             val n = SettingsBackup.importSettings(this, ins)
                             try { ins.close() } catch (ignored: Throwable) { }
-                            "已還原 $n 項設定"
+                            if (isEnglish()) "Restored $n settings" else "已還原 $n 項設定"
                         }
                     } catch (e: Throwable) { "還原失敗：" + (e.message ?: e.javaClass.simpleName) }
                     ui { toast(r) }
