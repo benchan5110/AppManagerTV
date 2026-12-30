@@ -340,6 +340,25 @@ object En {
         put("工具", "Tools")
         put("配色、字級、語言與應用頁排版", "Colours, type sizes, language and app grid")
         put("5 套配色", "5 palettes")
+        put("6 套配色", "6 palettes")
+        put("琥珀金", "Amber Gold")
+        put("沒有符合條件的應用", "No matching apps")
+        put("啟動時自動檢查", "Auto-check on launch")
+        put("無法存取外部儲存空間", "Cannot access external storage")
+        put("視窗原本冇焦點", "window had no focus")
+        put("焦點指住已隱藏控件", "focus sat on a hidden view")
+        put("全部 Kotlin 重寫，免電腦、免 ADB、免 root，只用普通權限。\n", "Fully rewritten in Kotlin — no PC, no ADB, no root, ordinary permissions only.\n")
+        put("刪除安裝包", "Delete installer")
+        put("已取消", "Cancelled")
+        put("已選", "Selected")
+        put("失敗", "Failed")
+        put("快取", "Cache")
+        put("下載中\n", "Downloading\n")
+        put("已起系統安裝確認頁", "System install confirmation shown")
+        put("冇可寫目錄", "No writable folder")
+        put("未報大小", "size unknown")
+        put("連結已失效", "Link expired")
+        put("更新暫存", "Update temp files")
         put("儲存空間分析", "Storage analysis")
         put("大檔案 · 空資料夾 · 重複 APK", "Large files · empty folders · duplicate APKs")
         put("深入掃描共用空間", "Deep scan of shared storage")
@@ -664,6 +683,12 @@ object En {
         arrayOf("限流", "rate limited"),
         arrayOf("學習", "Learn"),
         arrayOf(" 個", " "),
+        arrayOf("可釋放 ", "reclaimable "),
+        arrayOf(" · 已清理所選項目", " · selected items cleaned"),
+        arrayOf("→ 改用系統安裝器再試一次", "→ Try again with the system installer"),
+        arrayOf("刪除安裝包 ", "Delete installer "),
+        arrayOf("下載完成 ", "Downloaded "),
+        arrayOf("下載 ", "Download "),
         arrayOf("）", ")"),
         arrayOf("（", "("),
         arrayOf("；", "; "),

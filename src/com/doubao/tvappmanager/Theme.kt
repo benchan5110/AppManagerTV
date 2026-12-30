@@ -70,7 +70,7 @@ class Theme private constructor(
         private const val KEY_THEME = "theme_index"
 
         @JvmField
-        val NAMES = arrayOf("極光青", "霓虹紫", "冰川藍", "日落橙", "橫幅藍")
+        val NAMES = arrayOf("極光青", "霓虹紫", "冰川藍", "日落橙", "橫幅藍", "琥珀金")
 
         private val ALL = arrayOf(
             Theme(NAMES[0], 0xFF5BE3C2.toInt(), 0x2E5BE3C2, 0xFF0C1319.toInt(), 0xFF080D12.toInt(), 0xFF04060A.toInt()),
@@ -97,6 +97,27 @@ class Theme private constructor(
                 textPrimary = 0xFFFFFFFF.toInt(),
                 textSecondary = 0xFFC6DCFF.toInt(),
                 textDim = 0xFF9DB8E6.toInt()
+            ),
+            // v9.9.43「琥珀金」：暖黑棕底 + 琥珀金光暈 + 暖色玻璃卡
+            Theme(
+                NAMES[5],
+                accent = 0xFFF5C26B.toInt(),
+                glow = 0x33F0B44C,
+                bgTop = 0xFF1C140A.toInt(),
+                bgMid = 0xFF110C07.toInt(),
+                bgBottom = 0xFF070503.toInt(),
+                onAccent = 0xFF2A1A04.toInt(),
+                cardTop = 0x24FFE2A6,
+                cardBottom = 0x0FFFD08A,
+                cardBorder = 0x33FFE2A6,
+                cardFocusTop = 0x3DF5C26B,
+                cardFocusBottom = 0x14F5C26B,
+                cardFocusBorder = 0xFFF5C26B.toInt(),
+                panelTop = 0xF7231B11.toInt(),
+                panelBottom = 0xFB0D0906.toInt(),
+                textPrimary = 0xFFFFF6E4.toInt(),
+                textSecondary = 0xFFE3CFAF.toInt(),
+                textDim = 0xFF9C8A70.toInt()
             )
         )
 

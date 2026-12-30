@@ -155,6 +155,8 @@ class DemoShell : Activity() {
     private var spaceReport: SpaceReport? = null
     private val spaceSelected = HashSet<String>()
     private var spaceBtnClean: TextView? = null
+    /** v9.9.43：底部「已選 N 項 · 可釋放 X」即時摘要。 */
+    private var spaceSelInfo: TextView? = null
 
     private var tvBottomHint: TextView? = null
 
@@ -1227,7 +1229,7 @@ class DemoShell : Activity() {
         selectBar!!.orientation = LinearLayout.HORIZONTAL
         selectBar!!.gravity = Gravity.CENTER_VERTICAL
         selectBar!!.visibility = View.GONE
-        tvSelectInfo = label("已選 0 個", 17f, t.textPrimary, true)
+        tvSelectInfo = label(selText(0), 17f, t.textPrimary, true)
         selectBar!!.addView(tvSelectInfo)
         selectBar!!.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val bAll = button("全選", 16f)
@@ -1378,8 +1380,14 @@ class DemoShell : Activity() {
         updateSelectInfo()
     }
 
+    /** v9.9.43：英文介面直接組英文句，免片段表逐字替換出「3 more」這種半中半英。 */
+    private fun isEnglish(): Boolean = langIndex == 2
+
+    private fun selText(n: Int): String =
+        if (isEnglish()) "Selected $n" else "已選 $n 個"
+
     private fun updateSelectInfo() {
-        tvSelectInfo?.text = "已選 ${selected.size} 個"
+        tvSelectInfo?.text = selText(selected.size)
     }
 
     private fun showSearch() {
@@ -4376,6 +4384,7 @@ class DemoShell : Activity() {
         spaceSelected.clear()
         spaceReport = null
         spaceBtnClean = null
+        spaceSelInfo = null
         val box = FrameLayout(this)
         box.setBackgroundColor(tint(t.bgBottom, 0xF2))
         box.isClickable = true
@@ -4419,6 +4428,15 @@ class DemoShell : Activity() {
         spaceHost = host
         card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
+        // v9.9.43：勾選即時顯示已選數與可釋放空間
+        val selInfo = label("", 15f, t.accent, true)
+        selInfo.gravity = Gravity.END
+        selInfo.maxLines = 1
+        selInfo.ellipsize = android.text.TextUtils.TruncateAt.END
+        selInfo.visibility = View.INVISIBLE
+        spaceSelInfo = selInfo
+        card.addView(selInfo, LinearLayout.LayoutParams(MATCH_PARENT, s(24f)).apply { topMargin = s(6f) })
+
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         val bScan = button("重新掃描", 19f)
@@ -4435,6 +4453,7 @@ class DemoShell : Activity() {
                 spaceSelected.clear()
                 spaceReport = null
                 spaceBtnClean = null
+                spaceSelInfo = null
                 closeOverlay()
             }
         }
@@ -4501,10 +4520,35 @@ class DemoShell : Activity() {
         return row
     }
 
-    /** v9.9.42：更新「清理所選」按鈕上的已選數目。 */
+    /** v9.9.43：依勾選項目計算可釋放空間（大檔案全額、重複組保留第一份只計其餘副本、空資料夾 0 B）。 */
+    private fun spaceReclaimOfSelection(): Long {
+        val rep = spaceReport ?: return 0L
+        var sum = 0L
+        for (it in rep.big) if (spaceSelected.contains("B:" + it.path)) sum += it.size
+        for (g in rep.dupGroups) {
+            if (g.isNotEmpty() && spaceSelected.contains("D:" + g[0].path)) sum += g[0].size * (g.size - 1)
+        }
+        return sum
+    }
+
+    /** v9.9.42：更新「清理所選」按鈕上的已選數目；v9.9.43：同步顯示已選數與可釋放空間。 */
     private fun updateSpaceCleanBtn() {
         val n = spaceSelected.size
         spaceBtnClean?.text = if (n > 0) "清理所選（$n）" else "清理所選"
+        val info = spaceSelInfo ?: return
+        if (n > 0) {
+            val rec = spaceReclaimOfSelection()
+            val en = isEnglish()
+            info.text = when {
+                rec <= 0L -> if (en) "Selected $n" else "已選 $n 項"
+                en -> "Selected $n · reclaimable ${Ui.readableSize(rec)}"
+                else -> "已選 $n 項 · 可釋放 ${Ui.readableSize(rec)}"
+            }
+            info.visibility = View.VISIBLE
+        } else {
+            info.text = ""
+            info.visibility = View.INVISIBLE
+        }
     }
 
     /** v9.9.42：核對勾選項目、彈確認框，確認後交背景執行緒刪除再自動重掃。 */
@@ -4564,29 +4608,54 @@ class DemoShell : Activity() {
             var okDirs = 0
             var fail = 0
             var freed = 0L
+            val gone = HashSet<String>()
             for (f in files) {
                 try {
                     val sz = if (f.exists()) f.length() else 0L
-                    if (f.exists() && f.isFile && f.delete()) { okFiles++; freed += sz } else if (f.exists()) fail++
+                    if (f.exists() && f.isFile && f.delete()) { okFiles++; freed += sz; gone.add(f.absolutePath) } else if (f.exists()) fail++
                 } catch (e: Throwable) { fail++ }
             }
             for (d in dirs) {
                 try {
                     val kids = d.listFiles()
-                    if (kids != null && kids.isEmpty() && d.delete()) okDirs++ else if (d.exists()) fail++
+                    if (kids != null && kids.isEmpty() && d.delete()) { okDirs++; gone.add(d.absolutePath) } else if (d.exists()) fail++
                 } catch (e: Throwable) { fail++ }
             }
             val msg = "已刪除 $okFiles 個檔案、$okDirs 個空資料夾，釋放 ${Ui.readableSize(freed)}" + (if (fail > 0) "；$fail 項刪除失敗（可能冇權限）" else "")
             try { InstallLog.add(this, "space", "儲存空間清理：$msg") } catch (ignored: Throwable) { }
             runOnUiThread {
                 toast(msg)
-                spaceSelected.clear()
-                updateSpaceCleanBtn()
-                if (overlayKind == "space") startSpaceScan()
+                presentSpaceCleanResult(spaceReport, gone, okFiles, okDirs, freed)
             }
         }, "space-clean").start()
     }
-    private fun renderSpace(rep: SpaceReport) {
+
+    /** v9.9.43：清理完成後直接在現有報告上移除已刪項目再重畫，唔再全盤重掃；要重掃可撳「重新掃描」。 */
+    private fun presentSpaceCleanResult(rep: SpaceReport?, gone: Set<String>, okFiles: Int, okDirs: Int, freed: Long) {
+        spaceSelected.clear()
+        if (overlayKind != "space" || rep == null || gone.isEmpty()) {
+            updateSpaceCleanBtn()
+            if (overlayKind == "space" && rep != null) renderSpace(rep)
+            return
+        }
+        rep.big.removeAll { gone.contains(it.path) }
+        rep.emptyDirs.removeAll { gone.contains(it) }
+        rep.emptyTotal = (rep.emptyTotal - okDirs).coerceAtLeast(rep.emptyDirs.size)
+        val iter = rep.dupGroups.iterator()
+        var newReclaim = 0L
+        while (iter.hasNext()) {
+            val grp = iter.next()
+            grp.removeAll { gone.contains(it.path) }
+            if (grp.size < 2) iter.remove()
+            else newReclaim += grp[0].size * (grp.size - 1)
+        }
+        rep.dupReclaim = newReclaim
+        rep.bytes = (rep.bytes - freed).coerceAtLeast(0L)
+        rep.files = (rep.files - okFiles).coerceAtLeast(0)
+        rep.dirs = (rep.dirs - okDirs).coerceAtLeast(0)
+        renderSpace(rep, cleaned = true)
+    }
+    private fun renderSpace(rep: SpaceReport, cleaned: Boolean = false) {
         val host = spaceHost ?: return
         spaceReport = rep
         val prev = currentFocus
@@ -4598,6 +4667,7 @@ class DemoShell : Activity() {
         val sec = String.format(Locale.ROOT, "%.1f", rep.tookMs / 1000.0)
         var subText = "已掃描 ${rep.files} 個檔案 · ${Ui.readableSize(rep.bytes)} · 用時 $sec 秒"
         if (rep.truncated) subText += " · 已達掃描上限，僅列出部份結果"
+        if (cleaned) subText += " · 已清理所選項目"
         spaceSub?.text = subText
 
         var firstRow: View? = null
