@@ -386,6 +386,40 @@ class DemoShell : Activity() {
                 return true
             }
         }
+        // v9.9.56：設定頁與設定選擇面板的確定鍵由視窗統一接手。
+        // 這兩層內全部是自訂 LinearLayout 卡片／選項列，個別電視 ROM 不會把確定鍵轉成 click；
+        // 這裡直接對目前焦點執行點擊，不再依賴 ROM 的按鍵轉換，亦避免焦點落在 ScrollView 後「全部按鍵失靈」。
+        if (dialogLayer == null && overlay != null && overlay!!.visibility == View.VISIBLE &&
+            (overlayKind == "settings" || overlayKind == "choose")
+        ) {
+            val kk = event.keyCode
+            val ok = kk == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                kk == android.view.KeyEvent.KEYCODE_ENTER ||
+                kk == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                kk == android.view.KeyEvent.KEYCODE_BUTTON_A ||
+                kk == android.view.KeyEvent.KEYCODE_BUTTON_1
+            if (ok && (event.action == android.view.KeyEvent.ACTION_DOWN || event.action == android.view.KeyEvent.ACTION_UP)) {
+                val ovNow = overlay
+                if (ovNow != null) {
+                    var f = currentFocus
+                    if (f == null || !isInside(f, ovNow) || !f.isClickable) {
+                        val tgt = firstFocusable(ovNow)
+                        if (tgt != null && tgt.isClickable && tgt.requestFocus()) {
+                            f = tgt
+                            overlayLastFocus = tgt
+                        }
+                    }
+                    if (f != null && isInside(f, ovNow) && f.isClickable) {
+                        if (event.action == android.view.KeyEvent.ACTION_UP && f.isEnabled) {
+                            try { f.performClick() } catch (e: Throwable) {
+                                toast("操作出錯：${e.message ?: e.javaClass.simpleName}")
+                            }
+                        }
+                        return true
+                    }
+                }
+            }
+        }
         // v9.9.37：對話框／圖層開住時，焦點必須留在它裡面。
         // 之前只在 super 處理完「無人處理」先自救；若果背景控件自己接了個鍵（例如應用磁貼自己接確定鍵），
         // super 直接回 true，自救永遠不會行，結果圖層每一個按鈕都似乎「按不到」。這裡在派鍵之前先拉回焦點。
@@ -681,6 +715,8 @@ class DemoShell : Activity() {
             if (lift) view.elevation = if (has) s(14f).toFloat() else 0f
         }
         v.setOnClickListener { }
+        // v9.9.56：設定頁卡片、分類列、選擇面板選項等自訂控制項，全部由自己接住確定鍵。
+        okKeyClick(v)
     }
 
     /** v9.9.36：向量圖示（取代 ↗ ▤ ▦ ⇪ ▣ ◎ ★ ⚙ 等文字字符，不怕個別 ROM 字型缺字變豆腐）。 */
@@ -714,7 +750,9 @@ class DemoShell : Activity() {
         v.setOnKeyListener { view, keyCode, ev ->
             val ok = keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
                 keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
-                keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                keyCode == android.view.KeyEvent.KEYCODE_BUTTON_A ||
+                keyCode == android.view.KeyEvent.KEYCODE_BUTTON_1
             if (!ok) return@setOnKeyListener false
             if (ev.action == android.view.KeyEvent.ACTION_UP) {
                 try {
@@ -742,15 +780,16 @@ class DemoShell : Activity() {
     }
 
     private fun firstFocusable(v: View): View? {
+        // v9.9.56：先找子控制項，再考慮容器自己。ScrollView 預設亦可聚焦，
+        // 舊寫法會先把整個 ScrollView 當成第一個焦點，令裡面的選項列／設定卡無法取得焦點。
+        if (v.visibility != View.VISIBLE) return null
         if (v is ViewGroup) {
             for (i in 0 until v.childCount) {
                 val c = v.getChildAt(i)
                 if (c.visibility != View.VISIBLE) continue
-                if (c.isFocusable) return c
                 val deeper = firstFocusable(c)
                 if (deeper != null) return deeper
             }
-            return null
         }
         return if (v.isFocusable) v else null
     }
@@ -862,6 +901,7 @@ class DemoShell : Activity() {
         pill.gravity = Gravity.CENTER
         pill.isFocusable = true
         pill.setOnClickListener { act("切換分頁") { selectTab(index) } }
+        okKeyClick(pill)
         pill.setOnFocusChangeListener { v, has ->
             v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).setDuration(110).start()
             if (tabIndex != index) {
@@ -3792,7 +3832,7 @@ class DemoShell : Activity() {
 
     private fun ui(block: () -> Unit) = runOnUiThread(block)
 
-    private fun showLayer(box: FrameLayout, kind: String) {
+    private fun showLayer(box: FrameLayout, kind: String, initialFocus: View? = null) {
         val root = rootView ?: return
         if (overlay != null) { root.removeView(overlay); overlay = null }
         root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -3802,17 +3842,18 @@ class DemoShell : Activity() {
         // v9.9.29：圖層顯示後，如果焦點仍然留在後面的頁面，按鍵就會「似乎全部失效」
         // （其實是按落被蓋住的背景）。這裡強制把焦點收進圖層；v9.9.37 再加下一幀補一次，
         // 防止個別 ROM 在 addView 同一幀 requestFocus 失敗（詳情面板全部按鈕按不到的成因）。
+        // v9.9.56：可指定首選焦點（例如設定頁目前分類、選擇面板目前選項），避免先落在 ScrollView。
         box.post {
             if (overlay !== box) return@post
             val f = currentFocus
-            if (f == null || !isInside(f, box)) firstFocusable(box)?.requestFocus()
+            if (f == null || !isInside(f, box)) (initialFocus ?: firstFocusable(box))?.requestFocus()
             overlayLastFocus = currentFocus
         }
         box.postDelayed({
             if (overlay !== box) return@postDelayed
             val f = currentFocus
             if (f == null || !isInside(f, box)) {
-                firstFocusable(box)?.requestFocus()
+                (initialFocus ?: firstFocusable(box))?.requestFocus()
                 keyFixLog("按鍵自救：圖層開好後焦點仍未入圖層，已補一次")
             }
             overlayLastFocus = currentFocus
@@ -4099,6 +4140,9 @@ class DemoShell : Activity() {
         body.addView(vSpace(14f))
         val scroller = ScrollView(this)
         scroller.isVerticalScrollBarEnabled = false
+        // v9.9.56：設定卡本身可聚焦，ScrollView 不再成為焦點（否則方向鍵只會捲動、確定鍵無反應）。
+        scroller.isFocusable = false
+        scroller.isFocusableInTouchMode = false
         val gridHost = LinearLayout(this)
         gridHost.orientation = LinearLayout.VERTICAL
         scroller.addView(gridHost)
@@ -4194,11 +4238,20 @@ class DemoShell : Activity() {
         ov.addView(shell, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
             setMargins(s(26f), s(22f), s(26f), s(22f))
         })
-        showLayer(ov, "settings")
         // v9.9.17：保留上次停留的分類，改完設定原地重繪，不會顯示回去應用頁再開過。
         val start = if (startGroup in names.indices) startGroup else 0
+        val startFocus = navRows.getOrNull(start)
+        showLayer(ov, "settings", startFocus)
         render(start)
-        navRows.getOrNull(start)?.requestFocus()
+        startFocus?.requestFocus()
+        ov.post {
+            if (overlay !== ov) return@post
+            val cur = currentFocus
+            if (cur == null || !isInside(cur, ov)) {
+                startFocus?.requestFocus()
+                overlayLastFocus = currentFocus
+            }
+        }
     }
 
     /** 設定頁的卡片（右邊兩欄）。v9.9.34：標題列加箭咀提示可進入，三行層級更清楚。 */
@@ -4260,6 +4313,9 @@ class DemoShell : Activity() {
         listHost.orientation = LinearLayout.VERTICAL
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
+        // v9.9.56：選項列本身可聚焦，ScrollView 不再取得焦點（否則方向鍵只會捲動、確定鍵無反應）。
+        sv.isFocusable = false
+        sv.isFocusableInTouchMode = false
         sv.addView(listHost)
         card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
@@ -4309,8 +4365,10 @@ class DemoShell : Activity() {
         card.addView(cancel, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)))
 
         box.addView(card, FrameLayout.LayoutParams(s(760f), s(740f)).apply { gravity = Gravity.CENTER })
-        showLayer(box, "choose")
-        (focusTarget ?: firstRow ?: cancel).requestFocus()
+        val initialFocus = focusTarget ?: firstRow ?: cancel
+        showLayer(box, "choose", initialFocus)
+        initialFocus.requestFocus()
+        box.post { if (overlay === box) { initialFocus.requestFocus(); overlayLastFocus = currentFocus } }
     }
 
     private fun showInfoPanel(title: String, body: String) {
