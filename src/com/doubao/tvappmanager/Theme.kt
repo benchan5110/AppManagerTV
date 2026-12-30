@@ -9,6 +9,10 @@ import android.content.SharedPreferences
  * 不再依賴 @color 資源，所以可以直接換色不用重裝。
  * v9.9 重新配過色：由「深灰 + 單色描邊」改成「近黑藍底 + 極光色光暈 + 玻璃卡」，
  * 四套主題只換強調色與底色，卡片的玻璃層與文字色共用同一套階梯。
+ *
+ * v9.9.38：Theme 由「只換底色＋強調色」擴充成可以換埋整套餐具（卡片漸層、聚焦卡、面板、
+ * 文字色），第 5 套「橫幅藍」就係照電視管家橫幅風格配：深寶藍底 + 亮藍色玻璃卡磚，
+ * 常態卡已經係飽和藍漸層，聚焦時整塊提亮，唔係得個邊框。
  */
 class Theme private constructor(
     @JvmField val name: String,
@@ -18,22 +22,24 @@ class Theme private constructor(
     @JvmField val glow: Int,
     @JvmField val bgTop: Int,
     @JvmField val bgMid: Int,
-    @JvmField val bgBottom: Int
+    @JvmField val bgBottom: Int,
+    /** 填在強調色上面的文字色（必須跟強調色有足夠對比）。 */
+    @JvmField val onAccent: Int = 0xFF0A0C10.toInt(),
+    // 卡片：常態漸層＋邊，聚焦漸層＋邊
+    @JvmField val cardTop: Int = 0x1FFFFFFF,
+    @JvmField val cardBottom: Int = 0x0AFFFFFF,
+    @JvmField val cardBorder: Int = 0x1FFFFFFF,
+    @JvmField val cardFocusTop: Int = tint(accent, 0x24),
+    @JvmField val cardFocusBottom: Int = tint(accent, 0x08),
+    @JvmField val cardFocusBorder: Int = accent,
+    // 浮層面板（設定／資訊／詳情等）
+    @JvmField val panelTop: Int = 0xF720242B.toInt(),
+    @JvmField val panelBottom: Int = 0xFB0B0D12.toInt(),
+    // 文字
+    @JvmField val textPrimary: Int = 0xFFF5F7FB.toInt(),
+    @JvmField val textSecondary: Int = 0xFFADB6C6.toInt(),
+    @JvmField val textDim: Int = 0xFF6E7889.toInt()
 ) {
-    /** 填在強調色上面的文字色（必須深色，否則對比不足）。 */
-    @JvmField
-    val onAccent: Int = 0xFF0A0C10.toInt()
-
-    // 玻璃卡：常態用兩段半透白做縱向漸層，聚焦時換成強調色薄霧。
-    @JvmField
-    val cardTop: Int = 0x1FFFFFFF
-
-    @JvmField
-    val cardBottom: Int = 0x0AFFFFFF
-
-    @JvmField
-    val cardBorder: Int = 0x1FFFFFFF
-
     @JvmField
     val cardBorderFocused: Int = accent
 
@@ -43,21 +49,6 @@ class Theme private constructor(
 
     @JvmField
     val cardBgFocused: Int = tint(accent, 0x2E)
-
-    @JvmField
-    val panelTop: Int = 0xF720242B.toInt()
-
-    @JvmField
-    val panelBottom: Int = 0xFB0B0D12.toInt()
-
-    @JvmField
-    val textPrimary: Int = 0xFFF5F7FB.toInt()
-
-    @JvmField
-    val textSecondary: Int = 0xFFADB6C6.toInt()
-
-    @JvmField
-    val textDim: Int = 0xFF6E7889.toInt()
 
     @JvmField
     val knobs: Int = tint(accent, 0x59)
@@ -79,13 +70,34 @@ class Theme private constructor(
         private const val KEY_THEME = "theme_index"
 
         @JvmField
-        val NAMES = arrayOf("極光青", "霓虹紫", "冰川藍", "日落橙")
+        val NAMES = arrayOf("極光青", "霓虹紫", "冰川藍", "日落橙", "橫幅藍")
 
         private val ALL = arrayOf(
             Theme(NAMES[0], 0xFF5BE3C2.toInt(), 0x2E5BE3C2, 0xFF0C1319.toInt(), 0xFF080D12.toInt(), 0xFF04060A.toInt()),
             Theme(NAMES[1], 0xFFA98BFF.toInt(), 0x2EA98BFF, 0xFF100D1A.toInt(), 0xFF0A0812.toInt(), 0xFF05040A.toInt()),
             Theme(NAMES[2], 0xFF74B9FF.toInt(), 0x2E74B9FF, 0xFF0A1219.toInt(), 0xFF070D13.toInt(), 0xFF04070A.toInt()),
-            Theme(NAMES[3], 0xFFFF9E64.toInt(), 0x2EFF9E64, 0xFF170F0B.toInt(), 0xFF100A08.toInt(), 0xFF070505.toInt())
+            Theme(NAMES[3], 0xFFFF9E64.toInt(), 0x2EFF9E64, 0xFF170F0B.toInt(), 0xFF100A08.toInt(), 0xFF070505.toInt()),
+            // v9.9.38「橫幅藍」：深寶藍底 + 亮藍玻璃橫幅卡（參考電視管家橫幅／應用縮圖風格）
+            Theme(
+                NAMES[4],
+                accent = 0xFF7FD0FF.toInt(),
+                glow = 0x553B9BFF,
+                bgTop = 0xFF12418F.toInt(),
+                bgMid = 0xFF0B2A66.toInt(),
+                bgBottom = 0xFF061A45.toInt(),
+                onAccent = 0xFF06152E.toInt(),
+                cardTop = 0xFF2E90F0.toInt(),
+                cardBottom = 0xFF1661BF.toInt(),
+                cardBorder = 0x997CC6FF.toInt(),
+                cardFocusTop = 0xFF5AB2FF.toInt(),
+                cardFocusBottom = 0xFF1F7AD9.toInt(),
+                cardFocusBorder = 0xFFD6EEFF.toInt(),
+                panelTop = 0xF7153C7E.toInt(),
+                panelBottom = 0xFB0A2455.toInt(),
+                textPrimary = 0xFFFFFFFF.toInt(),
+                textSecondary = 0xFFC6DCFF.toInt(),
+                textDim = 0xFF9DB8E6.toInt()
+            )
         )
 
         private fun tint(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)

@@ -3694,7 +3694,7 @@ class DemoShell : Activity() {
         }
 
         val look = g("外觀", "配色、字級、語言與應用頁排版")
-        add(look, "主題", Theme.NAMES[themeIndex()], "12 套配色", { showThemePicker() })
+        add(look, "主題", Theme.NAMES[themeIndex()], (Theme.count().toString() + " 套配色"), { showThemePicker() })
         add(look, "介面縮放", scaleName(), "整體大小", { showScalePicker() })
         add(look, "語言", langName(), "繁中 · 简中 · English", {
             pick("介面語言", arrayOf("繁體中文", "简体中文", "English", "跟隨系統"), langPref) { w ->
@@ -4039,7 +4039,7 @@ class DemoShell : Activity() {
 
     private fun showThemePicker() {
         val cur = themeIndex()
-        choosePanel("主題", "12 套配色", Theme.NAMES.toList().toTypedArray(), cur) { w ->
+        choosePanel("主題", (Theme.count().toString() + " 套配色"), Theme.NAMES.toList().toTypedArray(), cur) { w ->
             try { getSharedPreferences("appmgr", MODE_PRIVATE).edit().putInt("theme_index", w).apply() }
             catch (ignored: Throwable) { }
             recreate()

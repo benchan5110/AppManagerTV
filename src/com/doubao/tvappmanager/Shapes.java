@@ -61,8 +61,8 @@ public final class Shapes {
     public static Drawable cardSelector4(Context c, Theme t) {
         float r = 22f;
         GradientDrawable normal = vertical(c, t.cardTop, t.cardBottom, r, t.cardBorder, 1f);
-        GradientDrawable focused = vertical(c, tint(t.accent, 0x24), tint(t.accent, 0x08),
-                r, t.accent, 1.5f);
+        GradientDrawable focused = vertical(c, t.cardFocusTop, t.cardFocusBottom,
+                r, t.cardFocusBorder, 1.5f);
         GradientDrawable selected = vertical(c, tint(t.accent, 0x30), tint(t.accent, 0x14),
                 r, t.accent, 1.5f);
         GradientDrawable both = vertical(c, t.accent, tint(t.accent, 0xCC), r, t.accent, 1.5f);
@@ -90,8 +90,8 @@ public final class Shapes {
             return twoState(on, onFocused);
         }
         GradientDrawable normal = vertical(c, t.cardTop, t.cardBottom, r, t.cardBorder, 1f);
-        GradientDrawable focused = vertical(c, tint(t.accent, 0x26), tint(t.accent, 0x0A),
-                r, t.accent, 1.5f);
+        GradientDrawable focused = vertical(c, t.cardFocusTop, t.cardFocusBottom,
+                r, t.cardFocusBorder, 1.5f);
         return twoState(normal, focused);
     }
 

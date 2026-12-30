@@ -331,7 +331,7 @@ object En {
         put("備份", "Backup")
         put("工具", "Tools")
         put("配色、字級、語言與應用頁排版", "Colours, type sizes, language and app grid")
-        put("12 套配色", "12 palettes")
+        put("5 套配色", "5 palettes")
         put("整體大小", "Overall size")
         put("應用頁密度", "App grid density")
         put("圖示與文字比例", "Icon and text ratio")
@@ -603,6 +603,7 @@ object En {
         arrayOf("當前：", "Current: "),
         arrayOf("日落橙", "Sunset Orange"),
         arrayOf("冰川藍", "Glacier Blue"),
+        arrayOf("橫幅藍", "Banner Blue"),
         arrayOf("極光青", "Aurora Teal"),
         arrayOf("篩選：", "Filter: "),
         arrayOf("空檔案", "empty file"),
