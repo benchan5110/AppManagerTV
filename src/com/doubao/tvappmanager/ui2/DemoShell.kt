@@ -161,6 +161,8 @@ class DemoShell : Activity() {
     private var spaceDupToggle: TextView? = null
     // v9.9.48：空資料夾段標題右邊嘅「全選空資料夾／取消全選」快捷鍵
     private var spaceEmptyToggle: TextView? = null
+    // v9.9.50：大檔案段標題右邊嘅「全選大檔案／取消全選」快捷鍵
+    private var spaceBigToggle: TextView? = null
     private var spaceCleaned = false
 
     private var tvBottomHint: TextView? = null
@@ -4815,12 +4817,37 @@ class DemoShell : Activity() {
             add(v, 6f)
         }
 
-        // 1) 大檔案 Top 20
-        header("大檔案 Top 20", "只列出 5 MB 以上的檔案")
+        // 1) 大檔案 Top 20（v9.9.50：段標題右邊加「全選大檔案」快捷鍵）
+        val bigHead = LinearLayout(this)
+        bigHead.orientation = LinearLayout.HORIZONTAL
+        bigHead.gravity = Gravity.CENTER_VERTICAL
+        bigHead.addView(label("大檔案 Top 20", 18f, t.accent, true),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        spaceBigToggle = null
+        if (rep.big.isNotEmpty()) {
+            val allBig = rep.big.all { spaceSelected.contains("B:" + it.path) }
+            val bb = button(if (allBig) "取消全選" else "全選大檔案", 14f)
+            bb.setPadding(s(14f), 0, s(14f), 0)
+            bb.setOnClickListener {
+                act("全選大檔案") {
+                    val cur = spaceReport ?: return@act
+                    val keys = cur.big.map { "B:" + it.path }
+                    val on = keys.all { spaceSelected.contains(it) }
+                    if (on) for (k in keys) spaceSelected.remove(k) else for (k in keys) spaceSelected.add(k)
+                    renderSpace(cur, spaceCleaned)
+                    host.post { spaceBigToggle?.requestFocus() }
+                }
+            }
+            spaceBigToggle = bb
+            bigHead.addView(bb, LinearLayout.LayoutParams(WRAP_CONTENT, s(32f)).apply { leftMargin = s(10f) })
+        }
+        host.addView(bigHead, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(14f) })
+        host.addView(label("只列出 5 MB 以上的檔案", 14f, t.textDim), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(2f) })
         if (rep.big.isEmpty()) none("未發現 5 MB 以上的大檔案")
         else for (it in rep.big) {
             add(spaceSelectRow("B:" + it.path, it.name, rel(it.path), Ui.readableSize(it.size)), 6f)
         }
+
 
         // 2) 空資料夾（v9.9.48：段標題右邊加「全選空資料夾」快捷鍵）
         val emptyHead = LinearLayout(this)
