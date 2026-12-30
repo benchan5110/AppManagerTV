@@ -586,8 +586,8 @@ class DemoShell : Activity() {
         for (i in tabNames.indices) {
             val pill = buildTabPill(tabNames[i], i)
             tabPills.add(pill)
-            tabs.addView(pill, LinearLayout.LayoutParams(s(128f), s(52f)).apply {
-                rightMargin = s(8f)
+            tabs.addView(pill, LinearLayout.LayoutParams(s(120f), s(50f)).apply {
+                rightMargin = s(10f)
             })
         }
         bar.addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { leftMargin = s(26f) })
@@ -605,17 +605,17 @@ class DemoShell : Activity() {
         // v9.9.18：主要動作用強調色，一眼分得出「裝 APK」同「設定」。
         val install = button("安裝 APK", 19f, true)
         install.setOnClickListener { act("安裝") { openInstall() } }
-        right.addView(install, LinearLayout.LayoutParams(s(126f), s(46f)).apply { rightMargin = s(8f) })
+        right.addView(install, LinearLayout.LayoutParams(s(122f), s(44f)).apply { rightMargin = s(10f) })
 
         val cfg = button("設定", 19f, false)
         cfg.setOnClickListener { act("設定") { openSettings() } }
-        right.addView(cfg, LinearLayout.LayoutParams(s(96f), s(46f)))
+        right.addView(cfg, LinearLayout.LayoutParams(s(92f), s(44f)))
         bar.addView(right, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         return bar
     }
 
     private fun buildTabPill(name: String, index: Int): TextView {
-        val pill = label(name, 23f, t.textSecondary, true)
+        val pill = label(name, 22f, t.textSecondary, true)
         pill.gravity = Gravity.CENTER
         pill.isFocusable = true
         pill.setOnClickListener { act("切換分頁") { selectTab(index) } }
@@ -623,7 +623,7 @@ class DemoShell : Activity() {
             v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).setDuration(110).start()
             if (tabIndex != index) {
                 (v as TextView).setBackgroundDrawable(
-                    if (has) Shapes.roundRect(this, tint(t.accent, 0x26), 14f, t.accent, 2f)
+                    if (has) Shapes.roundRect(this, tint(t.accent, 0x26), 14f, t.accent, 1.5f)
                     else Shapes.roundRect(this, 0x0FFFFFFF, 14f, 0x1FFFFFFF, 1f)
                 )
             }
@@ -1417,7 +1417,7 @@ class DemoShell : Activity() {
                 val mark = View(this@DemoShell)
                 mark.setBackgroundDrawable(
                     if (on) Shapes.roundRect(this@DemoShell, t.accent, 6f, 0, 0f)
-                    else Shapes.roundRect(this@DemoShell, 0x00000000, 6f, 0x5AFFFFFF, 2f)
+                    else Shapes.roundRect(this@DemoShell, 0x00000000, 6f, 0x5AFFFFFF, 1.5f)
                 )
                 tile.addView(mark, LinearLayout.LayoutParams(s(22f), s(22f)))
             }

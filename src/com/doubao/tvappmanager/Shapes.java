@@ -62,10 +62,10 @@ public final class Shapes {
         float r = 22f;
         GradientDrawable normal = vertical(c, t.cardTop, t.cardBottom, r, t.cardBorder, 1f);
         GradientDrawable focused = vertical(c, tint(t.accent, 0x24), tint(t.accent, 0x08),
-                r, t.accent, 2.5f);
+                r, t.accent, 1.5f);
         GradientDrawable selected = vertical(c, tint(t.accent, 0x30), tint(t.accent, 0x14),
-                r, t.accent, 2f);
-        GradientDrawable both = vertical(c, t.accent, tint(t.accent, 0xCC), r, t.accent, 2.5f);
+                r, t.accent, 1.5f);
+        GradientDrawable both = vertical(c, t.accent, tint(t.accent, 0xCC), r, t.accent, 1.5f);
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused, android.R.attr.state_selected}, both);
         s.addState(new int[]{android.R.attr.state_selected}, selected);
@@ -84,14 +84,14 @@ public final class Shapes {
         float r = 22f;
         if (selected) {
             GradientDrawable on = vertical(c, tint(t.accent, 0x30), tint(t.accent, 0x14),
-                    r, t.accent, 2f);
+                    r, t.accent, 1.5f);
             GradientDrawable onFocused = vertical(c, tint(t.accent, 0x46), tint(t.accent, 0x1E),
-                    r, t.accent, 3f);
+                    r, t.accent, 2f);
             return twoState(on, onFocused);
         }
         GradientDrawable normal = vertical(c, t.cardTop, t.cardBottom, r, t.cardBorder, 1f);
         GradientDrawable focused = vertical(c, tint(t.accent, 0x26), tint(t.accent, 0x0A),
-                r, t.accent, 2.5f);
+                r, t.accent, 1.5f);
         return twoState(normal, focused);
     }
 
@@ -99,7 +99,7 @@ public final class Shapes {
     public static Drawable tabSelector(Context c, Theme t) {
         return twoState(
                 roundRect(c, 0x00000000, 14f, 0x14FFFFFF, 1f),
-                roundRect(c, tint(t.accent, 0x1F), 14f, t.accent, 2f));
+                roundRect(c, tint(t.accent, 0x1F), 14f, t.accent, 1.5f));
     }
 
     public static Drawable tabSelected(Context c, Theme t) {
@@ -109,7 +109,7 @@ public final class Shapes {
     public static Drawable chipSelector(Context c, Theme t) {
         return twoState(
                 roundRect(c, 0x14FFFFFF, 12f, 0x00000000, 0f),
-                roundRect(c, tint(t.accent, 0x26), 12f, t.accent, 2f));
+                roundRect(c, tint(t.accent, 0x26), 12f, t.accent, 1.5f));
     }
 
     public static Drawable chipSelected(Context c, Theme t) {
@@ -144,7 +144,7 @@ public final class Shapes {
     }
 
     public static Drawable searchBox(Context c, Theme t) {
-        return vertical(c, 0x26FFFFFF, 0x14FFFFFF, 14f, tint(t.accent, 0xB3), 2f);
+        return vertical(c, 0x26FFFFFF, 0x14FFFFFF, 14f, tint(t.accent, 0xB3), 1.5f);
     }
 
     /** 底部多選浮島。 */
@@ -154,7 +154,7 @@ public final class Shapes {
 
     /** 左上角品牌標記的底：圓角方塊 + 強調色薄霧 + 一圈細邊。 */
     public static Drawable logoChip(Context c, Theme t) {
-        return vertical(c, tint(t.accent, 0x38), tint(t.accent, 0x10), 14f, tint(t.accent, 0x66), 1.5f);
+        return vertical(c, tint(t.accent, 0x38), tint(t.accent, 0x10), 14f, tint(t.accent, 0x66), 1f);
     }
 
     /** 標題列底下的極細分隔線（中間亮、兩端淡出）。 */
