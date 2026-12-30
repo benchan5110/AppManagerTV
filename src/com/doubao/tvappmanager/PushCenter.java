@@ -1,15 +1,20 @@
 package com.doubao.tvappmanager;
 
 import android.content.Context;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
@@ -389,6 +394,21 @@ public final class PushCenter {
         if ("GET".equals(method) && "/manage".equals(sub)) {
             byte[] b = page("手機管理", "管理電視上的應用", managePage()).getBytes("UTF-8");
             send(out, 200, "text/html; charset=utf-8", b);
+            return;
+        }
+        // ---------------- v9.9.33：手機領取（反方向：把電視上的匯出檔／備份下載到手機）
+        if ("GET".equals(method) && "/share".equals(sub)) {
+            byte[] b = page("手機領取", "領取電視上的檔案", sharePage()).getBytes("UTF-8");
+            send(out, 200, "text/html; charset=utf-8", b);
+            return;
+        }
+        if ("GET".equals(method) && "/share/list".equals(sub)) {
+            sendJson(out, 200, shareJson());
+            return;
+        }
+        if ("GET".equals(method) && "/share/file".equals(sub)) {
+            // qparam 取到的是未解碼字串，這裡先解 URL 編碼（key 內的檔名可能有中文／空格）
+            serveShareFile(out, urlDecode(qparam(query, "k")));
             return;
         }
         // 上傳頁：其餘所有 GET 都去這裡（一定要排在上面兩條之後）
@@ -1024,6 +1044,10 @@ public final class PushCenter {
                 + "var mg=document.getElementById('mg');var ma=document.createElement('a');ma.href=B+'/manage';"
                 + "ma.textContent='管理電視上的應用 →';"
                 + "ma.style.cssText='color:#ffc46b;text-decoration:none;font-size:15px';mg.appendChild(ma);"
+                // v9.9.33：反方向入口 —— 領取電視上的匯出檔／備份
+                + "var ma2=document.createElement('a');ma2.href=B+'/share';ma2.textContent='領取電視上的檔案 →';"
+                + "ma2.style.cssText='display:inline-block;margin-left:16px;color:#ffc46b;text-decoration:none;font-size:15px';"
+                + "mg.appendChild(ma2);"
                 + "go.onclick=function(){var fs=Array.prototype.slice.call(f.files);go.disabled=true;pr.style.display='block';"
                 + "var i=0;(function next(){if(i>=fs.length){go.disabled=false;h.textContent='全部完成。可以再揀檔。';pr.style.display='none';return;}"
                 + "var file=fs[i++];var x=new XMLHttpRequest();x.open('POST',B+'/up');"
@@ -1083,6 +1107,228 @@ public final class PushCenter {
                 + "ALL=(j.apps||[]).sort(function(a,b){return a.n.localeCompare(b.n);});draw();}catch(e){}};"
                 + "x.send();}"
                 + "q.oninput=draw;load();"
+                + "</script>";
+    }
+
+    // ------------------------------------------------------------------ v9.9.33 手機領取
+
+    /** 可以給手機下載的一個檔案（不含絕對路徑，只留相對 key）。 */
+    public static final class ShareFile {
+        public final String key;
+        public final String name;
+        public final String group;
+        public final long size;
+        public final long time;
+        public final File file;
+
+        ShareFile(String key, String name, String group, long size, long time, File file) {
+            this.key = key;
+            this.name = name;
+            this.group = group;
+            this.size = size;
+            this.time = time;
+            this.file = file;
+        }
+    }
+
+    /**
+     * 列出電視上可以領取的檔案：Downloads/AppManagerTV（匯出 CSV／設定備份／報告）連 backup 子目錄，
+     * 以及本 App 外部目錄（手機推送收到的 APK、崩潰日誌）。
+     * 只讀目錄，唔會改動任何檔案；冇權限時目錄列出為空，唔會拋錯。
+     */
+    public static List<ShareFile> listShareFiles(Context ctx) {
+        List<ShareFile> out = new ArrayList<ShareFile>();
+        try {
+            File dl = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AppManagerTV");
+            collectShare(out, dl, dl, "dl:", "Downloads/AppManagerTV", 0);
+        } catch (Throwable ignored) { }
+        try {
+            File ext = ctx.getExternalFilesDir(null);
+            if (ext != null) collectShare(out, ext, ext, "ext:", "應用目錄", 0);
+        } catch (Throwable ignored) { }
+        Collections.sort(out, new java.util.Comparator<ShareFile>() {
+            @Override
+            public int compare(ShareFile a, ShareFile b) {
+                if (a.time == b.time) return 0;
+                return a.time > b.time ? -1 : 1;
+            }
+        });
+        return out;
+    }
+
+    private static void collectShare(List<ShareFile> out, File root, File dir, String prefix, String group, int depth) {
+        if (dir == null || depth > 2 || out.size() >= 150) return;
+        File[] fs;
+        try { fs = dir.listFiles(); } catch (Throwable t) { return; }
+        if (fs == null) return;
+        for (File f : fs) {
+            if (f == null) continue;
+            String n = f.getName();
+            if (n.length() == 0 || n.startsWith(".")) continue;
+            if (f.isDirectory()) {
+                if (depth >= 2) continue;
+                collectShare(out, root, f, prefix, group + "/" + n, depth + 1);
+            } else if (f.isFile() && shareable(n)) {
+                String rel = relTo(root, f);
+                if (rel == null) continue;
+                out.add(new ShareFile(prefix + rel, n, group, f.length(), f.lastModified(), f));
+            }
+        }
+    }
+
+    private static boolean shareable(String n) {
+        String l = n.toLowerCase(Locale.ROOT);
+        return l.endsWith(".apk") || l.endsWith(".csv") || l.endsWith(".json") || l.endsWith(".txt")
+                || l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".webp");
+    }
+
+    private static String relTo(File root, File f) {
+        try {
+            String r = root.getCanonicalPath();
+            String p = f.getCanonicalPath();
+            if (!p.startsWith(r + File.separator)) return null;
+            return p.substring(r.length() + 1).replace(File.separatorChar, '/');
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 由 key 還原成檔案，嚴格限制在兩個根目錄之內（擋路徑穿越）。 */
+    private static File resolveShare(Context ctx, String key) {
+        if (key == null || key.length() == 0 || key.indexOf("..") >= 0 || key.indexOf('\\') >= 0) return null;
+        File root;
+        String rel;
+        if (key.startsWith("dl:")) {
+            rel = key.substring(3);
+            root = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AppManagerTV");
+        } else if (key.startsWith("ext:")) {
+            rel = key.substring(4);
+            root = ctx.getExternalFilesDir(null);
+        } else {
+            return null;
+        }
+        if (root == null || rel.length() == 0 || rel.startsWith("/")) return null;
+        try {
+            File r = root.getCanonicalFile();
+            File f = new File(r, rel).getCanonicalFile();
+            if (!f.getPath().startsWith(r.getPath() + File.separator)) return null;
+            if (!f.isFile()) return null;
+            return f;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private String shareJson() {
+        List<ShareFile> list = listShareFiles(ctx);
+        StringBuilder sb = new StringBuilder("{\"ok\":true,\"files\":[");
+        for (int i = 0; i < list.size(); i++) {
+            ShareFile s = list.get(i);
+            if (i > 0) sb.append(',');
+            sb.append("{\"k\":\"").append(jsonEscape(s.key))
+                    .append("\",\"n\":\"").append(jsonEscape(s.name))
+                    .append("\",\"g\":\"").append(jsonEscape(s.group))
+                    .append("\",\"s\":").append(s.size).append('}');
+        }
+        return sb.append("]}").toString();
+    }
+
+    private void serveShareFile(OutputStream out, String key) throws Exception {
+        File f = resolveShare(ctx, key);
+        if (f == null) {
+            send(out, 404, "text/plain; charset=utf-8", "not found".getBytes("UTF-8"));
+            return;
+        }
+        String name = f.getName();
+        String lower = name.toLowerCase(Locale.ROOT);
+        String type = "application/octet-stream";
+        if (lower.endsWith(".apk")) type = "application/vnd.android.package-archive";
+        else if (lower.endsWith(".txt")) type = "text/plain; charset=utf-8";
+        else if (lower.endsWith(".csv")) type = "text/csv; charset=utf-8";
+        else if (lower.endsWith(".json")) type = "application/json; charset=utf-8";
+        else if (lower.endsWith(".png")) type = "image/png";
+        else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) type = "image/jpeg";
+        else if (lower.endsWith(".webp")) type = "image/webp";
+        long len = f.length();
+        String head = "HTTP/1.1 200 OK\r\n"
+                + "Content-Type: " + type + "\r\n"
+                + "Content-Length: " + len + "\r\n"
+                + "Content-Disposition: attachment; filename=\"" + asciiName(name) + "\"; filename*=UTF-8''" + pctEncode(name) + "\r\n"
+                + "Cache-Control: no-store\r\n"
+                + "Connection: close\r\n\r\n";
+        out.write(head.getBytes("UTF-8"));
+        InputStream in = null;
+        try {
+            in = new BufferedInputStream(new FileInputStream(f), 65536);
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+            out.flush();
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private static String pctEncode(String s) {
+        try {
+            byte[] b = s.getBytes("UTF-8");
+            StringBuilder sb = new StringBuilder(b.length + 16);
+            for (byte x : b) {
+                int c = x & 0xFF;
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                        || c == '-' || c == '_' || c == '.' || c == '~') {
+                    sb.append((char) c);
+                } else {
+                    sb.append('%');
+                    String h = Integer.toHexString(c).toUpperCase(Locale.ROOT);
+                    if (h.length() < 2) sb.append('0');
+                    sb.append(h);
+                }
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "file";
+        }
+    }
+
+    private static String asciiName(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                    || c == '.' || c == '-' || c == '_';
+            sb.append(ok ? c : '_');
+        }
+        return sb.length() == 0 ? "file" : sb.toString();
+    }
+
+    private String sharePage() {
+        return "<div class=card>"
+                + "<p class=hint style='margin:0 0 10px'>以下係電視上嘅匯出檔同備份，點一下即可下載到手機。</p>"
+                + "<div id=list style='margin-top:4px'><p class=hint>讀取中…</p></div>"
+                + "</div>"
+                + "<div class=card><a href='javascript:history.length>1?history.back():0' "
+                + "style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返上傳頁</a></div>"
+                + "<script>"
+                + "var B=location.pathname.replace(/\\/share$/,'');"
+                + "var list=document.getElementById('list');"
+                + "function esc(s){return String(s).replace(/[&<>\"]/g,function(c){"
+                + "return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c];});}"
+                + "function sz(b){return b>1073741824?(b/1073741824).toFixed(1)+' GB':"
+                + "b>1048576?(b/1048576).toFixed(1)+' MB':b>1024?(b/1024).toFixed(0)+' KB':b+' B';}"
+                + "function load(){list.innerHTML='<p class=hint>讀取中…</p>';"
+                + "var x=new XMLHttpRequest();x.open('GET',B+'/share/list');"
+                + "x.onload=function(){try{var j=JSON.parse(x.responseText);var fs=j.files||[];"
+                + "if(!fs.length){list.innerHTML='<p class=hint>電視上暫時未有可以領取嘅檔案。先喺電視匯出報告或備份應用再嚟。</p>';return;}"
+                + "list.innerHTML='';fs.forEach(function(f){var a=document.createElement('a');"
+                + "a.className='item';a.style.cssText='display:block;color:#f4f6fa;text-decoration:none';"
+                + "a.href=B+'/share/file?k='+encodeURIComponent(f.k);"
+                + "a.innerHTML='<b>'+esc(f.n)+'</b><br><span class=dim>'+esc(f.g)+' · '+sz(f.s)+'</span>';"
+                + "list.appendChild(a);});"
+                + "}catch(e){list.innerHTML='<p class=hint>讀取失敗，請重新整理。</p>';}};"
+                + "x.onerror=function(){list.innerHTML='<p class=hint>連線中斷，請確認電視仍在領取頁。</p>';};"
+                + "x.send();}"
+                + "load();"
                 + "</script>";
     }
 }
