@@ -5,6 +5,10 @@
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![size](https://img.shields.io/badge/APK-498%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
+**語言 / Language：** [繁體中文](#zh-intro) ｜ [English](#english)
+
+<a id="zh-intro"></a>
+
 **應用管家 TV（AppManagerTV）** 是一個專為 Android TV／電視盒子而設的本機應用管理工具：一個 APK 即可掌握電視已安裝的應用、佔用空間、安裝時間與安裝來源，並可直接管理、備份、清理與更新——全程僅需使用遙控器即可操作，不需要 ADB，不需要 root，也不需要電腦。
 
 - **遙控器優先** —— 由首頁到每個浮層都以 D-pad 設計：方向鍵逐項移動、OK 確認、返回鍵關閉圖層、MENU 開設定；數字鍵 1~5 直接切分類。
@@ -13,6 +17,23 @@
 - **六套外觀主題、三種語言** —— 極光青／霓虹紫／冰川藍／日落橙／橫幅藍／琥珀金；繁體中文、简体中文、English 即時切換，亦可跟隨系統。
 - **主要功能** —— 應用清單與詳情、批量管理／卸載、APK 管理與匯出備份、儲存空間環圖與空間分析、五類垃圾清理、應用清單 CSV 與設定備份還原、推送中心（掃碼上傳 APK／圖片、手機端管理、手機領取檔案）、桌面管理、設備診斷、內建線上更新。
 - 包名 `com.doubao.tvappmanager`｜v9.9.69（versionCode 97）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
+
+---
+
+<a id="english"></a>
+## English
+
+**AppManager TV (AppManagerTV)** is a local app manager built for Android TV and TV boxes. One APK lets you inspect installed apps, storage usage, install dates and sources, and manage, back up, clean and update them directly on the TV—using only the remote control, with no ADB, root or computer required.
+
+- **Remote-first** — Every screen and overlay is designed for D-pad navigation: arrow keys move, OK confirms, Back closes layers, MENU opens Settings, and number keys 1–5 switch app categories.
+- **No PC or ADB required** — Install it like any normal APK. To install another APK without USB, open **Push Center** to show a QR code, then upload from a phone connected to the same Wi-Fi network.
+- **Local and self-contained** — Pure Android Framework, 100% Kotlin (zero `.java` files), with no support libraries, ads or analytics; about 498 KB.
+- **Six themes, three languages** — Aurora Cyan, Neon Purple, Glacier Blue, Sunset Orange, Banner Blue and Amber Gold; switch instantly between Traditional Chinese, Simplified Chinese and English, or follow the system language.
+- **Key features** — App list and details, batch management/uninstall, APK manager with backup export, storage overview and analyzer, five categories of junk cleaning, CSV app list and settings backup/restore, Push Center (QR APK/image upload, phone-side management and file retrieval), launcher manager, device diagnostics and built-in online updates.
+- Package `com.doubao.tvappmanager` | v9.9.69 (versionCode 97) | Android 5.0–15 (minSdk 21 / targetSdk 34)
+
+[返回繁體中文簡介 ↑](#zh-intro)
+
 ## 下載
 
 到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.69.apk`（約 498 KB），同一頁另有 `AppManagerTV-9.9.69-src.zip`（同版原始碼，不含建置產物）。
