@@ -3030,58 +3030,30 @@ class DemoShell : Activity() {
         else "DCIM／Pictures／Movies 的縮圖 · 相簿會自動重建"
         if (thumb.targets.isEmpty() && needsAllFiles()) thumb.detail = "需開啟「所有檔案存取」權限方可掃描"
 
-        // 4) 安裝包：本應用匯出的副本（不限日期）＋ 下載資料夾內「機上已安裝且版本不舊過 APK」的重複安裝包
-        // v9.9.54：不再盲目刪「下載資料夾放超過 1 日」的 APK —— 用家可能專登下載定想裝；
-        // 只清真正多餘的重複包（同包名已安裝、機上 versionCode >= APK 版本）。未安裝或較新的一律保留。
-        var ownCount = 0
-        var dlCount = 0
+        // 4) 安裝包：v9.9.65 起改為「偵測到的安裝包一律清理」——
+        // 掃描共用儲存空間內所有 APK（不論是否已安裝、版本新舊、是否可升級），全部列入可清理項目；
+        // 只保留 AppManagerTV/backup（應用頁「備份」留下的正本），不會當普通下載包清走。
+        var apkCount = 0
         try {
-            val pub = try {
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            } catch (e: Throwable) { null }
-            val ownDir = if (pub != null) File(pub, "AppManagerTV") else null
-            val ownFiles = ArrayList<File>()
-            // v9.9.26：跳過 backup 子目錄 —— 那是應用頁「備份」留下的正本，不應該被當垃圾一鍵清除
-            if (ownDir != null) collectApkFiles(ownDir, 0, Long.MAX_VALUE, used, ownFiles)
-            val dlFiles = ArrayList<File>()
-            val dirs = ArrayList<File>()
-            if (pub != null) dirs.add(pub)
-            val sd = try { Environment.getExternalStorageDirectory() } catch (e: Throwable) { null }
-            if (sd != null) {
-                val cap = File(sd, "Download")
-                if (pub == null || cap.absolutePath != pub.absolutePath) dirs.add(cap)
-            }
-            for (d in dirs) collectApkFiles(d, 0, Long.MAX_VALUE, used, dlFiles)
-            val dupFiles = ArrayList<File>()
-            val instCache = HashMap<String, Long>()
-            for (f in dlFiles) {
-                val info = try { packageManager.getPackageArchiveInfo(f.absolutePath, 0) } catch (e: Throwable) { null }
-                if (info == null || info.packageName == null) continue
-                val apkVer = try {
-                    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-                } catch (e: Throwable) { continue }
-                val instVer = instCache.getOrPut(info.packageName) {
-                    try {
-                        val pi = packageManager.getPackageInfo(info.packageName, 0)
-                        if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
-                    } catch (e: Throwable) { -1L }
-                }
-                if (instVer >= 0 && instVer >= apkVer) dupFiles.add(f)
-            }
-            // v9.9.35：計數改用「實際入桶」的數量（解壓重複檔不會再被重複計）
-            val beforeOwn = apk.targets.size
-            for (f in ownFiles) addCleanTarget(apk, f, used)
-            ownCount = apk.targets.size - beforeOwn
-            val beforeDl = apk.targets.size
-            for (f in dupFiles) addCleanTarget(apk, f, used)
-            dlCount = apk.targets.size - beforeDl
+            val apkFiles = ArrayList<File>()
+            val seenApk = HashSet<String>()
+            val roots = ArrayList<File>()
+            try {
+                val pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (pub != null) roots.add(pub)
+            } catch (e: Throwable) { }
+            try {
+                val sd = Environment.getExternalStorageDirectory()
+                if (sd != null) roots.add(sd)
+            } catch (e: Throwable) { }
+            for (root in roots) collectCleanApks(root, 0, used, seenApk, apkFiles)
+            for (f in apkFiles) addCleanTarget(apk, f, used)
+            apkCount = apk.targets.size
         } catch (e: Throwable) { note("安裝包", e) }
         apk.detail = when {
             apk.targets.isEmpty() && needsAllFiles() -> "需開啟「所有檔案存取」權限方可掃描"
-            apk.targets.isEmpty() -> "暫無可清理項目（未安裝的 APK 會保留）"
-            ownCount > 0 && dlCount > 0 -> "本應用匯出 $ownCount 個 · 已安裝重複包 $dlCount 個"
-            ownCount > 0 -> "本應用匯出 $ownCount 個"
-            else -> "已安裝應用的重複安裝包 · $dlCount 個"
+            apk.targets.isEmpty() -> "暫無可清理項目"
+            else -> "偵測到的安裝包（不論是否已安裝）· $apkCount 個"
         }
 
         // 5) 卸載殘留：Android/data 與 Android/obb 內「套件已經不在機」的資料夾
@@ -3216,27 +3188,26 @@ class DemoShell : Activity() {
     }
 
     /**
-     * 收集 dir 內（最多 3 層）的 APK 檔加入 out。
-     *
-     * v9.9.35 修正（關鍵 bug）：以前此處每收一個檔就即刻寫入 used，之後 addCleanTarget 見到路徑
-     * 「已存在」就全部 return 0 —— 結果「安裝包」一類永遠是 0 B、清不到任何項目。
-     * 現在此處只「讀」used（跳過已被其他類別認領的路徑），寫入 used 同累加大小統一由 addCleanTarget 做。
-     * 另外一律不納入 AppManagerTV 目錄（本應用匯出／備份，另一段單獨處理）同 backup 目錄（應用備份正本）。
+     * v9.9.65：收集共用儲存空間內所有 APK（最多 4 層，涵蓋根目錄、Download 與 AppManagerTV 匯出目錄）。
+     * 不再檢查「有沒有安裝過」或版本新舊；偵測到的安裝包一律列入清理。
+     * 只跳過 Android 私有資料、媒體目錄、隱藏目錄與 backup（應用備份正本）。
+     * 寫入 used 同累加大小統一由 addCleanTarget 做；seenApk 只負責本次收集去重。
      */
-    private fun collectApkFiles(dir: File?, depth: Int, cutoff: Long,
-                                used: MutableSet<String>, out: ArrayList<File>) {
-        if (dir == null || depth > 2) return
+    private fun collectCleanApks(dir: File?, depth: Int, used: MutableSet<String>,
+                                 seenApk: MutableSet<String>, out: ArrayList<File>) {
+        if (dir == null || depth > 3) return
         val fs = try { dir.listFiles() } catch (e: Throwable) { null } ?: return
         for (f in fs) {
             if (f.isDirectory) {
                 val dn = f.name.lowercase(Locale.ROOT)
-                if (dn == "appmanagertv" || dn == "backup") continue
-                collectApkFiles(f, depth + 1, cutoff, used, out)
+                if (dn.startsWith(".") || dn == "android" || dn == "backup" ||
+                    dn == "dcim" || dn == "movies" || dn == "music" || dn == "pictures") continue
+                collectCleanApks(f, depth + 1, used, seenApk, out)
                 continue
             }
             if (!f.name.lowercase(Locale.ROOT).endsWith(".apk")) continue
-            if (cutoff != Long.MAX_VALUE && f.lastModified() > cutoff) continue
-            if (used.contains(f.absolutePath)) continue
+            val path = try { f.absolutePath } catch (e: Throwable) { "" }
+            if (path.isEmpty() || !seenApk.add(path) || used.contains(path)) continue
             out.add(f)
         }
     }
@@ -5977,7 +5948,7 @@ class DemoShell : Activity() {
 
             清理
             · 固定五類：本應用快取、上傳殘留、縮圖快取、安裝包、卸載殘留
-            · 本應用快取＝快取＋更新暫存＋外部暫存；安裝包＝本應用匯出的副本＋下載資料夾內存放超過 1 日的 APK（備份目錄不計）
+            · 本應用快取＝快取＋更新暫存＋外部暫存；安裝包＝共用儲存空間內偵測到的所有 APK（不論是否已安裝，備份目錄不計），清理時全部刪除
             · 上傳殘留＝手機上傳後未安裝的殘留檔案；縮圖＝DCIM／Pictures／Movies 的 .thumbnails（相簿會自動重建）
             · 卸載殘留＝Android/data、Android/obb 內已卸載應用的資料夾（逐個核對包名，無法確認者一律不清理）
             · 每行按 OK 即可勾選／取消：左側方塊實心＝已選、空心＝未選，畫面即時變更底色並顯示提示
