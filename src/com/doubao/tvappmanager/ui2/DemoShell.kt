@@ -1043,11 +1043,11 @@ class DemoShell : Activity() {
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
 
-        // v9.9.58：頂欄對齊手機推送網頁——圓角方形 Logo＋品牌名／副標，中間分頁收入深色玻璃導覽槽。
+        // v9.9.58：頂欄對齊手機推送網頁——品牌 Logo＋品牌名／副標，中間分頁收入深色玻璃導覽槽。
+        // v9.9.69：移除應用縮圖後面的圓形玻璃底，避免與整體極光玻璃介面衝突。
         val logo = ImageView(this)
         try { logo.setImageDrawable(packageManager.getApplicationIcon(packageName)) } catch (ignored: Throwable) { }
-        logo.setBackgroundDrawable(Shapes.logoChip(this, t))
-        logo.setPadding(s(7f), s(7f), s(7f), s(7f))
+        logo.setPadding(0, 0, 0, 0)
         logo.scaleType = ImageView.ScaleType.FIT_CENTER
         bar.addView(logo, LinearLayout.LayoutParams(s(54f), s(54f)))
 
@@ -4420,8 +4420,7 @@ class DemoShell : Activity() {
 
         val logo = ImageView(this)
         try { logo.setImageDrawable(packageManager.getApplicationIcon(packageName)) } catch (ignored: Throwable) { }
-        logo.setBackgroundDrawable(Shapes.logoChip(this, t))
-        logo.setPadding(s(7f), s(7f), s(7f), s(7f))
+        logo.setPadding(0, 0, 0, 0)
         logo.scaleType = ImageView.ScaleType.FIT_CENTER
         bar.addView(logo, LinearLayout.LayoutParams(s(54f), s(54f)))
 
