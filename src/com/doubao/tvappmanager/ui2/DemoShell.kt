@@ -4200,21 +4200,11 @@ class DemoShell : Activity() {
         nav.orientation = LinearLayout.VERTICAL
         nav.setBackgroundDrawable(Shapes.panelBg(this, t))
         nav.setPadding(s(20f), s(18f), s(20f), s(18f))
-        val headRow = LinearLayout(this)
-        headRow.orientation = LinearLayout.HORIZONTAL
-        headRow.gravity = Gravity.CENTER_VERTICAL
-        val badge = FrameLayout(this)
-        badge.setBackgroundDrawable(Shapes.logoChip(this, t))
-        badge.addView(icon(R.drawable.ic_t_settings, 26f, t.accent),
-            FrameLayout.LayoutParams(s(26f), s(26f), Gravity.CENTER))
-        headRow.addView(badge, LinearLayout.LayoutParams(s(46f), s(46f)))
         val headTexts = LinearLayout(this)
         headTexts.orientation = LinearLayout.VERTICAL
-        headTexts.setPadding(s(12f), 0, 0, 0)
         headTexts.addView(label("設定分類", 23f, t.textPrimary, true))
         headTexts.addView(label("6 個設定分類", 13f, t.textDim))
-        headRow.addView(headTexts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        nav.addView(headRow, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)))
+        nav.addView(headTexts, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)))
         nav.addView(vSpace(14f))
         nav.addView(hLine())
         nav.addView(vSpace(10f))
@@ -4340,10 +4330,12 @@ class DemoShell : Activity() {
 
         val navRows = ArrayList<LinearLayout>()
         val navLabels = ArrayList<TextView>()
+        val navIcons = ArrayList<ImageView>()
         val names = groups.keys.toList()
+        // v9.9.62：六個分類各用獨立圖示，不再重複同一圖示；分類列亦移除每列重複的箭咀。
         val groupIcons = intArrayOf(
-            R.drawable.ic_t_settings, R.drawable.ic_t_apps, R.drawable.ic_t_push,
-            R.drawable.ic_t_tv, R.drawable.ic_t_clean, R.drawable.ic_t_settings
+            R.drawable.ic_t_palette, R.drawable.ic_t_apps, R.drawable.ic_t_push,
+            R.drawable.ic_t_backup, R.drawable.ic_t_boost, R.drawable.ic_t_info
         )
 
         var render: (Int) -> Unit = { }
@@ -4354,23 +4346,24 @@ class DemoShell : Activity() {
             row.gravity = Gravity.CENTER_VERTICAL
             row.isFocusable = true
             row.setPadding(s(16f), 0, s(16f), 0)
+            val gi = icon(groupIcons.getOrElse(i) { R.drawable.ic_t_info }, 20f, tint(t.accent, 0x99))
+            row.addView(gi, LinearLayout.LayoutParams(s(20f), s(20f)).apply { rightMargin = s(12f) })
             val lb = label(name, 19f, t.textSecondary, true)
             row.addView(lb, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            val mark = icon(R.drawable.ic_chevron, 18f, t.textDim)
-            row.addView(mark, LinearLayout.LayoutParams(s(18f), s(18f)))
             row.setOnFocusChangeListener { view, has ->
                 view.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
                     .setDuration(110).start()
                 view.elevation = 0f
                 val on = settingsGroup == i
                 lb.setTextColor(if (on) t.onAccent else if (has) t.textPrimary else t.textSecondary)
-                try { mark.setColorFilter(if (on) t.onAccent else if (has) t.accent else t.textDim) }
+                try { gi.setColorFilter(if (on) t.onAccent else if (has) t.accent else tint(t.accent, 0x99)) }
                 catch (ignored: Throwable) { }
             }
             okKeyClick(row)
             row.setOnClickListener { act(name) { render(i) } }
             navRows.add(row)
             navLabels.add(lb)
+            navIcons.add(gi)
             nav.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(54f)).apply { topMargin = s(8f) })
         }
 
@@ -4391,12 +4384,14 @@ class DemoShell : Activity() {
                 navRows[i].setBackgroundDrawable(
                     if (on) Shapes.tabActive(this, t) else Shapes.tabSelector(this, t)
                 )
-                val chev = navRows[i].getChildAt(1) as? ImageView
-                try { chev?.setColorFilter(if (on) t.onAccent else t.textDim) } catch (ignored: Throwable) { }
+                try {
+                    navIcons[i].setColorFilter(
+                        if (on) t.onAccent else if (navRows[i].isFocused) t.accent else tint(t.accent, 0x99)
+                    )
+                } catch (ignored: Throwable) { }
             }
             gridHost.removeAllViews()
             val items = entry.second
-            val iconRes = groupIcons.getOrElse(idx) { R.drawable.ic_t_settings }
             var first: View? = null
             var i = 0
             while (i < items.size) {
@@ -4406,7 +4401,7 @@ class DemoShell : Activity() {
                     val idx2 = i + c
                     if (idx2 < items.size) {
                         val it0 = items[idx2]
-                        val card = settingCard(it0.title, it0.value, it0.hint, iconRes) { it0.run() }
+                        val card = settingCard(it0.title, it0.value, it0.hint) { it0.run() }
                         if (first == null) first = card
                         row.addView(card, LinearLayout.LayoutParams(0, s(116f), 1f).apply {
                             if (c == 1) leftMargin = s(16f)
@@ -4459,49 +4454,53 @@ class DemoShell : Activity() {
         }
     }
 
-    /** 設定頁的卡片（右邊兩欄）。v9.9.61：改為與主頁工具卡一致的圖示玻璃卡。 */
-    private fun settingCard(title: String, value: String, hint: String, iconRes: Int, onClick: () -> Unit): View {
+    /**
+     * 設定頁的卡片（右邊兩欄）。
+     * v9.9.62：移除每張卡重複的圖示框，改為純文字玻璃卡；箭咀只在聚焦時顯示，
+     * 避免整頁出現大量相同圖案，並保留「可進入」的焦點提示。
+     */
+    private fun settingCard(title: String, value: String, hint: String, onClick: () -> Unit): View {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.HORIZONTAL
         card.gravity = Gravity.CENTER_VERTICAL
         card.isFocusable = true
         card.setBackgroundDrawable(Shapes.cardSelector4(this, t))
-        card.setPadding(s(18f), s(12f), s(18f), s(12f))
-
-        val box = FrameLayout(this)
-        box.setBackgroundDrawable(Shapes.logoChip(this, t))
-        box.addView(icon(iconRes, 26f, t.accent),
-            FrameLayout.LayoutParams(s(26f), s(26f), Gravity.CENTER))
-        card.addView(box, LinearLayout.LayoutParams(s(54f), s(54f)))
+        card.setPadding(s(22f), s(14f), s(20f), s(14f))
 
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
-        texts.setPadding(s(14f), 0, 0, 0)
 
         val topRow = LinearLayout(this)
         topRow.orientation = LinearLayout.HORIZONTAL
         topRow.gravity = Gravity.CENTER_VERTICAL
-        val tl = label(title, 19f, t.textPrimary, true)
+        val tl = label(title, 20f, t.textPrimary, true)
         tl.maxLines = 1
         tl.ellipsize = android.text.TextUtils.TruncateAt.END
         topRow.addView(tl, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        topRow.addView(icon(R.drawable.ic_chevron, 20f, tint(t.accent, 0xCC)),
-            LinearLayout.LayoutParams(s(20f), s(20f)))
+        val chev = icon(R.drawable.ic_chevron, 20f, tint(t.accent, 0xCC))
+        chev.visibility = View.INVISIBLE
+        topRow.addView(chev, LinearLayout.LayoutParams(s(20f), s(20f)))
         texts.addView(topRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         texts.addView(vSpace(4f))
-        val v = label(value, 16.5f, t.accent, true)
+        val v = label(value, 17f, t.accent, true)
         v.maxLines = 1
         v.ellipsize = android.text.TextUtils.TruncateAt.END
         texts.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         texts.addView(vSpace(2f))
-        val h = label(hint, 12.5f, t.textDim)
+        val h = label(hint, 13f, t.textDim)
         h.maxLines = 1
         h.ellipsize = android.text.TextUtils.TruncateAt.END
         texts.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         card.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         focusFocus(card, 1.03f, false)
+        card.setOnFocusChangeListener { view, has ->
+            view.animate().scaleX(if (has) 1.03f else 1f).scaleY(if (has) 1.03f else 1f)
+                .setDuration(110).start()
+            view.elevation = 0f
+            chev.visibility = if (has) View.VISIBLE else View.INVISIBLE
+        }
         card.setOnClickListener { onClick() }
         return card
     }
