@@ -2,6 +2,10 @@ package com.doubao.tvappmanager.ui2
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -63,7 +67,7 @@ import java.util.Locale
  */
 class DemoShell : Activity() {
 
-    private var t: Theme = Theme.byIndex(3)
+    private var t: Theme = Theme.byIndex(0)
     private var scale = 1f
     private var screenW = 1920
     private var screenH = 1080
@@ -169,6 +173,11 @@ class DemoShell : Activity() {
     private var spaceCleaned = false
 
     private var tvBottomHint: TextView? = null
+    private var tvHeroTitle: TextView? = null
+    private var tvHeroSub: TextView? = null
+    // v9.9.59：首頁返回鍵改為兩段式確認，避免按一次返回就直接關閉應用而被誤認為閃退。
+    private var backExitArmed = false
+    private val backExitReset = Runnable { backExitArmed = false }
 
     // 推送頁
     private var qrHost: FrameLayout? = null
@@ -232,6 +241,12 @@ class DemoShell : Activity() {
         screenH = if (dm.heightPixels > 0) dm.heightPixels else 1080
         scale = Math.min(screenW / 1920f, screenH / 1080f)
         if (scale <= 0f) scale = 1f
+        // v9.9.58：電視介面同步改版為手機推送網頁的「極光玻璃」風格，首次升級一次性切回新的極光青配色。
+        if (!prefBool("ui58_mobile_theme", false)) {
+            try { getSharedPreferences("appmgr", MODE_PRIVATE).edit().putInt("theme_index", 0).apply() }
+            catch (ignored: Throwable) { }
+            savePref("ui58_mobile_theme", true)
+        }
         t = Theme.byIndex(themeIndex())
         // v9.9.17：舊版 ui_lang=2 代表「跟隨系統」，v9.9.13 之後 2 變成 English。
         // 升級上來的舊用戶一次性遷成 3（跟隨系統），免得無故變英文。
@@ -302,6 +317,8 @@ class DemoShell : Activity() {
 
     override fun onDestroy() {
         clock.removeCallbacksAndMessages(null)
+        clock.removeCallbacks(backExitReset)
+        backExitArmed = false
         icons?.shutdown()
         try { pushCenter?.stop() } catch (ignored: Throwable) { }
         super.onDestroy()
@@ -337,16 +354,33 @@ class DemoShell : Activity() {
         } catch (ignored: Throwable) { }
     }
 
+    private fun disarmBackExit() {
+        backExitArmed = false
+        clock.removeCallbacks(backExitReset)
+    }
+
     override fun onBackPressed() {
         // v9.9.36：自家對話框最優先（等同系統對話框按返回＝取消）
-        if (dialogLayer != null) { dismissDialog(); return }
+        if (dialogLayer != null) { disarmBackExit(); dismissDialog(); return }
         if (overlay?.visibility == View.VISIBLE) {
             // v9.9.34：選擇面板由設定頁進入，返回鍵退回設定頁（不是一次過全部關閉）
+            disarmBackExit()
             if (overlayKind == "choose") { openSettings(settingsGroup); return }
             closeOverlay(); return
         }
-        if (selectMode) { exitSelect(); return }
-        if (tabIndex != 0) selectTab(0) else super.onBackPressed()
+        if (selectMode) { disarmBackExit(); exitSelect(); return }
+        if (tabIndex != 0) { disarmBackExit(); selectTab(0); return }
+        // v9.9.59：首頁按返回不再一按即退出。部分電視 ROM（例如 SKYWORTH）會在 Activity 結束後
+        // 立即強制終止背景進程，用戶剛按返回就整頁消失，觀感等同閃退；改為兩段式確認。
+        if (backExitArmed) {
+            disarmBackExit()
+            super.onBackPressed()
+            return
+        }
+        backExitArmed = true
+        toast(z("再按一次返回鍵即可退出應用"))
+        clock.removeCallbacks(backExitReset)
+        clock.postDelayed(backExitReset, 2200)
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
@@ -502,8 +536,8 @@ class DemoShell : Activity() {
             for ((c, v) in row.withIndex()) {
                 val on = r == searchRow && c == searchCol
                 v.setBackgroundDrawable(
-                    if (on) Shapes.roundRect(this, t.accent, 14f, 0, 0f)
-                    else Shapes.roundRect(this, 0x1FFFFFFF, 14f, 0x1FFFFFFF, 1f)
+                    if (on) Shapes.accentGradient(this, t, 14f, 0x47FFFFFF, 1f)
+                    else Shapes.roundRect(this, 0x12FFFFFF, 12f, 0x1FFFFFFF, 1f)
                 )
                 v.setTextColor(if (on) t.onAccent else t.textPrimary)
                 v.scaleX = if (on) 1.06f else 1f
@@ -676,7 +710,7 @@ class DemoShell : Activity() {
     }
 
     /** 所有 TextView 都經這裡：設定一轉就直接全介面換字，不需要逐句處理。 */
-    private inner class TrText(ctx: android.content.Context) : TextView(ctx) {
+    private open inner class TrText(ctx: android.content.Context) : TextView(ctx) {
         override fun setText(text: CharSequence?, type: BufferType?) {
             super.setText(z(text?.toString() ?: ""), type)
         }
@@ -690,6 +724,54 @@ class DemoShell : Activity() {
         v.includeFontPadding = false
         v.typeface = if (medium) Typeface.create("sans-serif-medium", Typeface.NORMAL)
         else Typeface.create("sans-serif", Typeface.NORMAL)
+        return v
+    }
+
+    /** 主標題漸層字：白 → 冰藍 → 薄荷綠，對應手機推送網頁 h1 的漸層文字。 */
+    private inner class HeroText(ctx: android.content.Context) : TrText(ctx) {
+        private var grad: LinearGradient? = null
+        private var gradW = -1f
+        private var gradText = ""
+
+        private fun gradientFor(tw: Float, s: String): LinearGradient? {
+            if (tw <= 0f) return null
+            val old = grad
+            if (old != null && tw == gradW && s == gradText) return old
+            return try {
+                LinearGradient(0f, 0f, tw, 0f,
+                    intArrayOf(0xFFF6FDFF.toInt(), 0xFFD7ECFF.toInt(), 0xFF8CEBD5.toInt()),
+                    floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP).also {
+                    grad = it
+                    gradW = tw
+                    gradText = s
+                }
+            } catch (ignored: Throwable) {
+                null
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            // v9.9.59：快取漸層 Shader，避免每次重繪都重新建立原生 LinearGradient；
+            // 增減焦點動畫時每個 frame 重繪，低階電視會明顯掉幀甚至因記憶體壓力被系統終止。
+            val s = text?.toString() ?: ""
+            val tw = Math.min(width.toFloat(), paint.measureText(s))
+            val sh = try { gradientFor(tw, s) } catch (ignored: Throwable) { null }
+            if (sh != null) paint.shader = sh
+            try {
+                super.onDraw(canvas)
+            } finally {
+                paint.shader = null
+            }
+        }
+    }
+
+    private fun heroLabel(text: String, size: Float): TextView {
+        val v = HeroText(this)
+        v.text = text
+        v.setTextSize(TypedValue.COMPLEX_UNIT_PX, s(size).toFloat())
+        v.setTextColor(0xFFF4FBFF.toInt())
+        v.includeFontPadding = false
+        v.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         return v
     }
 
@@ -729,13 +811,19 @@ class DemoShell : Activity() {
         return v
     }
 
-    /** 通用按鈕：玻璃膠囊，聚焦整塊轉強調色。 */
+    /** 通用按鈕：主要動作＝極光青→冰藍漸層；一般動作＝半透玻璃，聚焦亮起漸層。 */
     private fun button(text: String, size: Float = 21f, primary: Boolean = false): TextView {
         val b = label(text, size, if (primary) t.onAccent else t.textPrimary, true)
         b.gravity = Gravity.CENTER
-        b.setBackgroundDrawable(if (primary) Shapes.roundRect(this, t.accent, 14f, 0, 0f)
+        b.setBackgroundDrawable(if (primary) Shapes.buttonPrimary(this, t)
         else Shapes.buttonSelector(this, t))
         focusFocus(b, 1.04f, false)
+        b.setOnFocusChangeListener { view, has ->
+            view.animate().scaleX(if (has) 1.04f else 1f).scaleY(if (has) 1.04f else 1f)
+                .setDuration(110).start()
+            view.elevation = if (has) s(8f).toFloat() else 0f
+            b.setTextColor(if (primary || has) t.onAccent else t.textPrimary)
+        }
         okKeyClick(b)
         return b
     }
@@ -803,11 +891,14 @@ class DemoShell : Activity() {
     private fun progress(pct: Float, color: Int): LinearLayout {
         val trackLayout = LinearLayout(this)
         trackLayout.orientation = LinearLayout.HORIZONTAL
-        trackLayout.setBackgroundDrawable(Shapes.roundRect(this, 0x1FFFFFFF, 6f, 0, 0f))
+        trackLayout.setBackgroundDrawable(Shapes.roundRect(this, 0x14FFFFFF, 6f, 0, 0f))
         trackLayout.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, s(9f))
         val w = Math.min(1f, Math.max(0.02f, pct))
         val fill = View(this)
-        fill.setBackgroundDrawable(Shapes.roundRect(this, color, 6f, 0, 0f))
+        fill.setBackgroundDrawable(
+            if (color == t.accent) Shapes.accentGradient(this, t, 6f, 0, 0f)
+            else Shapes.roundRect(this, color, 6f, 0, 0f)
+        )
         trackLayout.addView(fill, LinearLayout.LayoutParams(0, MATCH_PARENT, w))
         trackLayout.addView(View(this), LinearLayout.LayoutParams(0, MATCH_PARENT, Math.max(0.001f, 1f - w)))
         return trackLayout
@@ -821,13 +912,13 @@ class DemoShell : Activity() {
 
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(s(54f), s(30f), s(54f), s(26f))
+        col.setPadding(s(50f), s(26f), s(50f), s(22f))
         root.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        col.addView(buildTopBar(), LinearLayout.LayoutParams(MATCH_PARENT, s(78f)))
-        col.addView(vSpace(10f))
+        col.addView(buildTopBar(), LinearLayout.LayoutParams(MATCH_PARENT, s(76f)))
+        col.addView(vSpace(8f))
         col.addView(hLine())
-        col.addView(vSpace(16f))
+        col.addView(vSpace(14f))
 
         val body = LinearLayout(this)
         body.orientation = LinearLayout.HORIZONTAL
@@ -847,67 +938,81 @@ class DemoShell : Activity() {
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
 
+        // v9.9.58：頂欄對齊手機推送網頁——圓角方形 Logo＋品牌名／副標，中間分頁收入深色玻璃導覽槽。
         val logo = ImageView(this)
         try { logo.setImageDrawable(packageManager.getApplicationIcon(packageName)) } catch (ignored: Throwable) { }
         logo.setBackgroundDrawable(Shapes.logoChip(this, t))
-        logo.setPadding(s(6f), s(6f), s(6f), s(6f))
+        logo.setPadding(s(7f), s(7f), s(7f), s(7f))
         logo.scaleType = ImageView.ScaleType.FIT_CENTER
-        bar.addView(logo, LinearLayout.LayoutParams(s(48f), s(48f)))
+        bar.addView(logo, LinearLayout.LayoutParams(s(54f), s(54f)))
 
         val brand = LinearLayout(this)
         brand.orientation = LinearLayout.VERTICAL
         brand.setPadding(s(14f), 0, 0, 0)
-        brand.addView(label("應用管家", 26f, t.textPrimary, true))
-        brand.addView(label("TV 版 · ${appVersionName()}", 15f, t.textDim))
+        brand.addView(label("應用管家 TV", 26f, t.textPrimary, true))
+        brand.addView(label("智慧電視管理中心 · v${appVersionName()}", 13.5f, t.textSecondary))
         bar.addView(brand, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
 
         val tabs = LinearLayout(this)
         tabs.orientation = LinearLayout.HORIZONTAL
         tabs.gravity = Gravity.CENTER_VERTICAL
+        tabs.setPadding(s(6f), s(5f), s(6f), s(5f))
+        tabs.setBackgroundDrawable(Shapes.roundRect(this, 0xCC0A1119.toInt(), 18f, 0x1FFFFFFF, 1f))
         for (i in tabNames.indices) {
             val pill = buildTabPill(tabNames[i], i)
             tabPills.add(pill)
-            tabs.addView(pill, LinearLayout.LayoutParams(s(120f), s(50f)).apply {
-                rightMargin = s(10f)
+            tabs.addView(pill, LinearLayout.LayoutParams(s(112f), s(46f)).apply {
+                if (i > 0) leftMargin = s(4f)
             })
         }
-        bar.addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { leftMargin = s(26f) })
+        bar.addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(24f) })
 
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
         val right = LinearLayout(this)
         right.orientation = LinearLayout.HORIZONTAL
         right.gravity = Gravity.CENTER_VERTICAL
-        tvIp = label("—", 18f, t.textDim)
-        tvClock = label("--:--", 18f, t.textDim)
-        right.addView(tvIp, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) })
+
+        // 連線狀態膠囊（對應手機網頁的「已連線」pill）
+        val live = LinearLayout(this)
+        live.orientation = LinearLayout.HORIZONTAL
+        live.gravity = Gravity.CENTER_VERTICAL
+        live.setPadding(s(11f), 0, s(12f), 0)
+        live.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x17), 12f, tint(t.accent, 0x38), 1f))
+        val dot = View(this)
+        dot.setBackgroundDrawable(Shapes.accentBlock(this, t, 4f))
+        live.addView(dot, LinearLayout.LayoutParams(s(7f), s(7f)).apply { rightMargin = s(7f) })
+        tvIp = label("—", 15f, t.accent, true)
+        live.addView(tvIp)
+        right.addView(live, LinearLayout.LayoutParams(WRAP_CONTENT, s(36f)).apply { rightMargin = s(14f) })
+
+        tvClock = label("--:--", 16f, t.textSecondary)
         right.addView(tvClock, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) })
 
-        // v9.9.18：主要動作用強調色，一眼分得出「裝 APK」同「設定」。
-        // v9.9.33：順帶做埋 APK 檔案管理（版本比較、刪除舊包），按鈕改名「APK 管理」。
-        val install = button("APK 管理", 19f, true)
+        val install = button("APK 管理", 18f, true)
         install.setOnClickListener { act("APK 管理") { openInstall() } }
-        right.addView(install, LinearLayout.LayoutParams(s(122f), s(44f)).apply { rightMargin = s(10f) })
+        right.addView(install, LinearLayout.LayoutParams(s(118f), s(44f)).apply { rightMargin = s(8f) })
 
-        val cfg = button("設定", 19f, false)
+        val cfg = button("設定", 18f, false)
         cfg.setOnClickListener { act("設定") { openSettings() } }
-        right.addView(cfg, LinearLayout.LayoutParams(s(92f), s(44f)))
+        right.addView(cfg, LinearLayout.LayoutParams(s(84f), s(44f)))
         bar.addView(right, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         return bar
     }
 
     private fun buildTabPill(name: String, index: Int): TextView {
-        val pill = label(name, 22f, t.textSecondary, true)
+        val pill = label(name, 20f, t.textSecondary, true)
         pill.gravity = Gravity.CENTER
         pill.isFocusable = true
         pill.setOnClickListener { act("切換分頁") { selectTab(index) } }
         okKeyClick(pill)
         pill.setOnFocusChangeListener { v, has ->
-            v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).setDuration(110).start()
+            v.animate().scaleX(if (has) 1.04f else 1f).scaleY(if (has) 1.04f else 1f).setDuration(110).start()
             if (tabIndex != index) {
-                (v as TextView).setBackgroundDrawable(
+                (v as TextView).setTextColor(if (has) t.textPrimary else t.textSecondary)
+                v.setBackgroundDrawable(
                     if (has) Shapes.roundRect(this, tint(t.accent, 0x26), 14f, t.accent, 1.5f)
-                    else Shapes.roundRect(this, 0x0FFFFFFF, 14f, 0x1FFFFFFF, 1f)
+                    else Shapes.tabIdle(this, t)
                 )
             }
         }
@@ -920,8 +1025,8 @@ class DemoShell : Activity() {
             val on = i == tabIndex
             p.setTextColor(if (on) t.onAccent else t.textSecondary)
             p.setBackgroundDrawable(
-                if (on) Shapes.roundRect(this, t.accent, 14f, 0, 0f)
-                else Shapes.roundRect(this, 0x0FFFFFFF, 14f, 0x1FFFFFFF, 1f)
+                if (on) Shapes.tabActive(this, t)
+                else Shapes.tabIdle(this, t)
             )
         }
     }
@@ -1045,9 +1150,9 @@ class DemoShell : Activity() {
     private fun buildHintCard(): View {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.setBackgroundDrawable(Shapes.roundRect(this, 0x0FFFFFFF, 18f, 0x1AFFFFFF, 1f))
+        card.setBackgroundDrawable(Shapes.innerCard(this, t))
         card.setPadding(s(16f), s(12f), s(16f), s(12f))
-        card.addView(label("方向鍵移動焦點 · 確定鍵進入\nMENU 開設定（主題 · 縮放 · 更新 · 備份）", 15f, t.textDim))
+        card.addView(label("方向鍵移動焦點 · 確定鍵進入\nMENU 開設定（主題 · 縮放 · 更新 · 備份）", 14f, t.textSecondary))
         return card
     }
 
@@ -1057,18 +1162,31 @@ class DemoShell : Activity() {
         val right = LinearLayout(this)
         right.orientation = LinearLayout.VERTICAL
 
-        val head = LinearLayout(this)
-        head.orientation = LinearLayout.HORIZONTAL
-        head.gravity = Gravity.CENTER_VERTICAL
+        // v9.9.58：對齊手機推送網頁的 Hero 區——大寫細字眉標＋漸層大標＋說明副標。
+        val hero = LinearLayout(this)
+        hero.orientation = LinearLayout.VERTICAL
+        val eyebrowRow = LinearLayout(this)
+        eyebrowRow.orientation = LinearLayout.HORIZONTAL
+        eyebrowRow.gravity = Gravity.CENTER_VERTICAL
         val bar = View(this)
-        bar.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 3f, 0, 0f))
-        head.addView(bar, LinearLayout.LayoutParams(s(6f), s(28f)))
-        val title = label("常用工具", 23f, t.textPrimary, true)
-        title.setPadding(s(12f), 0, 0, 0)
-        head.addView(title)
-        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(label("確定鍵進入 · 返回鍵返回上一層", 15f, t.textDim))
-        right.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, s(36f)))
+        bar.setBackgroundDrawable(Shapes.accentBlock(this, t, 2f))
+        eyebrowRow.addView(bar, LinearLayout.LayoutParams(s(18f), s(2.5f)).apply { rightMargin = s(8f) })
+        val eyebrow = label("APP MANAGER TV", 13f, t.accent, true)
+        try { eyebrow.letterSpacing = 0.16f } catch (ignored: Throwable) { }
+        eyebrowRow.addView(eyebrow)
+        hero.addView(eyebrowRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        tvHeroTitle = heroLabel("常用工具", 36f)
+        tvHeroTitle!!.maxLines = 1
+        tvHeroTitle!!.ellipsize = android.text.TextUtils.TruncateAt.END
+        hero.addView(tvHeroTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+
+        tvHeroSub = label("", 15f, t.textSecondary)
+        tvHeroSub!!.maxLines = 1
+        tvHeroSub!!.ellipsize = android.text.TextUtils.TruncateAt.END
+        hero.addView(tvHeroSub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        hero.setPadding(s(2f), 0, 0, 0)
+        right.addView(hero, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         right.addView(vSpace(10f))
 
@@ -1082,6 +1200,16 @@ class DemoShell : Activity() {
     private fun selectTab(index: Int) {
         tabIndex = index
         paintTabs()
+        val heroTitles = arrayOf("常用工具", "垃圾清理", "應用管理", "桌面管理", "推送中心")
+        val heroSubs = arrayOf(
+            "在同一個 Wi-Fi 下管理電視應用、儲存空間、桌面與手機推送。",
+            "掃描快取、上傳殘留、縮圖、安裝包與卸載殘留，一鍵釋放空間。",
+            "搜尋、篩選、開啟、備份或卸載電視上的應用程式。",
+            "檢視已安裝桌面，設定或清除目前預設桌面。",
+            "以手機掃碼上傳 APK 或圖片，亦可下載電視匯出的備份與報告。"
+        )
+        tvHeroTitle?.text = heroTitles.getOrElse(index) { "" }
+        tvHeroSub?.text = heroSubs.getOrElse(index) { "" }
         val h = host ?: return
         var target = views[index]
         if (target == null) {
@@ -1209,19 +1337,19 @@ class DemoShell : Activity() {
         card.orientation = LinearLayout.HORIZONTAL
         card.gravity = Gravity.CENTER_VERTICAL
         card.setBackgroundDrawable(Shapes.cardSelector4(this, t))
-        card.setPadding(s(20f), s(16f), s(20f), s(16f))
+        card.setPadding(s(22f), s(16f), s(20f), s(16f))
 
         val box = FrameLayout(this)
         box.setBackgroundDrawable(Shapes.logoChip(this, t))
-        box.addView(icon(res, 32f, t.accent), FrameLayout.LayoutParams(s(32f), s(32f), Gravity.CENTER))
-        card.addView(box, LinearLayout.LayoutParams(s(64f), s(64f)))
+        box.addView(icon(res, 34f, t.accent), FrameLayout.LayoutParams(s(34f), s(34f), Gravity.CENTER))
+        card.addView(box, LinearLayout.LayoutParams(s(66f), s(66f)))
 
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
-        texts.setPadding(s(14f), 0, s(6f), 0)
+        texts.setPadding(s(16f), 0, s(6f), 0)
         texts.addView(label(title, 25f, t.textPrimary, true))
         texts.addView(vSpace(6f))
-        val subView = label(sub, 17f, t.textDim)
+        val subView = label(sub, 16f, t.textSecondary)
         subView.maxLines = 1
         subView.ellipsize = android.text.TextUtils.TruncateAt.END
         texts.addView(subView)
@@ -1467,7 +1595,7 @@ class DemoShell : Activity() {
             val on = i == filterMode
             c.setTextColor(if (on) t.onAccent else t.textSecondary)
             c.setBackgroundDrawable(
-                if (on) Shapes.roundRect(this, t.accent, 12f, 0, 0f) else Shapes.chipSelector(this, t)
+                if (on) Shapes.chipSelected(this, t) else Shapes.chipSelector(this, t)
             )
         }
     }
@@ -1739,7 +1867,7 @@ class DemoShell : Activity() {
             // 勾選用畫出來的方塊，不依賴 ☑ 字型（個別 ROM 會變豆腐）
             val mark = View(this)
             mark.setBackgroundDrawable(
-                if (on) Shapes.roundRect(this, t.accent, 6f, 0, 0f)
+                if (on) Shapes.accentBlock(this, t, 6f)
                 else Shapes.roundRect(this, 0x00000000, 6f, 0x5AFFFFFF, 1.5f)
             )
             tile.addView(mark, LinearLayout.LayoutParams(s(22f), s(22f)))
@@ -2142,7 +2270,7 @@ class DemoShell : Activity() {
             track.orientation = LinearLayout.HORIZONTAL
             val w = Math.max(0.02f, e.size.toFloat() / max)
             val fill = View(this)
-            fill.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 6f, 0, 0f))
+            fill.setBackgroundDrawable(Shapes.accentBlock(this, t, 6f))
             track.addView(fill, LinearLayout.LayoutParams(0, MATCH_PARENT, w))
             track.addView(View(this), LinearLayout.LayoutParams(0, MATCH_PARENT, Math.max(0.001f, 1f - w)))
             row.addView(track, LinearLayout.LayoutParams(0, s(14f), 1f).apply { leftMargin = s(10f) })
@@ -2636,12 +2764,12 @@ class DemoShell : Activity() {
         val head = LinearLayout(this)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.addView(label("垃圾掃描", 23f, t.textPrimary, true))
+        head.addView(label("掃描結果", 20f, t.textPrimary, true))
         head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        cleanSummary = label("掃描中…", 18f, t.textDim)
+        cleanSummary = label("掃描中…", 16f, t.textSecondary)
         head.addView(cleanSummary)
-        wrap.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, s(36f)))
-        wrap.addView(vSpace(12f))
+        wrap.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, s(32f)))
+        wrap.addView(vSpace(10f))
 
         cleanListHost = LinearLayout(this)
         cleanListHost!!.orientation = LinearLayout.VERTICAL
@@ -3075,7 +3203,7 @@ class DemoShell : Activity() {
 
             fun paintRow() {
                 chip.setBackgroundDrawable(
-                    if (item.checked) Shapes.roundRect(this, t.accent, 8f, 0, 0f)
+                    if (item.checked) Shapes.accentBlock(this, t, 8f)
                     else Shapes.roundRect(this, 0x00000000, 8f, 0x5AFFFFFF, 2f)
                 )
                 row.setBackgroundDrawable(Shapes.cardState(this, t, item.checked))
@@ -3277,8 +3405,14 @@ class DemoShell : Activity() {
     private fun buildDesktop(): View {
         val wrap = LinearLayout(this)
         wrap.orientation = LinearLayout.VERTICAL
-        wrap.addView(label("已安裝的桌面 · 確定鍵選擇操作（改預設會跳系統頁面確認）", 16f, t.textDim))
-        wrap.addView(vSpace(12f))
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(label("已安裝的桌面", 20f, t.textPrimary, true))
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(label("確定鍵選擇操作 · 改預設會跳系統頁面確認", 14f, t.textDim))
+        wrap.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, s(32f)))
+        wrap.addView(vSpace(10f))
 
         val list = LinearLayout(this)
         list.orientation = LinearLayout.VERTICAL
@@ -3381,39 +3515,42 @@ class DemoShell : Activity() {
         wrap.orientation = LinearLayout.HORIZONTAL
 
         val leftCard = panel()
-        // v9.9.36：整組內容改置中（舊版 QR 貼左上、右邊一大片空白，看來十分不平衡）
-        val lTitle = label("掃碼上傳", 20f, t.textPrimary, true)
-        lTitle.gravity = Gravity.CENTER
-        leftCard.addView(lTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        leftCard.addView(vSpace(12f))
+        val lHead = LinearLayout(this)
+        lHead.orientation = LinearLayout.HORIZONTAL
+        lHead.gravity = Gravity.CENTER_VERTICAL
+        lHead.addView(label("推送檔案到電視", 20f, t.textPrimary, true))
+        lHead.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        lHead.addView(label("APK / 圖片", 13f, t.textDim))
+        leftCard.addView(lHead, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        leftCard.addView(vSpace(10f))
         qrHost = FrameLayout(this)
-        qrHost!!.setBackgroundDrawable(Shapes.roundRect(this, 0xFFFFFFFF.toInt(), 18f, 0, 0f))
+        qrHost!!.setBackgroundDrawable(Shapes.roundRect(this, 0xFFFFFFFF.toInt(), 20f, 0, 0f))
         val qrText = label("QR", 54f, 0xCC0A0C10.toInt(), true)
         qrText.gravity = Gravity.CENTER
         qrHost!!.addView(qrText, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        leftCard.addView(qrHost, LinearLayout.LayoutParams(s(196f), s(196f)).apply {
+        leftCard.addView(qrHost, LinearLayout.LayoutParams(s(208f), s(208f)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
         })
-        leftCard.addView(vSpace(12f))
+        leftCard.addView(vSpace(10f))
         val urlText = label("http://—", 16f, t.accent, true)
         urlText.maxLines = 1
         urlText.gravity = Gravity.CENTER
         urlText.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         leftCard.addView(urlText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tvPushUrl = urlText
-        leftCard.addView(vSpace(6f))
-        val lHint = label("手機連接同一 Wi-Fi，掃碼或直接輸入上方網址。", 13f, t.textDim)
+        leftCard.addView(vSpace(5f))
+        val lHint = label("手機連接同一 Wi-Fi，掃碼或直接輸入上方網址。", 13f, t.textSecondary)
         lHint.gravity = Gravity.CENTER
         lHint.maxLines = 2
         leftCard.addView(lHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        leftCard.addView(vSpace(10f))
-        val st = label("正在啟動推送服務…", 14f, t.textSecondary)
+        leftCard.addView(vSpace(8f))
+        val st = label("正在啟動推送服務…", 13f, t.textDim)
         st.maxLines = 2
         st.gravity = Gravity.CENTER
         leftCard.addView(st, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tvPushStatus = st
         leftCard.addView(vSpace(12f))
-        val toggle = button("停止推送", 17f)
+        val toggle = button("停止推送", 17f, true)
         toggle.setOnClickListener {
             act("推送開關") {
                 if (pushCenter?.isRunning() == true) {
@@ -3429,28 +3566,30 @@ class DemoShell : Activity() {
         // v9.9.33：反方向 —— 手機掃碼領取電視上的匯出檔／備份
         val shareBtn = button("手機領取檔案", 17f)
         shareBtn.setOnClickListener { act("手機領取") { showSharePanel() } }
-        leftCard.addView(shareBtn, LinearLayout.LayoutParams(MATCH_PARENT, s(44f)).apply { topMargin = s(10f) })
-        wrap.addView(leftCard, LinearLayout.LayoutParams(0, WRAP_CONTENT, 34f))
+        leftCard.addView(shareBtn, LinearLayout.LayoutParams(MATCH_PARENT, s(44f)).apply { topMargin = s(9f) })
+        wrap.addView(leftCard, LinearLayout.LayoutParams(0, WRAP_CONTENT, 33f))
 
         val rightCard = panel()
-        rightCard.setPadding(s(26f), s(22f), s(26f), s(22f))
         val rh = LinearLayout(this)
         rh.orientation = LinearLayout.HORIZONTAL
         rh.gravity = Gravity.CENTER_VERTICAL
         rh.addView(label("最近推送", 20f, t.textPrimary, true))
         rh.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        rh.addView(label("上傳 APK 會先檢查，再交由系統確認安裝", 14f, t.textDim))
+        rh.addView(label("上傳 APK 會先檢查，再交由系統確認安裝", 13f, t.textDim))
         rightCard.addView(rh, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        rightCard.addView(vSpace(12f))
+        rightCard.addView(vSpace(10f))
         val sv = ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
+        sv.setBackgroundDrawable(Shapes.roundRect(this, 0xCC03070C.toInt(), 16f, 0x1FFFFFFF, 1f))
+        sv.setPadding(s(16f), s(14f), s(16f), s(14f))
         val log = label("等待手機上傳…\n\n· 安裝包：接收完成後即時檢查，並詢問是否安裝\n· 圖片：儲存至「圖片/AppManagerTV」，可設為壁紙", 15f, t.textSecondary)
-        log.setPadding(s(4f), s(4f), s(4f), s(4f))
-        log.setLineSpacing(s(4f).toFloat(), 1f)
-        sv.addView(log)
+        try { log.typeface = Typeface.MONOSPACE } catch (ignored: Throwable) { }
+        log.setLineSpacing(s(6f).toFloat(), 1f)
+        sv.addView(log, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         rightCard.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         tvPushLog = log
-        wrap.addView(rightCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 66f).apply {
-            leftMargin = s(18f)
+        wrap.addView(rightCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 67f).apply {
+            leftMargin = s(16f)
         })
 
         if (pushCenter?.isRunning() == true) {
@@ -4020,7 +4159,7 @@ class DemoShell : Activity() {
         headRow.orientation = LinearLayout.HORIZONTAL
         headRow.gravity = Gravity.CENTER_VERTICAL
         val badge = FrameLayout(this)
-        badge.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x1A), 14f, tint(t.accent, 0x55), 1f))
+        badge.setBackgroundDrawable(Shapes.logoChip(this, t))
         badge.addView(icon(R.drawable.ic_t_settings, 26f, t.accent),
             FrameLayout.LayoutParams(s(26f), s(26f), Gravity.CENTER))
         headRow.addView(badge, LinearLayout.LayoutParams(s(54f), s(54f)))
@@ -4131,7 +4270,7 @@ class DemoShell : Activity() {
         // ------------------------------------------------ 右：內容
         val body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
-        val bodyTitle = label("", 27f, t.textPrimary, true)
+        val bodyTitle = heroLabel("", 30f)
         val bodyHint = label("", 14f, t.textDim)
         body.addView(bodyTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         body.addView(bodyHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(4f) })
@@ -4162,7 +4301,7 @@ class DemoShell : Activity() {
             row.isFocusable = true
             row.setPadding(s(14f), 0, s(14f), 0)
             val bar = View(this)
-            bar.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 2f, 0, 0f))
+            bar.setBackgroundDrawable(Shapes.accentBlock(this, t, 2f))
             bar.visibility = View.INVISIBLE
             row.addView(bar, LinearLayout.LayoutParams(s(4f), s(24f)))
             row.addView(View(this), LinearLayout.LayoutParams(s(12f), 1))
@@ -4191,7 +4330,7 @@ class DemoShell : Activity() {
                 navBars[i].visibility = if (on) View.VISIBLE else View.INVISIBLE
                 navLabels[i].setTextColor(if (on) t.accent else t.textSecondary)
                 navRows[i].setBackgroundDrawable(
-                    if (on) Shapes.roundRect(this, tint(t.accent, 0x14), 12f, 0, 0f)
+                    if (on) Shapes.roundRect(this, tint(t.accent, 0x1F), 12f, tint(t.accent, 0x80), 1.5f)
                     else Shapes.cardSelector4(this, t)
                 )
             }
@@ -4511,7 +4650,7 @@ class DemoShell : Activity() {
         val ring = RingView(
             this,
             floatArrayOf(appsPart.toFloat() / total, other.toFloat() / total, free.toFloat() / total),
-            intArrayOf(t.accent, tint(t.accent, 0x88), tint(t.textDim, 0x33)),
+            intArrayOf(t.accent, tint(t.accent2, 0xCC), tint(t.textDim, 0x33)),
             Ui.readableSize(free),
             "可用",
             s(26f).toFloat(),
@@ -4525,7 +4664,7 @@ class DemoShell : Activity() {
         legend.orientation = LinearLayout.VERTICAL
         legend.setPadding(s(18f), s(6f), 0, 0)
         legend.addView(legendLine(t.accent, "應用程式", Ui.readableSize(appsPart) + " · " + pct(appsPart, total)))
-        legend.addView(legendLine(tint(t.accent, 0x88), "其他已用", Ui.readableSize(other) + " · " + pct(other, total)))
+        legend.addView(legendLine(tint(t.accent2, 0xCC), "其他已用", Ui.readableSize(other) + " · " + pct(other, total)))
         legend.addView(legendLine(tint(t.textDim, 0x33), "剩餘", Ui.readableSize(free) + " · " + pct(free, total)))
         legend.addView(vSpace(12f))
         legend.addView(label("共 " + Ui.readableSize(total) + " · 已用 " + Ui.readableSize(used), 16f, t.textSecondary))
@@ -4895,7 +5034,7 @@ class DemoShell : Activity() {
             val on = spaceSelected.contains(key)
             // 勾選方塊同清理頁一致：實心＝已選、空心＝未選，用形狀畫不依賴字型
             chip.setBackgroundDrawable(
-                if (on) Shapes.roundRect(this, t.accent, 8f, 0, 0f)
+                if (on) Shapes.accentBlock(this, t, 8f)
                 else Shapes.roundRect(this, 0x00000000, 8f, 0x5AFFFFFF, 2f)
             )
             row.setBackgroundDrawable(Shapes.cardState(this, t, on))
@@ -5733,9 +5872,9 @@ class DemoShell : Activity() {
         bar.gravity = Gravity.CENTER_VERTICAL
         // v9.9.36：原本用「＋」文字當裝飾圓點，改成真正小圓點
         val dot = View(this)
-        dot.setBackgroundDrawable(Shapes.roundRect(this, t.accent, 4f, 0, 0f))
+        dot.setBackgroundDrawable(Shapes.accentBlock(this, t, 4f))
         bar.addView(dot, LinearLayout.LayoutParams(s(8f), s(8f)))
-        tvBottomHint = label("", 14f, t.textDim)
+        tvBottomHint = label("", 14f, t.textSecondary)
         tvBottomHint!!.setPadding(s(10f), 0, 0, 0)
         bar.addView(tvBottomHint!!, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(label("確定鍵進入 · 返回鍵返回上一層 · MENU 開啟設定", 13f, t.textDim))

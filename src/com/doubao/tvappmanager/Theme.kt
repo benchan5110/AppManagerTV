@@ -23,6 +23,10 @@ class Theme private constructor(
     @JvmField val bgTop: Int,
     @JvmField val bgMid: Int,
     @JvmField val bgBottom: Int,
+    /** 打右上角的第二團極光光暈（青綠＋冰藍，對應手機推送介面）。 */
+    @JvmField val glow2: Int = 0x2E74B9FF,
+    /** 第二強調色：按鈕與選中分頁的青綠→冰藍漸層終點。 */
+    @JvmField val accent2: Int = 0xFF74B9FF.toInt(),
     /** 填在強調色上面的文字色（必須跟強調色有足夠對比）。 */
     @JvmField val onAccent: Int = 0xFF0A0C10.toInt(),
     // 卡片：常態漸層＋邊，聚焦漸層＋邊
@@ -73,10 +77,36 @@ class Theme private constructor(
         val NAMES = arrayOf("極光青", "霓虹紫", "冰川藍", "日落橙", "橫幅藍", "琥珀金")
 
         private val ALL = arrayOf(
-            Theme(NAMES[0], 0xFF5BE3C2.toInt(), 0x2E5BE3C2, 0xFF0C1319.toInt(), 0xFF080D12.toInt(), 0xFF04060A.toInt()),
-            Theme(NAMES[1], 0xFFA98BFF.toInt(), 0x2EA98BFF, 0xFF100D1A.toInt(), 0xFF0A0812.toInt(), 0xFF05040A.toInt()),
-            Theme(NAMES[2], 0xFF74B9FF.toInt(), 0x2E74B9FF, 0xFF0A1219.toInt(), 0xFF070D13.toInt(), 0xFF04070A.toInt()),
-            Theme(NAMES[3], 0xFFFF9E64.toInt(), 0x2EFF9E64, 0xFF170F0B.toInt(), 0xFF100A08.toInt(), 0xFF070505.toInt()),
+            // v9.9.58「極光青」：與手機推送網頁同一套配色（#070B11 底、青綠 #5BE3C2 → 冰藍 #74B9FF 漸層、
+            // 深藍玻璃卡 rgba(24,36,50,.82)、細白描邊）。
+            Theme(
+                name = NAMES[0],
+                accent = 0xFF5BE3C2.toInt(),
+                glow = 0x295BE3C2,
+                bgTop = 0xFF0B131B.toInt(),
+                bgMid = 0xFF070B11.toInt(),
+                bgBottom = 0xFF05080D.toInt(),
+                glow2 = 0x2974B9FF,
+                accent2 = 0xFF74B9FF.toInt(),
+                onAccent = 0xFF05131A.toInt(),
+                cardTop = 0xF0162432.toInt(),
+                cardBottom = 0xF70D151F.toInt(),
+                cardBorder = 0x17FFFFFF,
+                cardFocusTop = 0x4D5BE3C2,
+                cardFocusBottom = 0x2E74B9FF,
+                cardFocusBorder = 0xE65BE3C2.toInt(),
+                panelTop = 0xF2162432.toInt(),
+                panelBottom = 0xF90D151F.toInt(),
+                textPrimary = 0xFFEEF4F8.toInt(),
+                textSecondary = 0xFF97A8BA.toInt(),
+                textDim = 0xFF68798B.toInt()
+            ),
+            Theme(NAMES[1], 0xFFA98BFF.toInt(), 0x2EA98BFF, 0xFF100D1A.toInt(), 0xFF0A0812.toInt(), 0xFF05040A.toInt(),
+                glow2 = 0x2E74B9FF, accent2 = 0xFFC4B5FF.toInt()),
+            Theme(NAMES[2], 0xFF74B9FF.toInt(), 0x2E74B9FF, 0xFF0A1219.toInt(), 0xFF070D13.toInt(), 0xFF04070A.toInt(),
+                glow2 = 0x2E5BE3C2, accent2 = 0xFFA8D4FF.toInt()),
+            Theme(NAMES[3], 0xFFFF9E64.toInt(), 0x2EFF9E64, 0xFF170F0B.toInt(), 0xFF100A08.toInt(), 0xFF070505.toInt(),
+                glow2 = 0x2EFF9E64, accent2 = 0xFFFFC29E.toInt()),
             // v9.9.38「橫幅藍」：深寶藍底 + 亮藍玻璃橫幅卡（參考電視管家橫幅／應用縮圖風格）
             Theme(
                 NAMES[4],
@@ -85,6 +115,8 @@ class Theme private constructor(
                 bgTop = 0xFF12418F.toInt(),
                 bgMid = 0xFF0B2A66.toInt(),
                 bgBottom = 0xFF061A45.toInt(),
+                glow2 = 0x2E74B9FF,
+                accent2 = 0xFF7FD0FF.toInt(),
                 onAccent = 0xFF06152E.toInt(),
                 cardTop = 0xFF2E90F0.toInt(),
                 cardBottom = 0xFF1661BF.toInt(),
@@ -106,6 +138,8 @@ class Theme private constructor(
                 bgTop = 0xFF1C140A.toInt(),
                 bgMid = 0xFF110C07.toInt(),
                 bgBottom = 0xFF070503.toInt(),
+                glow2 = 0x2EFFD08A,
+                accent2 = 0xFFFFE0A3.toInt(),
                 onAccent = 0xFF2A1A04.toInt(),
                 cardTop = 0x24FFE2A6,
                 cardBottom = 0x0FFFD08A,

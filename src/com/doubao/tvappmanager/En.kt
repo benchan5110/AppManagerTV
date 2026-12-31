@@ -11,6 +11,7 @@ package com.doubao.tvappmanager
 object En {
 
     private val EXACT = HashMap<String, String>().apply {
+        put("再按一次返回鍵即可退出應用", "Press Back again to exit")
         put("等待手機上傳…\n\n· 安裝包：接收完成後即時檢查，並詢問是否安裝\n· 圖片：儲存至「圖片/AppManagerTV」，可設為壁紙", "Waiting for your phone…\n\n· APK: checked on arrival, then we ask before installing\n· Images: saved to Pictures/AppManagerTV, usable as wallpaper")
         put("方向鍵移動焦點 · 確定鍵進入\nMENU 開設定（主題 · 縮放 · 更新 · 備份）", "D-pad moves focus · OK to enter\nMENU opens settings (theme · scale · update · backup)")
         put("已安裝的桌面 · 確定鍵選擇操作（改預設會跳系統頁面確認）", "Installed launchers · press OK to act (changing default opens the system page)")
