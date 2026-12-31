@@ -2449,22 +2449,46 @@ class DemoShell : Activity() {
     private data class ApkFile(val f: File, val label: String, val pkg: String, val ver: String, val size: Long)
 
     private fun openInstall() {
-        val box = FrameLayout(this)
-        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
-        box.isClickable = true
+        val ov = FrameLayout(this)
+        // v9.9.63：APK 管理改為與主介面相同的全頁極光玻璃版面，不再使用舊版深色遮罩與置中面板。
+        ov.setBackgroundDrawable(Shapes.screenBg(this, t))
+        ov.isClickable = true
 
-        val card = panel()
-        card.setPadding(s(26f), s(22f), s(26f), s(22f))
-        box.addView(card, FrameLayout.LayoutParams(s(900f), s(760f)).apply { gravity = Gravity.CENTER })
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(s(50f), s(26f), s(50f), s(22f))
+        col.addView(
+            brandTopBar(
+                "APK 管理 · v${appVersionName()}",
+                "APK 管理",
+                "方向鍵選擇 · 確定鍵安裝或管理 · 返回鍵關閉",
+                148f
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, s(76f))
+        )
+        col.addView(vSpace(8f))
+        col.addView(hLine())
+        col.addView(vSpace(14f))
 
-        val head = LinearLayout(this)
-        head.orientation = LinearLayout.HORIZONTAL
-        head.gravity = Gravity.CENTER_VERTICAL
-        head.addView(label("APK 管理", 24f, t.textPrimary, true))
-        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(label("掃描裝置 · 與已安裝版本比較 · 安裝或刪除", 15f, t.textDim))
-        card.addView(head)
-        card.addView(vSpace(12f))
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+
+        val eyebrowRow = LinearLayout(this)
+        eyebrowRow.orientation = LinearLayout.HORIZONTAL
+        eyebrowRow.gravity = Gravity.CENTER_VERTICAL
+        val eyebrowBar = View(this)
+        eyebrowBar.setBackgroundDrawable(Shapes.accentBlock(this, t, 2f))
+        eyebrowRow.addView(eyebrowBar, LinearLayout.LayoutParams(s(18f), s(2.5f)).apply { rightMargin = s(8f) })
+        val eyebrow = label("APP MANAGER TV", 13f, t.accent, true)
+        try { eyebrow.letterSpacing = 0.16f } catch (ignored: Throwable) { }
+        eyebrowRow.addView(eyebrow)
+        body.addView(eyebrowRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(heroLabel("APK 管理", 34f), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        body.addView(label("掃描裝置安裝包、與已安裝版本比較，並直接安裝或刪除。", 15f, t.textSecondary),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        body.addView(vSpace(12f))
+        body.addView(hLine())
+        body.addView(vSpace(14f))
 
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
@@ -2472,21 +2496,38 @@ class DemoShell : Activity() {
         val bPick = button("用檔案選擇", 18f)
         val bAll = button("全部檔案權限", 18f)
         val bClose = button("關閉", 18f)
-        val status = label("按「掃描裝置 APK」開始", 16f, t.textDim)
+        val status = label("等待掃描：按「掃描裝置 APK」開始", 15.5f, t.textSecondary, true)
         status.maxLines = 2
         bar.addView(bScan, LinearLayout.LayoutParams(0, s(48f), 1f))
         bar.addView(bPick, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
         bar.addView(bAll, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
         bar.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(10f) })
-        card.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)))
-        card.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(12f) })
+        body.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)))
+        body.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(12f) })
 
         val listHost = LinearLayout(this)
         listHost.orientation = LinearLayout.VERTICAL
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
+        // 與設定頁一致：不讓 ScrollView 本身搶走焦點，方向鍵直接走訪可聚焦列。
+        sv.isFocusable = false
+        sv.isFocusableInTouchMode = false
         sv.addView(listHost)
-        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(12f) })
+        body.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(12f) })
+
+        fun showEmpty(msg: String) {
+            listHost.removeAllViews()
+            val holder = LinearLayout(this)
+            holder.orientation = LinearLayout.VERTICAL
+            holder.setBackgroundDrawable(Shapes.innerCard(this, t))
+            holder.setPadding(s(22f), s(18f), s(22f), s(18f))
+            val txt = label(msg, 15.5f, t.textSecondary)
+            txt.gravity = Gravity.CENTER_HORIZONTAL
+            holder.addView(txt, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            listHost.addView(holder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+
+        showEmpty("尚未掃描安裝包\n按下「掃描裝置 APK」開始，或使用「用檔案選擇」指定 APK。")
 
         bClose.setOnClickListener { act("關閉") { dismissOverlayOnly(); views[tabIndex]?.let { focusFirstIn(it) } } }
         bPick.setOnClickListener { act("選檔") { pickApkFile() } }
@@ -2502,14 +2543,25 @@ class DemoShell : Activity() {
                     ui {
                         status.text = if (found.isEmpty()) "未找到 APK（可嘗試「所有檔案權限」或使用檔案選擇器）"
                         else "找到 ${found.size} 個 APK · 合計 ${Ui.readableSize(total)}（按 OK 選擇安裝或刪除）"
-                        renderApkList(listHost, found)
+                        if (found.isEmpty()) showEmpty("未找到 APK\n可嘗試開啟「全部檔案權限」，或使用「用檔案選擇」指定 APK。")
+                        else renderApkList(listHost, found)
                     }
                 }.start()
             }
         }
 
-        showLayer(box, "install")
+        col.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        ov.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // 觸控操作（或個別電視的觸控式遙控）會令視窗留在 touch mode；主要按鈕需可在 touch mode 取得焦點，
+        // 否則方向鍵會落在被圖層蓋住的首頁，出現「按鍵失靈」。
+        bScan.isFocusableInTouchMode = true
+        showLayer(ov, "install", bScan)
         bScan.requestFocus()
+        ov.post {
+            if (overlay !== ov) return@post
+            val cur = currentFocus
+            if (cur == null || !isInside(cur, ov)) bScan.requestFocus()
+        }
     }
 
     /** APK 與電視已安裝版本的比較說明（未安裝／可升級／同版本／降級／無效）。 */
@@ -2559,11 +2611,11 @@ class DemoShell : Activity() {
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
             row.setBackgroundDrawable(Shapes.cardSelector4(this, t))
-            row.setPadding(s(18f), s(10f), s(18f), s(10f))
+            row.setPadding(s(22f), s(12f), s(20f), s(12f))
 
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            val nm = label(a.label, 19f, t.textPrimary, true)
+            val nm = label(a.label, 20f, t.textPrimary, true)
             nm.maxLines = 1
             nm.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             col.addView(nm)
@@ -2571,13 +2623,23 @@ class DemoShell : Activity() {
                 (if (a.pkg == packageName) " · 本應用" else ""), 14f, t.textDim)
             sub.maxLines = 1
             sub.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            col.addView(sub)
+            col.addView(sub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(2f) })
             row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            row.addView(label(Ui.readableSize(a.size), 18f, t.textSecondary, true))
+            row.addView(label(Ui.readableSize(a.size), 18f, t.accent, true),
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(14f) })
+            val chev = icon(R.drawable.ic_chevron, 20f, tint(t.accent, 0xCC))
+            chev.visibility = View.INVISIBLE
+            row.addView(chev, LinearLayout.LayoutParams(s(20f), s(20f)).apply { leftMargin = s(10f) })
             focusFocus(row, 1.012f, false)
+            row.setOnFocusChangeListener { view, has ->
+                view.animate().scaleX(if (has) 1.012f else 1f).scaleY(if (has) 1.012f else 1f)
+                    .setDuration(110).start()
+                view.elevation = 0f
+                chev.visibility = if (has) View.VISIBLE else View.INVISIBLE
+            }
             row.setOnClickListener { act("安裝包") { showApkActions(a, row) } }
-            host.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(76f)).apply {
-                if (i > 0) topMargin = s(9f)
+            host.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(80f)).apply {
+                if (i > 0) topMargin = s(10f)
             })
         }
     }
@@ -4138,7 +4200,15 @@ class DemoShell : Activity() {
     }
 
     /** v9.9.61：設定頁頂欄沿用主介面的品牌列與極光玻璃導覽槽，讓設定頁不再是另一套舊版面。 */
-    private fun settingsTopBar(): View {
+    private fun settingsTopBar(): View = brandTopBar(
+        "系統設定 · v${appVersionName()}",
+        "設定",
+        "方向鍵選擇 · 確定鍵進入 · 返回鍵關閉",
+        112f
+    )
+
+    /** v9.9.63：全頁浮層共用品牌頂欄（設定頁與 APK 管理一致）。 */
+    private fun brandTopBar(subtitle: String, tabText: String, hintText: String, tabWidth: Float): View {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
@@ -4154,7 +4224,7 @@ class DemoShell : Activity() {
         brand.orientation = LinearLayout.VERTICAL
         brand.setPadding(s(14f), 0, 0, 0)
         brand.addView(label("應用管家 TV", 26f, t.textPrimary, true))
-        brand.addView(label("系統設定 · v${appVersionName()}", 13.5f, t.textSecondary))
+        brand.addView(label(subtitle, 13.5f, t.textSecondary))
         bar.addView(brand, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
 
         val tabs = LinearLayout(this)
@@ -4162,14 +4232,14 @@ class DemoShell : Activity() {
         tabs.gravity = Gravity.CENTER_VERTICAL
         tabs.setPadding(s(6f), s(5f), s(6f), s(5f))
         tabs.setBackgroundDrawable(Shapes.roundRect(this, 0xCC0A1119.toInt(), 18f, 0x1FFFFFFF, 1f))
-        val active = label("設定", 20f, t.onAccent, true)
+        val active = label(tabText, 20f, t.onAccent, true)
         active.gravity = Gravity.CENTER
         active.setBackgroundDrawable(Shapes.tabActive(this, t))
-        tabs.addView(active, LinearLayout.LayoutParams(s(112f), s(46f)))
+        tabs.addView(active, LinearLayout.LayoutParams(s(tabWidth), s(46f)))
         bar.addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(24f) })
 
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val hint = label("方向鍵選擇 · 確定鍵進入 · 返回鍵關閉", 14.5f, t.textSecondary, true)
+        val hint = label(hintText, 14.5f, t.textSecondary, true)
         hint.gravity = Gravity.CENTER
         hint.setPadding(s(16f), 0, s(16f), 0)
         hint.setBackgroundDrawable(Shapes.roundRect(this, 0x0DFFFFFF, 14f, 0x1FFFFFFF, 1f))
