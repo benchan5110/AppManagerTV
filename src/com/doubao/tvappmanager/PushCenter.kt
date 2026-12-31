@@ -266,8 +266,11 @@ class PushCenter(ctx: Context) {
         val base = "/$token"
         val authed = path == base || path == "$base/" || path.startsWith("$base/")
         if (!authed) {
-            val b = page("403", "連結已失效",
-                "<p class=hint>此連結不正確，請在電視上重新開啟「推送中心」後再次掃碼。</p>")
+            val b = page("連結已失效", "無法連線到電視",
+                "<div class=\"card error\"><div class=\"ei\">" +
+                    "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v5\"/><path d=\"M12 16.5h.01\"/></svg>" +
+                    "</div><h2>連結已失效</h2><p>此連結不正確或已過期，請在電視上重新開啟「推送中心」後再次掃碼。</p></div>",
+                "")
                 .toByteArray(Charsets.UTF_8)
             send(out, 403, "text/html; charset=utf-8", b)
             return
@@ -275,7 +278,7 @@ class PushCenter(ctx: Context) {
 
         val sub = if (path.length > base.length) path.substring(base.length) else "/"
 
-        // v9.4：手機頁查「電視那邊裝成未」。取安裝日誌最後幾行，失敗原因直接顯示在手機上，
+        // v9.4：手機頁查「電視端安裝完成與否」。取安裝日誌最後幾行，失敗原因直接顯示在手機上，
         // 不用回頭看電視螢幕那一閃即逝的 toast。
         if ("GET" == method && "/status" == sub) {
             var tail = InstallLog.tail(ctx, 8)
@@ -291,13 +294,13 @@ class PushCenter(ctx: Context) {
             return
         }
         if ("GET" == method && "/manage" == sub) {
-            val b = page("手機管理", "管理電視上的應用", managePage()).toByteArray(Charsets.UTF_8)
+            val b = page("手機管理", "管理電視上的應用", managePage(), "manage").toByteArray(Charsets.UTF_8)
             send(out, 200, "text/html; charset=utf-8", b)
             return
         }
         // ---------------- v9.9.33：手機領取（反方向：把電視上的匯出檔／備份下載到手機）
         if ("GET" == method && "/share" == sub) {
-            val b = page("手機領取", "領取電視上的檔案", sharePage()).toByteArray(Charsets.UTF_8)
+            val b = page("手機領取", "領取電視上的檔案", sharePage(), "share").toByteArray(Charsets.UTF_8)
             send(out, 200, "text/html; charset=utf-8", b)
             return
         }
@@ -585,61 +588,241 @@ class PushCenter(ctx: Context) {
 
     // ------------------------------------------------------------------ HTTP 收發
 
-    private fun page(title: String, h1: String, body: String): String {
-        val css = "body{margin:0;padding:28px 20px 40px;background:#0f1116;color:#f4f6fa;" +
-            "font:15px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans TC',sans-serif;}" +
-            "h1{font-size:22px;margin:0 0 4px;color:#ffc46b;font-weight:600}" +
-            ".sub{color:#a9b1bf;font-size:13px;margin:0 0 22px}" +
-            ".card{background:#181c23;border:1px solid #262b34;border-radius:16px;padding:18px;margin:0 0 14px}" +
-            "label.pick{display:block;text-align:center;padding:26px 12px;border:1.5px dashed #3a4050;" +
-            "border-radius:14px;color:#a9b1bf}" +
-            "input[type=file]{display:none}" +
-            "button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;" +
-            "background:#ffc46b;color:#14161b;font-size:16px;font-weight:700}" +
-            "button:disabled{background:#3a404b;color:#8c95a3}" +
-            ".item{padding:10px 0;border-bottom:1px solid #232833;font-size:13.5px}" +
-            ".item:last-child{border:0}.ok{color:#7fe3be}.bad{color:#ff8a74}.dim{color:#6d7683}" +
-            "progress{width:100%;height:8px;margin-top:10px}" +
-            ".hint{color:#6d7683;font-size:12.5px;margin:6px 0 0}" +
-            "b{color:#f4f6fa}"
+    private fun page(title: String, h1: String, body: String, active: String = "push"): String {
+        val css = """
+:root{color-scheme:dark;--bg:#070b11;--bg2:#0b131b;--panel:rgba(18,27,38,.84);--stroke:rgba(255,255,255,.09);--stroke2:rgba(255,255,255,.15);--text:#eef4f8;--muted:#97a8ba;--dim:#68798b;--accent:#5be3c2;--accent2:#74b9ff;--accent-ink:#05131a;--warn:#ffc46b;--danger:#ff7d6e;--radius:22px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;padding:calc(18px + env(safe-area-inset-top)) 16px calc(34px + env(safe-area-inset-bottom));background:radial-gradient(900px 520px at 12% -8%,rgba(91,227,194,.16),transparent 60%),radial-gradient(820px 520px at 105% 0%,rgba(116,185,255,.16),transparent 58%),linear-gradient(180deg,var(--bg2),var(--bg) 62%);color:var(--text);font:15px/1.62 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;-webkit-font-smoothing:antialiased}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:26px 26px;-webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,.55),transparent 60%);mask-image:linear-gradient(to bottom,rgba(0,0,0,.55),transparent 60%);opacity:.35}
+a{color:var(--accent);text-decoration:none}
+button,input{font:inherit}
+button{-webkit-tap-highlight-color:transparent}
+.wrap{max-width:760px;margin:0 auto;position:relative}
+.topbar{display:flex;align-items:center;gap:12px;padding:6px 2px 18px}
+.logo{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(91,227,194,.26),rgba(116,185,255,.16));border:1px solid rgba(91,227,194,.38);box-shadow:0 8px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18);color:var(--accent);flex:0 0 auto}
+.logo svg{width:24px;height:24px}
+.brand{min-width:0;flex:1}
+.brand b{display:block;font-size:16px;letter-spacing:.3px;font-weight:700}
+.brand span{display:block;color:var(--muted);font-size:12px;margin-top:1px;letter-spacing:.4px}
+.live{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;background:rgba(91,227,194,.09);border:1px solid rgba(91,227,194,.22);color:var(--accent);font-size:12px;font-weight:600;white-space:nowrap}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 rgba(91,227,194,.5);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(91,227,194,0)}100%{box-shadow:0 0 0 0 rgba(91,227,194,0)}}
+.hero{padding:8px 4px 20px}
+.eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:9px}
+.eyebrow:before{content:"";width:16px;height:1.5px;background:var(--accent);border-radius:2px}
+h1{font-size:clamp(27px,6vw,36px);line-height:1.18;letter-spacing:-.4px;margin:0 0 8px;font-weight:750;color:#f4fbff}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){h1{background:linear-gradient(105deg,#fff 10%,#cfe9ff 58%,#8cebd5);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}}
+.sub{color:var(--muted);font-size:14px;margin:0;max-width:540px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px;border:1px solid var(--stroke);border-radius:18px;background:rgba(10,17,25,.78);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);margin:0 0 18px;position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+.tab{display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 6px;border-radius:13px;color:var(--muted);font-size:13px;font-weight:600;transition:.18s ease;border:1px solid transparent;white-space:nowrap}
+.tab svg{width:17px;height:17px;flex:0 0 auto}
+.tab:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.tab.on{color:var(--accent-ink);background:linear-gradient(135deg,#8bf1dc,#5be3c2 46%,#74b9ff);border-color:rgba(255,255,255,.28);box-shadow:0 8px 22px rgba(91,227,194,.22)}
+.card{background:linear-gradient(180deg,rgba(24,36,50,.82),rgba(14,22,32,.86));border:1px solid var(--stroke);border-radius:var(--radius);padding:18px;margin:0 0 14px;box-shadow:0 14px 36px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.04);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.card-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.card-title h2{font-size:16px;margin:0;font-weight:700;letter-spacing:.1px}
+.card-title span{font-size:12px;color:var(--dim)}
+.card-title .spinner{width:12px;height:12px;border-width:1.5px;margin-right:5px}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:28px 16px;border:1.5px dashed rgba(91,227,194,.36);border-radius:18px;background:radial-gradient(circle at 50% 0,rgba(91,227,194,.09),transparent 70%);color:var(--text);text-align:center;cursor:pointer;transition:.2s ease;user-select:none;-webkit-user-select:none}
+.drop:hover,.drop.hot{border-color:var(--accent);background:rgba(91,227,194,.09);transform:translateY(-1px)}
+.drop .di{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;background:rgba(91,227,194,.12);color:var(--accent);margin-bottom:2px}
+.drop .di svg{width:24px;height:24px}
+.drop b{font-size:16px}
+.drop small{color:var(--muted);font-size:12.5px}
+.drop.has{border-style:solid;border-color:rgba(91,227,194,.55)}
+input[type=file]{display:none}
+.field{width:100%;box-sizing:border-box;padding:14px 15px;border-radius:14px;border:1px solid var(--stroke);background:rgba(5,10,16,.68);color:var(--text);font-size:16px;outline:none;transition:.18s}
+.field::placeholder{color:#617385}
+.field:focus{border-color:rgba(91,227,194,.65);box-shadow:0 0 0 3px rgba(91,227,194,.12);background:rgba(5,10,16,.9)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin-top:14px;padding:13px 18px;border:0;border-radius:15px;background:linear-gradient(135deg,#8bf1dc,#5be3c2 46%,#74b9ff);color:var(--accent-ink);font-size:16px;font-weight:750;cursor:pointer;transition:.18s ease;box-shadow:0 10px 24px rgba(91,227,194,.18)}
+.btn:hover{filter:brightness(1.04);transform:translateY(-1px)}
+.btn:active{transform:scale(.985)}
+.btn:disabled{background:rgba(255,255,255,.07);color:#667889;box-shadow:none;cursor:not-allowed;transform:none;filter:none}
+.btn svg{width:18px;height:18px}
+.btn.ghost{background:rgba(255,255,255,.05);color:var(--text);border:1px solid var(--stroke2);box-shadow:none;font-weight:650}
+.btn.small{width:auto;min-height:38px;margin:0;padding:8px 14px;font-size:13px;border-radius:11px}
+.btn.danger{background:rgba(255,125,110,.11);color:#ff9d91;border:1px solid rgba(255,125,110,.24);box-shadow:none;font-weight:650}
+.btn.ok{background:rgba(91,227,194,.12);color:var(--accent);border:1px solid rgba(91,227,194,.25);box-shadow:none;font-weight:650}
+.filelist{display:none;margin-top:12px;border:1px solid var(--stroke);border-radius:15px;overflow:hidden;background:rgba(5,10,16,.45)}
+.filelist.on{display:block}
+.fitem{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.055);font-size:13px}
+.fitem:last-child{border-bottom:0}
+.fitem .ext{flex:0 0 auto;min-width:42px;text-align:center;padding:4px 7px;border-radius:9px;background:rgba(91,227,194,.12);color:var(--accent);font-size:10.5px;font-weight:800;letter-spacing:.4px}
+.fitem .fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fitem .fs{color:var(--dim);font-size:11.5px;white-space:nowrap}
+.progress{display:none;margin-top:14px}
+.progress.on{display:block}
+.ptrack{height:9px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+.pfill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#5be3c2,#74b9ff);transition:width .12s linear;box-shadow:0 0 14px rgba(91,227,194,.45)}
+.pmeta{display:flex;justify-content:space-between;gap:10px;margin-top:8px;color:var(--muted);font-size:12px}
+.pmeta b{color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint{color:var(--muted);font-size:12.5px;margin:10px 0 0;line-height:1.55}
+.hint.err{color:#ff9d91}
+.hint.ok{color:var(--accent)}
+.feed{display:flex;flex-direction:column;gap:8px}
+.feed:empty:before{content:"尚未推送檔案，上傳完成後會在此顯示結果。";color:var(--dim);font-size:12.5px}
+.item{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.055);font-size:13px;line-height:1.45;word-break:break-word}
+.item:before{content:"";width:7px;height:7px;margin-top:6px;border-radius:50%;background:var(--dim);flex:0 0 auto}
+.item.ok{color:#c9f8ec;border-color:rgba(91,227,194,.18);background:rgba(91,227,194,.07)}
+.item.ok:before{background:var(--accent);box-shadow:0 0 8px rgba(91,227,194,.55)}
+.item.bad{color:#ffc2ba;border-color:rgba(255,125,110,.2);background:rgba(255,125,110,.07)}
+.item.bad:before{background:var(--danger)}
+.item.dim{color:var(--muted)}
+.quick{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 14px}
+.quick a{display:flex;flex-direction:column;gap:6px;padding:15px;border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.065),rgba(255,255,255,.025));border:1px solid var(--stroke);color:var(--text);transition:.18s}
+.quick a:hover{border-color:rgba(91,227,194,.38);transform:translateY(-1px);background:rgba(91,227,194,.07)}
+.quick .qi{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(91,227,194,.12);color:var(--accent);margin-bottom:3px}
+.quick .qi svg{width:18px;height:18px}
+.quick b{font-size:14px;font-weight:700}
+.quick span{font-size:11.5px;color:var(--muted);line-height:1.45}
+.terminal{margin:0;padding:13px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.07);background:rgba(3,7,12,.72);color:#b8cbd8;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,'Noto Sans Mono',monospace;white-space:pre-wrap;word-break:break-all;min-height:76px;max-height:220px;overflow:auto}
+.terminal:empty:before{content:"等候電視端狀態…";color:#506475}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.search{position:relative;flex:1;min-width:0}
+.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--dim);pointer-events:none}
+.search .field{padding-left:40px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.chip{padding:7px 12px;border-radius:999px;border:1px solid var(--stroke);background:rgba(255,255,255,.03);color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer;transition:.15s}
+.chip.on{color:var(--accent-ink);background:linear-gradient(135deg,#8bf1dc,#5be3c2 50%,#74b9ff);border-color:transparent}
+.applist{display:flex;flex-direction:column;gap:10px;margin-bottom:8px}
+.app{display:flex;gap:12px;padding:14px;border-radius:17px;background:linear-gradient(180deg,rgba(23,35,49,.78),rgba(13,20,29,.82));border:1px solid var(--stroke);box-shadow:0 8px 20px rgba(0,0,0,.14)}
+.app .ai{width:42px;height:42px;border-radius:13px;flex:0 0 auto;display:grid;place-items:center;background:linear-gradient(145deg,rgba(91,227,194,.18),rgba(116,185,255,.12));border:1px solid rgba(91,227,194,.2);color:var(--accent);font-weight:800;font-size:17px;text-transform:uppercase}
+.app .ab{flex:1;min-width:0}
+.app .an{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14.5px;font-weight:700;line-height:1.3}
+.badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.2px;background:rgba(255,255,255,.07);color:var(--muted);border:1px solid rgba(255,255,255,.06)}
+.badge.sys{background:rgba(116,185,255,.1);color:#9ed3ff;border-color:rgba(116,185,255,.18)}
+.badge.off{background:rgba(255,125,110,.1);color:#ff9d91;border-color:rgba(255,125,110,.18)}
+.app .ap{font-size:11.5px;color:var(--dim);margin-top:2px;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.app .am{font-size:11.5px;color:var(--muted);margin-top:4px}
+.app .aa{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.empty{padding:30px 14px;text-align:center;color:var(--muted);font-size:13px;line-height:1.65}
+.empty .ei{width:46px;height:46px;margin:0 auto 9px;border-radius:15px;display:grid;place-items:center;background:rgba(255,255,255,.05);color:var(--dim)}
+.empty .ei svg{width:22px;height:22px}
+.share-card{display:flex;align-items:center;gap:12px;padding:14px;border-radius:17px;background:linear-gradient(180deg,rgba(23,35,49,.78),rgba(13,20,29,.82));border:1px solid var(--stroke);color:var(--text);transition:.18s;margin-bottom:10px}
+.share-card:hover{border-color:rgba(91,227,194,.35);transform:translateY(-1px)}
+.share-card .ft{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.3px;background:rgba(91,227,194,.12);color:var(--accent);border:1px solid rgba(91,227,194,.18)}
+.share-card .fb{flex:1;min-width:0}
+.share-card .fn{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-card .fm{font-size:11.5px;color:var(--muted);margin-top:3px}
+.share-card .dl{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.05);color:var(--accent);flex:0 0 auto}
+.share-card .dl svg{width:17px;height:17px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,16px);max-width:calc(100vw - 32px);padding:10px 15px;border-radius:12px;background:rgba(13,22,31,.96);border:1px solid var(--stroke2);color:var(--text);font-size:13px;box-shadow:0 14px 36px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:.22s;z-index:60;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.spinner{width:18px;height:18px;border:2px solid rgba(255,255,255,.14);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;display:inline-block;vertical-align:middle;margin-right:7px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.error{text-align:center;padding:28px 10px 10px}
+.error .ei{width:58px;height:58px;margin:0 auto 14px;border-radius:19px;display:grid;place-items:center;background:rgba(255,125,110,.1);color:var(--danger);border:1px solid rgba(255,125,110,.22)}
+.error .ei svg{width:28px;height:28px}
+.error h2{margin:0 0 6px;font-size:19px}
+.error p{margin:0;color:var(--muted);font-size:13px}
+@media(max-width:420px){body{padding-left:12px;padding-right:12px}.card{padding:15px;border-radius:19px}.tab{font-size:12px;gap:5px;padding:10px 4px}.tab svg{width:15px;height:15px}.quick{grid-template-columns:1fr}.topbar{gap:10px}.brand span{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+""".trimIndent()
+        val icLogo = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="13" rx="3"/><path d="M8 21h8"/><path d="M12 18v3"/><path d="m8.5 9.5 2 2-2 2"/><path d="m13 13.5 4-4"/></svg>"""
+        val icPush = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>"""
+        val icApps = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="13" width="7" height="7" rx="2"/><rect x="14" y="13" width="7" height="7" rx="2"/></svg>"""
+        val icShare = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5"/><path d="m9.5 14 2.5 2.5L14.5 14"/></svg>"""
+        val icUpload = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>"""
+        val icSearch = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>"""
+        val icDownload = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 20h14"/></svg>"""
+        val icFolder = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>"""
+        val icAlert = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5h.01"/></svg>"""
+        val nav = if (active.isEmpty()) "" else
+            "<nav class=\"tabs\" aria-label=\"功能切換\">" +
+                "<a class=\"tab" + (if (active == "push") " on" else "") + "\" data-tab=\"push\" href=\"#\">" + icPush + "<span>推送</span></a>" +
+                "<a class=\"tab" + (if (active == "manage") " on" else "") + "\" data-tab=\"manage\" href=\"#\">" + icApps + "<span>應用</span></a>" +
+                "<a class=\"tab" + (if (active == "share") " on" else "") + "\" data-tab=\"share\" href=\"#\">" + icShare + "<span>領取</span></a>" +
+                "</nav>"
+        val sharedJs = """
+(function(){
+  window.toast=function(m){
+    var t=document.getElementById('toast');
+    if(!t)return;
+    t.textContent=m;t.className='toast on';
+    clearTimeout(window._tt);
+    window._tt=setTimeout(function(){t.className='toast';},2200);
+  };
+  var p=location.pathname;
+  if(p.length>1&&p.charAt(p.length-1)==='/')p=p.substring(0,p.length-1);
+  if(p.length>=7&&p.substring(p.length-7)==='/manage')p=p.substring(0,p.length-7);
+  else if(p.length>=6&&p.substring(p.length-6)==='/share')p=p.substring(0,p.length-6);
+  var links=document.querySelectorAll('[data-tab]');
+  for(var i=0;i<links.length;i++){
+    var t=links[i].getAttribute('data-tab');
+    links[i].setAttribute('href',t==='push'?(p+'/'):(p+'/'+t));
+  }
+})();
+""".trimIndent()
         val html = "<!doctype html><html lang=" + (if (Lang.isHans(ctx)) "zh-Hans" else "zh-Hant") +
             "><head><meta charset=utf-8>" +
-            "<meta name=viewport content='width=device-width,initial-scale=1'>" +
-            "<title>$title · 應用管家 TV</title><style>$css</style></head><body>" +
-            "<h1>$h1</h1>" +
-            "<p class=sub>應用管家 TV · 局域網推送</p>" +
-            body +
-            "</body></html>"
+            "<meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>" +
+            "<meta name=theme-color content='#070b11'><meta name=color-scheme content='dark'>" +
+            "<title>$title · 應用管家 TV</title><style>$css</style></head><body><div class=wrap>" +
+            "<header class=topbar><div class=logo>$icLogo</div>" +
+            "<div class=brand><b>應用管家 TV</b><span>局域網傳輸中心</span></div>" +
+            "<div class=live><i></i>已連線</div></header>" +
+            "<section class=hero><div class=eyebrow>APP MANAGER TV</div><h1>$h1</h1>" +
+            "<p class=sub>在同一 Wi-Fi 下，以手機瀏覽器傳輸檔案、管理電視應用及領取電視檔案。</p></section>" +
+            nav + body +
+            "<div id=toast class=toast role=status aria-live=polite></div></div>" +
+            "<script>$sharedJs</script></body></html>"
         // v9.9.1：手機頁的文案寫死在這支程式裡，沒有進資源檔；簡體模式在這裡統一轉一次
         return if (Lang.isHans(ctx)) Hans.of(html) else html
     }
 
     private fun uploadForm(): String {
-        return """<div class=card>""" +
-            """<label class=pick for=f id=pick>輕按一下選擇 APK／圖片</label>""" +
-            """<input id=f type=file multiple accept='.apk,image/*'>""" +
-            """<button id=go disabled>開始上傳</button>""" +
-            """<progress id=p value=0 max=100 style='display:none'></progress>""" +
-            """<p class=hint id=h>手機須與電視連接同一 Wi-Fi。上傳完成後，電視會自動開啟安裝器。</p>""" +
-            """</div><div class=card id=log></div>""" +
-            """<div class=card><p class=hint style='margin:0 0 8px'>或貼上 APK 下載連結，由電視自行下載（電視沒有瀏覽器亦可安裝）</p>""" +
-            """<input id=u type=text placeholder='https://…/app.apk' """ +
-            """style='width:100%;box-sizing:border-box;padding:13px;border-radius:12px;""" +
-            """border:1px solid #262b34;background:#0f1116;color:#f4f6fa;font-size:15px'>""" +
-            """<button id=gu>電視下載並安裝</button>""" +
-            """<p class=hint id=hu></p></div>""" +
-            """<div class=card id=mg></div>""" +
-            """<div class=card><p class=hint style='margin:0 0 8px'>電視那邊的安裝狀態（自動更新）</p>""" +
-            """<pre id=st style='white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.5;margin:0;opacity:.85'></pre></div>""" +
+        return """<div class="card">""" +
+            """<div class="card-title"><h2>推送檔案到電視</h2><span>APK / 圖片</span></div>""" +
+            """<label class="drop" id="pick" for="f">""" +
+            """<div class="di">""" + icUploadInline() + """</div>""" +
+            """<b id="pickTitle">輕按選擇 APK 或圖片</b>""" +
+            """<small>可一次選取多個檔案 · 單檔上限 300 MB</small></label>""" +
+            """<input id="f" type="file" multiple accept=".apk,image/*">""" +
+            """<div class="filelist" id="fl"></div>""" +
+            """<button class="btn" id="go" disabled>開始上傳</button>""" +
+            """<div class="progress" id="pw"><div class="ptrack"><div class="pfill" id="pf"></div></div>""" +
+            """<div class="pmeta"><b id="pname">準備中…</b><span id="ppc">0%</span></div></div>""" +
+            """<p class="hint" id="h">手機須與電視連接同一 Wi-Fi。上傳完成後，電視會自動開啟安裝器。</p>""" +
+            """<div class="feed" id="log" style="margin-top:14px"></div>""" +
+            """</div>""" +
+            """<div class="quick">""" +
+            """<a data-tab="manage" href="#"><div class="qi">""" + icAppsInline() + """</div><b>管理電視應用</b>""" +
+            """<span>開啟、停止或卸載電視上的應用</span></a>""" +
+            """<a data-tab="share" href="#"><div class="qi">""" + icShareInline() + """</div><b>領取電視檔案</b>""" +
+            """<span>下載電視匯出的報告、備份與截圖</span></a></div>""" +
+            """<div class="card"><div class="card-title"><h2>由電視下載連結</h2><span>免手機上傳</span></div>""" +
+            """<p class="hint" style="margin:0 0 10px">貼上 APK 下載連結，由電視自行下載並安裝；電視沒有瀏覽器亦可使用。</p>""" +
+            """<input class="field" id="u" type="url" inputmode="url" autocomplete="off" placeholder="https://example.com/app.apk">""" +
+            """<button class="btn ghost" id="gu">電視下載並安裝</button><p class="hint" id="hu"></p></div>""" +
+            """<div class="card"><div class="card-title"><h2>電視端狀態</h2><span id="stState"><i class="spinner"></i>自動更新</span></div>""" +
+            """<pre class="terminal" id="st"></pre></div>""" +
             """<script>""" +
             """var B=location.pathname.replace(/\/$/,'');""" +
             """var f=document.getElementById('f'),go=document.getElementById('go'),""" +
-            """pk=document.getElementById('pick'),h=document.getElementById('h'),""" +
-            """pr=document.getElementById('p'),lg=document.getElementById('log'),st=document.getElementById('st');""" +
-            """f.onchange=function(){if(f.files.length){pk.textContent='已選 '+f.files.length+' 個檔案';""" +
-            """go.disabled=false;}else{pk.textContent='輕按一下選擇 APK／圖片';go.disabled=true;}};""" +
-            """function add(t,c){var d=document.createElement('div');d.className='item '+c;d.textContent=t;""" +
-            """lg.appendChild(d);}""" +
+            """pick=document.getElementById('pick'),pickTitle=document.getElementById('pickTitle'),""" +
+            """fl=document.getElementById('fl'),pw=document.getElementById('pw'),pf=document.getElementById('pf'),""" +
+            """pname=document.getElementById('pname'),ppc=document.getElementById('ppc'),""" +
+            """h=document.getElementById('h'),lg=document.getElementById('log'),st=document.getElementById('st'),""" +
+            """stState=document.getElementById('stState'),files=[];""" +
+            """function esc(s){return String(s).replace(/[&<>"]/g,function(c){""" +
+            """return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}""" +
+            """function sz(b){return b>1073741824?(b/1073741824).toFixed(1)+' GB':""" +
+            """b>1048576?(b/1048576).toFixed(1)+' MB':b>1024?(b/1024).toFixed(0)+' KB':Math.round(b)+' B';}""" +
+            """function ext(n){var a=String(n||'').split('.');return a.length>1?a.pop().slice(0,4).toUpperCase():'FILE';}""" +
+            """function renderFiles(){fl.innerHTML='';if(!files.length){fl.className='filelist';""" +
+            """pick.className='drop';pickTitle.textContent='輕按選擇 APK 或圖片';go.disabled=true;return;}""" +
+            """fl.className='filelist on';pick.className='drop has';""" +
+            """pickTitle.textContent='已選 '+files.length+' 個檔案';go.disabled=false;""" +
+            """files.forEach(function(x){var d=document.createElement('div');d.className='fitem';""" +
+            """d.innerHTML='<span class="ext">'+esc(ext(x.name))+'</span><span class="fn">'+esc(x.name)+""" +
+            """'</span><span class="fs">'+sz(x.size)+'</span>';fl.appendChild(d);});}""" +
+            """f.onchange=function(){files=Array.prototype.slice.call(f.files||[]);f.value='';renderFiles();};""" +
+            """['dragenter','dragover'].forEach(function(n){pick.addEventListener(n,function(e){e.preventDefault();pick.className='drop hot';});});""" +
+            """['dragleave','drop'].forEach(function(n){pick.addEventListener(n,function(e){e.preventDefault();pick.className='drop';});});""" +
+            """pick.addEventListener('drop',function(e){if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){""" +
+            """files=Array.prototype.slice.call(e.dataTransfer.files);renderFiles();}});""" +
+            """function add(t,c){var d=document.createElement('div');d.className='item '+c;d.textContent=t;lg.appendChild(d);}""" +
             """function why(x){var t='';try{t=(JSON.parse(x.responseText)||{}).err||'';}catch(e){t='';}""" +
             """if(x.status===413||t==='too-large')return '檔案太大（上限 300 MB）';""" +
             """if(t==='no-name')return '未收到檔案名稱，請使用頁面上方的按鈕選擇檔案';""" +
@@ -649,88 +832,119 @@ class PushCenter(ctx: Context) {
             """if(t==='bad-url')return '連結不正確，須以 http:// 或 https:// 開頭';""" +
             """if(x.status===403)return '連結已失效，請在電視上重新掃碼';""" +
             """return 'HTTP '+x.status;}""" +
-            """function poll(){var r=new XMLHttpRequest();r.open('GET',B+'/status');""" +
-            """r.onload=function(){try{var j=JSON.parse(r.responseText);""" +
-            """if(j&&typeof j.log==='string'&&j.log){st.textContent=j.log;}}catch(e){}};""" +
-            """try{r.send();}catch(e){}}""" +
+            """function poll(){if(document.hidden)return;var r=new XMLHttpRequest();r.open('GET',B+'/status');r.timeout=6000;""" +
+            """r.onload=function(){try{var j=JSON.parse(r.responseText);if(j&&typeof j.log==='string'&&j.log){st.textContent=j.log;""" +
+            """st.scrollTop=st.scrollHeight;}stState.innerHTML='自動更新';}catch(e){}};""" +
+            """r.onerror=function(){stState.innerHTML='等待電視回應';};try{r.send();}catch(e){}}""" +
             """poll();setInterval(poll,2500);""" +
-            // v9.8：貼連結由電視下載
             """var u=document.getElementById('u'),gu=document.getElementById('gu'),hu=document.getElementById('hu');""" +
-            """gu.onclick=function(){var v=u.value.trim();""" +
-            """if(!/^https?:\/\//i.test(v)){hu.textContent='須以 http:// 或 https:// 開頭';return;}""" +
-            """gu.disabled=true;var x=new XMLHttpRequest();x.open('POST',B+'/fetch');""" +
-            """x.setRequestHeader('Content-Type','text/plain');""" +
-            """x.onload=function(){if(x.status===200){hu.textContent='已通知電視下載，下方狀態欄會顯示進度';""" +
+            """gu.onclick=function(){var v=u.value.trim();if(!/^https?:\/\//i.test(v)){hu.className='hint err';""" +
+            """hu.textContent='連結須以 http:// 或 https:// 開頭';return;}gu.disabled=true;hu.className='hint';""" +
+            """hu.textContent='正在通知電視…';var x=new XMLHttpRequest();x.open('POST',B+'/fetch');""" +
+            """x.setRequestHeader('Content-Type','text/plain');x.onload=function(){""" +
+            """if(x.status===200){hu.className='hint ok';hu.textContent='已通知電視下載，下方狀態欄會顯示進度';""" +
             """add('… 電視開始下載連結','dim');setTimeout(poll,800);}""" +
-            """else{hu.textContent='電視未收到回應（HTTP '+x.status+'）';}gu.disabled=false;};""" +
-            """x.onerror=function(){hu.textContent='連線中斷，請確認電視仍在推送頁';gu.disabled=false;};x.send(v);};""" +
-            // v9.8：入口去管理頁
-            """var mg=document.getElementById('mg');var ma=document.createElement('a');ma.href=B+'/manage';""" +
-            """ma.textContent='管理電視上的應用 →';""" +
-            """ma.style.cssText='color:#ffc46b;text-decoration:none;font-size:15px';mg.appendChild(ma);""" +
-            // v9.9.33：反方向入口 —— 領取電視上的匯出檔／備份
-            """var ma2=document.createElement('a');ma2.href=B+'/share';ma2.textContent='領取電視上的檔案 →';""" +
-            """ma2.style.cssText='display:inline-block;margin-left:16px;color:#ffc46b;text-decoration:none;font-size:15px';""" +
-            """mg.appendChild(ma2);""" +
-            """go.onclick=function(){var fs=Array.prototype.slice.call(f.files);go.disabled=true;pr.style.display='block';""" +
-            """var i=0;(function next(){if(i>=fs.length){go.disabled=false;h.textContent='全部完成。可再次選擇檔案。';pr.style.display='none';return;}""" +
-            """var file=fs[i++];var x=new XMLHttpRequest();x.open('POST',B+'/up');""" +
+            """else{hu.className='hint err';hu.textContent='電視未收到回應（HTTP '+x.status+'）';}gu.disabled=false;};""" +
+            """x.onerror=function(){hu.className='hint err';hu.textContent='連線中斷，請確認電視仍在推送頁';gu.disabled=false;};x.send(v);};""" +
+            """go.onclick=function(){if(!files.length)return;go.disabled=true;go.textContent='上傳中…';""" +
+            """pw.className='progress on';pf.style.width='0%';ppc.textContent='0%';var list=files.slice();var i=0;""" +
+            """(function next(){if(i>=list.length){go.disabled=false;go.textContent='開始上傳';pw.className='progress';""" +
+            """h.className='hint ok';h.textContent='全部完成。可再次選擇檔案。';""" +
+            """setTimeout(function(){h.className='hint';""" +
+            """h.textContent='手機須與電視連接同一 Wi-Fi。上傳完成後，電視會自動開啟安裝器。';},5000);""" +
+            """files=[];renderFiles();return;}var file=list[i++];pname.textContent=file.name;""" +
+            """ppc.textContent='0%';pf.style.width='0%';var x=new XMLHttpRequest();x.open('POST',B+'/up');""" +
             """x.setRequestHeader('X-File-Name',encodeURIComponent(file.name));""" +
             """x.setRequestHeader('Content-Type','application/octet-stream');""" +
             """x.upload.onprogress=function(e){if(e.lengthComputable){var pc=Math.round(e.loaded*100/e.total);""" +
-            """pr.value=pc;h.textContent=file.name+' · '+pc+'%';}};""" +
-            """x.onload=function(){var ok=x.status===200;add((ok?'✓ ':'✗ ')+file.name+(ok?'  已送到電視':'  '+why(x)),ok?'ok':'bad');""" +
+            """pf.style.width=pc+'%';ppc.textContent=pc+'%';pname.textContent=file.name;}};""" +
+            """x.onload=function(){var ok=x.status===200;add((ok?'✓ ':'✗ ')+file.name+(ok?' 已送到電視':' · '+why(x)),ok?'ok':'bad');""" +
             """if(ok)setTimeout(poll,700);next();};""" +
-            """x.onerror=function(){if(!file._r){file._r=1;add('… '+file.name+'  連線中斷，自動重試一次','dim');i--;setTimeout(next,800);return;}""" +
-            """add('✗ '+file.name+'  連線中斷（重試後仍失敗，請確認電視仍在推送頁、手機同一個 Wi-Fi）','bad');next();};""" +
+            """x.onerror=function(){if(!file._r){file._r=1;add('… '+file.name+' 連線中斷，自動重試一次','dim');""" +
+            """i--;setTimeout(next,800);return;}add('✗ '+file.name+' · 連線中斷（重試後仍失敗，請確認電視仍在推送頁、手機連接同一 Wi-Fi）','bad');next();};""" +
             """x.send(file);})()};""" +
             """</script>"""
     }
+
+    private fun icUploadInline(): String =
+        """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>"""
+
+    private fun icAppsInline(): String =
+        """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="13" width="7" height="7" rx="2"/><rect x="14" y="13" width="7" height="7" rx="2"/></svg>"""
+
+    private fun icShareInline(): String =
+        """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5"/><path d="m9.5 14 2.5 2.5L14.5 14"/></svg>"""
 
     /**
      * v9.8：手機端「管理電視上的應用」頁。純瀏覽器，不裝 App、不開 ADB。
      * 只做三件普通權限下真做得到的事：打開、強制停止、卸載（系統自己顯示確認框）。
      * 停用／清除資料這些要系統權限的，一律不假裝做得到。
+     * v9.9.57：介面重新設計為卡片清單，加入搜尋、篩選、載入狀態與操作提示。
      */
     private fun managePage(): String {
-        return """<div class=card>""" +
-            """<input id=q type=text placeholder='搜尋應用（名稱或包名）' """ +
-            """style='width:100%;box-sizing:border-box;padding:13px;border-radius:12px;""" +
-            """border:1px solid #262b34;background:#0f1116;color:#f4f6fa;font-size:15px'>""" +
-            """<div id=list style='margin-top:8px'></div>""" +
-            """<p class=hint>清單直接讀取電視系統，不經 ADB、不連網。卸載時會顯示電視本身的確認對話框。</p>""" +
-            """</div>""" +
-            """<div class=card><a href='javascript:history.length>1?history.back():0' """ +
-            """style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返回上傳頁</a></div>""" +
+        return """<div class="card" style="padding-bottom:14px">""" +
+            """<div class="toolbar"><div class="search">""" +
+            """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>""" +
+            """<input class="field" id="q" type="search" placeholder="搜尋應用名稱或包名" autocomplete="off"></div>""" +
+            """<button class="btn ghost small" id="rf">重新整理</button></div>""" +
+            """<div class="chips" id="chips">""" +
+            """<button class="chip on" data-f="all">全部</button>""" +
+            """<button class="chip" data-f="third">第三方</button>""" +
+            """<button class="chip" data-f="sys">系統</button></div>""" +
+            """<p class="hint" id="cnt" style="margin:0">正在讀取電視應用清單…</p></div>""" +
+            """<div class="applist" id="list"><div class="empty"><span class="spinner"></span>正在讀取電視應用清單…</div></div>""" +
+            """<div class="card" style="margin-top:6px"><p class="hint" style="margin:0">清單直接讀取電視系統，不經 ADB、不連外網。""" +
+            """開啟、停止與卸載均由電視端執行；卸載時電視會顯示系統確認對話框。</p></div>""" +
             """<script>""" +
             """var B=location.pathname.replace(/\/manage$/,'');""" +
-            """var list=document.getElementById('list'),q=document.getElementById('q'),ALL=[];""" +
-            """function esc(s){return String(s).replace(/[&<>]/g,function(c){""" +
-            """return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}""" +
+            """var list=document.getElementById('list'),q=document.getElementById('q'),""" +
+            """cnt=document.getElementById('cnt'),rf=document.getElementById('rf'),""" +
+            """chips=document.getElementById('chips'),ALL=[],FILTER='all',LOADED=false;""" +
+            """function esc(s){return String(s).replace(/[&<>"]/g,function(c){""" +
+            """return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}""" +
             """function sz(b){return b>1073741824?(b/1073741824).toFixed(1)+' GB':""" +
             """b>1048576?(b/1048576).toFixed(0)+' MB':Math.round(b/1024)+' KB';}""" +
-            """function btn(t,f){var b=document.createElement('button');b.textContent=t;""" +
-            """b.style.cssText='width:auto;display:inline-block;margin:8px 8px 0 0;padding:8px 16px;""" +
-            """font-size:13px;background:#262b34;color:#ffc46b;border-radius:10px';b.onclick=f;return b;}""" +
-            """function act(p,what){var x=new XMLHttpRequest();x.open('POST',B+'/'+what+'?pkg='+encodeURIComponent(p));""" +
-            """x.onload=function(){if(what==='uninstall'){setTimeout(load,2500);}};""" +
-            """x.onerror=function(){};x.send();}""" +
-            """function draw(){var k=(q.value||'').toLowerCase();list.innerHTML='';var n=0;""" +
-            """ALL.forEach(function(a){if(k&&a.n.toLowerCase().indexOf(k)<0&&a.p.indexOf(k)<0)return;n++;""" +
-            """var d=document.createElement('div');d.className='item';""" +
-            """d.innerHTML='<b>'+esc(a.n)+'</b><br><span class=dim>'+esc(a.p)+'</span> · '""" +
-            """+'<span class=dim>v'+esc(a.v)+' · '+sz(a.s)+(a.sys?' · 系統預裝':'')+(a.en?'':' · 已停用')+'</span>';""" +
-            """var row=document.createElement('div');""" +
-            """row.appendChild(btn('打開',function(){act(a.p,'open');}));""" +
-            """if(!a.sys){row.appendChild(btn('停止',function(){act(a.p,'stop');}));""" +
-            """row.appendChild(btn('卸載',function(){act(a.p,'uninstall');}));}""" +
-            """d.appendChild(row);list.appendChild(d);});""" +
-            """if(!n){list.innerHTML='<p class=hint>找不到；清單可能尚未讀取完成，請稍候一秒再輸入。</p>';}}""" +
-            """function load(){var x=new XMLHttpRequest();x.open('GET',B+'/apps');""" +
-            """x.onload=function(){try{var j=JSON.parse(x.responseText);""" +
-            """ALL=(j.apps||[]).sort(function(a,b){return a.n.localeCompare(b.n);});draw();}catch(e){}};""" +
+            """function btn(t,cls,f){var b=document.createElement('button');b.className='btn small '+cls;""" +
+            """b.textContent=t;b.onclick=f;return b;}""" +
+            """function act(p,what,b){var old=b.textContent;b.disabled=true;b.textContent='處理中…';""" +
+            """var x=new XMLHttpRequest();x.open('POST',B+'/'+what+'?pkg='+encodeURIComponent(p));""" +
+            """x.onload=function(){var ok=false;try{ok=!!(JSON.parse(x.responseText)||{}).ok;}catch(e){}""" +
+            """if(what==='open')toast(ok?'已通知電視開啟應用':'電視未執行開啟動作');""" +
+            """else if(what==='stop')toast(ok?'已通知電視停止應用':'電視未執行停止動作');""" +
+            """else{toast(ok?'已通知電視顯示卸載確認':'電視未執行卸載動作');if(ok)setTimeout(load,2500);}""" +
+            """b.disabled=false;b.textContent=old;};""" +
+            """x.onerror=function(){toast('連線中斷，請確認電視仍在推送頁');b.disabled=false;b.textContent=old;};""" +
             """x.send();}""" +
-            """q.oninput=draw;load();""" +
+            """function draw(){var k=(q.value||'').trim().toLowerCase();list.innerHTML='';var n=0;""" +
+            """ALL.forEach(function(a){if(FILTER==='sys'&&!a.sys)return;if(FILTER==='third'&&a.sys)return;""" +
+            """if(k&&String(a.n||'').toLowerCase().indexOf(k)<0&&String(a.p||'').toLowerCase().indexOf(k)<0)return;n++;""" +
+            """var d=document.createElement('div');d.className='app';""" +
+            """var initial=String(a.n||'?').trim().charAt(0).toUpperCase()||'?';""" +
+            """var badges=(a.sys?'<span class="badge sys">系統預裝</span>':'')+(a.en?'':'<span class="badge off">已停用</span>');""" +
+            """d.innerHTML='<div class="ai">'+esc(initial)+'</div><div class="ab"><div class="an">'+esc(a.n)+badges+""" +
+            """'</div><div class="ap">'+esc(a.p)+'</div><div class="am">v'+esc(a.v)+' · '+sz(a.s)+'</div><div class="aa"></div></div>';""" +
+            """var aa=d.querySelector('.aa');var bo=btn('打開','ok',function(){act(a.p,'open',bo);});aa.appendChild(bo);""" +
+            """if(!a.sys){var bs=btn('停止','ghost',function(){act(a.p,'stop',bs);});""" +
+            """var bu=btn('卸載','danger',function(){act(a.p,'uninstall',bu);});aa.appendChild(bs);aa.appendChild(bu);}""" +
+            """list.appendChild(d);});""" +
+            """cnt.textContent='共 '+ALL.length+' 個應用'+(n!==ALL.length?' · 顯示 '+n+' 個':'');""" +
+            """if(!n){list.innerHTML='<div class="empty"><div class="ei">""" +
+            """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>""" +
+            """</div>'+(LOADED?'找不到符合條件的應用。':'清單可能尚未讀取完成，請稍候再試。')+'</div>';}}""" +
+            """function load(){LOADED=false;rf.disabled=true;cnt.textContent='正在讀取電視應用清單…';""" +
+            """list.innerHTML='<div class="empty"><span class="spinner"></span>正在讀取電視應用清單…</div>';""" +
+            """var x=new XMLHttpRequest();x.open('GET',B+'/apps');x.timeout=12000;""" +
+            """x.onload=function(){rf.disabled=false;try{var j=JSON.parse(x.responseText);ALL=(j.apps||[]).slice();LOADED=true;draw();}""" +
+            """catch(e){cnt.textContent='讀取失敗';list.innerHTML='<div class="empty">讀取失敗，請按「重新整理」重試。</div>';}};""" +
+            """x.onerror=function(){rf.disabled=false;cnt.textContent='連線中斷';list.innerHTML='<div class="empty">連線中斷，請確認電視仍在推送頁後重新整理。</div>';};""" +
+            """x.ontimeout=x.onerror;try{x.send();}catch(e){x.onerror();}}""" +
+            """q.oninput=function(){if(LOADED)draw();};""" +
+            """for(var i=0;i<chips.children.length;i++){(function(el){el.onclick=function(){""" +
+            """for(var j=0;j<chips.children.length;j++)chips.children[j].className='chip';""" +
+            """el.className='chip on';FILTER=el.getAttribute('data-f')||'all';if(LOADED)draw();};""" +
+            """})(chips.children[i]);}""" +
+            """rf.onclick=load;""" +
+            """load();""" +
             """</script>"""
     }
 
@@ -790,32 +1004,43 @@ class PushCenter(ctx: Context) {
     }
 
     private fun sharePage(): String {
-        return """<div class=card>""" +
-            """<p class=hint style='margin:0 0 10px'>以下為電視上的匯出檔案與備份，輕按一下即可下載至手機。</p>""" +
-            """<div id=list style='margin-top:4px'><p class=hint>讀取中…</p></div>""" +
+        return """<div class="card">""" +
+            """<div class="card-title"><h2>電視上的可領取檔案</h2>""" +
+            """<button class="btn ghost small" id="rf">重新整理</button></div>""" +
+            """<p class="hint" id="info" style="margin:0 0 12px">正在讀取檔案清單…</p>""" +
+            """<div id="list"><div class="empty"><span class="spinner"></span>讀取中…</div></div>""" +
             """</div>""" +
-            """<div class=card><a href='javascript:history.length>1?history.back():0' """ +
-            """style='color:#ffc46b;text-decoration:none;font-size:15px'>← 返回上傳頁</a></div>""" +
+            """<div class="card"><p class="hint" style="margin:0">檔案由電視端匯出或備份產生，""" +
+            """點選檔案即可下載至手機。所有傳輸僅在目前 Wi-Fi 區域網路內進行。</p></div>""" +
             """<script>""" +
             """var B=location.pathname.replace(/\/share$/,'');""" +
-            """var list=document.getElementById('list');""" +
+            """var list=document.getElementById('list'),info=document.getElementById('info'),""" +
+            """rf=document.getElementById('rf');""" +
             """function esc(s){return String(s).replace(/[&<>"]/g,function(c){""" +
             """return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}""" +
             """function sz(b){return b>1073741824?(b/1073741824).toFixed(1)+' GB':""" +
             """b>1048576?(b/1048576).toFixed(1)+' MB':b>1024?(b/1024).toFixed(0)+' KB':b+' B';}""" +
-            """function load(){list.innerHTML='<p class=hint>讀取中…</p>';""" +
-            """var x=new XMLHttpRequest();x.open('GET',B+'/share/list');""" +
-            """x.onload=function(){try{var j=JSON.parse(x.responseText);var fs=j.files||[];""" +
-            """if(!fs.length){list.innerHTML='<p class=hint>電視上暫時沒有可領取的檔案。請先在電視匯出報告或備份應用。</p>';return;}""" +
-            """list.innerHTML='';fs.forEach(function(f){var a=document.createElement('a');""" +
-            """a.className='item';a.style.cssText='display:block;color:#f4f6fa;text-decoration:none';""" +
+            """function ext(n){var a=String(n||'').split('.');return a.length>1?a.pop().slice(0,4).toUpperCase():'FILE';}""" +
+            """function load(){rf.disabled=true;info.textContent='正在讀取檔案清單…';""" +
+            """list.innerHTML='<div class="empty"><span class="spinner"></span>讀取中…</div>';""" +
+            """var x=new XMLHttpRequest();x.open('GET',B+'/share/list');x.timeout=12000;""" +
+            """x.onload=function(){rf.disabled=false;try{var j=JSON.parse(x.responseText);var fs=j.files||[];""" +
+            """if(!fs.length){info.textContent='暫時沒有可領取的檔案';""" +
+            """list.innerHTML='<div class="empty"><div class="ei">""" +
+            """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>""" +
+            """</div>電視上暫時沒有可領取的檔案。<br>請先在電視端匯出報告或備份應用。</div>';return;}""" +
+            """info.textContent='共 '+fs.length+' 個檔案 · 點選即可下載至手機';list.innerHTML='';""" +
+            """fs.forEach(function(f){var a=document.createElement('a');a.className='share-card';""" +
             """a.href=B+'/share/file?k='+encodeURIComponent(f.k);""" +
-            """a.innerHTML='<b>'+esc(f.n)+'</b><br><span class=dim>'+esc(f.g)+' · '+sz(f.s)+'</span>';""" +
-            """list.appendChild(a);});""" +
-            """}catch(e){list.innerHTML='<p class=hint>讀取失敗，請重新整理。</p>';}};""" +
-            """x.onerror=function(){list.innerHTML='<p class=hint>連線中斷，請確認電視仍在領取頁。</p>';};""" +
-            """x.send();}""" +
-            """load();""" +
+            """a.innerHTML='<div class="ft">'+esc(ext(f.n))+'</div><div class="fb"><div class="fn">'+esc(f.n)+""" +
+            """'</div><div class="fm">'+esc(f.g)+' · '+sz(f.s)+'</div></div><div class="dl">""" +
+            """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 20h14"/></svg>""" +
+            """</div>';list.appendChild(a);});}catch(e){info.textContent='讀取失敗';""" +
+            """list.innerHTML='<div class="empty">讀取失敗，請按「重新整理」重試。</div>';}};""" +
+            """x.onerror=function(){rf.disabled=false;info.textContent='連線中斷';""" +
+            """list.innerHTML='<div class="empty">連線中斷，請確認電視仍在推送頁後重新整理。</div>';};""" +
+            """x.ontimeout=x.onerror;try{x.send();}catch(e){x.onerror();}}""" +
+            """rf.onclick=load;load();""" +
             """</script>"""
     }
 
