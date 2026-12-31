@@ -3,19 +3,19 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-497%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-498%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 **應用管家 TV（AppManagerTV）** 是一個專為 Android TV／電視盒子而設的本機應用管理工具：一個 APK 即可掌握電視已安裝的應用、佔用空間、安裝時間與安裝來源，並可直接管理、備份、清理與更新——全程僅需使用遙控器即可操作，不需要 ADB，不需要 root，也不需要電腦。
 
 - **遙控器優先** —— 由首頁到每個浮層都以 D-pad 設計：方向鍵逐項移動、OK 確認、返回鍵關閉圖層、MENU 開設定；數字鍵 1~5 直接切分類。
 - **無需連接電腦、無需 ADB** —— 一般 APK 安裝即可；如需安裝新 APK 而沒有 USB，請開啟「推送中心」，由電視顯示 QR 碼，手機連接同一 Wi-Fi 後掃碼上傳即可安裝。
-- **本機、零第三方依賴** —— 純 Android Framework、100% Kotlin（零 `.java`），無支援庫、無廣告 SDK、無分析服務，整包約 497 KB。
+- **本機、零第三方依賴** —— 純 Android Framework、100% Kotlin（零 `.java`），無支援庫、無廣告 SDK、無分析服務，整包約 498 KB。
 - **六套外觀主題、三種語言** —— 極光青／霓虹紫／冰川藍／日落橙／橫幅藍／琥珀金；繁體中文、简体中文、English 即時切換，亦可跟隨系統。
 - **主要功能** —— 應用清單與詳情、批量管理／卸載、APK 管理與匯出備份、儲存空間環圖與空間分析、五類垃圾清理、應用清單 CSV 與設定備份還原、推送中心（掃碼上傳 APK／圖片、手機端管理、手機領取檔案）、桌面管理、設備診斷、內建線上更新。
-- 包名 `com.doubao.tvappmanager`｜v9.9.67（versionCode 95）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
+- 包名 `com.doubao.tvappmanager`｜v9.9.68（versionCode 96）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.67.apk`（約 497 KB），同一頁另有 `AppManagerTV-9.9.67-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.68.apk`（約 498 KB），同一頁另有 `AppManagerTV-9.9.68-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，無需 USB 無需 ADB。
@@ -47,7 +47,7 @@
 | 更新 | 只在使用者按下「設定 → 更新 → 線上更新」時查詢本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交由系統安裝；設定頁可檢視更新暫存大小並一鍵清除，啟動時不會自動檢查或彈出提示 |
 | 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼上下載連結由電視自行下載、手機頁同步顯示安裝狀態；v9.9.33 加「手機領取檔案」：手機掃碼下載電視匯出的報告／CSV／備份 APK）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（五類逐項勾選，可逐個套件核對卸載殘留）、設備診斷（可匯出 txt） |
 
-## 介面一覽（v9.9.67）
+## 介面一覽（v9.9.68）
 
 > 以下為電視實機截圖（1280×800 電視畫面，Android 9 盒子、1920×1200 介面縮放）。
 
@@ -522,6 +522,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）使用 `Lo
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.68** | 修復全介面遙控按鍵失靈：① 重寫按鍵派發，方向鍵前先自救目前最上層焦點，按鍵後焦點走出圖層即時拉回；圖層與自訂對話框開啟時把背景子樹設為不可聚焦，阻止焦點走到被遮住的頁面；② 統一五種確定鍵（DPAD_CENTER／ENTER／NUMPAD_ENTER／BUTTON_A／BUTTON_1）在抬起時觸發點擊，排除輸入框；③ 全屏遮罩圖層與對話框本身不再可聚焦，避免用過滑鼠／觸控後按遙控落在遮罩層而無反應；④ 觸控後以 requestFocusFromTouch 退出觸控模式並補回焦點，第一次按確定鍵只還原焦點不誤觸動作，單按方向鍵即可恢復操作；⑤ 首個可聚焦控制項優先取可點擊按鈕、主要滾動區不搶焦點；圖層與對話框焦點補救分 0／120／360ms 三拍，返回鍵關閉後還原原本焦點。實機核對主頁、應用、清理、設定、APK 管理、空間分析與自訂對話框。介面示意圖更新為 v9.9.68 實機畫面。APK 約 498 KB |
 | **v9.9.67** | 介面一致性改版：① 設定頁、APK 管理與儲存空間分析統一採用主介面的欄寬比例（左 25%／右 75%＋18dp 間距），切頁時右欄起點不再跳動；② 設定頁、APK 管理共用品牌頂欄加入與主介面相同的連線狀態膠囊與時鐘；APK 管理新增左側掃描摘要欄（掃描結果、合計大小、狀態），儲存空間分析由 980×760 深色置中面板改為全頁極光玻璃版面（左摘要／右清單）；③ 焦點與勾選分開表達：勾選只在方塊與淡底色顯示，焦點改用 3dp 亮框＋提亮玻璃，清理頁與儲存空間分析一致；④ 強調色收斂：主頁「APK 管理」改回次級玻璃按鈕、設定值改次級文字色、APK 列大小只在聚焦時轉青綠，並提亮次要文字色；列表列高、標題字級與底部按鈕高度同步統一。介面截圖更新為實機畫面。APK 約 497 KB |
 | **v9.9.64** | 修復 APK 管理介面大規模按鍵失靈：① 在空狀態或清單底部按方向鍵向下時，焦點原本會依幾何位置離開圖層、走去被遮住的首頁，令介面看似所有按鈕失靈，之後按確定鍵更會意外關閉圖層或觸發首頁；② 新增圖層焦點守衛，按鍵派發後若焦點走出目前圖層，即時拉回原本的圖層控制項並吞掉該次走焦效果；③ 已在電視實機核對空狀態四個按鈕左右移動、按向下留在原按鈕、掃描清單多列走訪與底部停留、清單超出一屏時自動捲動、列聚焦顯示箭咀、按確定鍵開啟安裝／刪除／取消面板及返回鍵關閉；④ 圖層內所有控制項的原有操作不變。介面示意圖同步至 9.9.64。APK 約 495 KB |
 | **v9.9.63** | APK 管理介面統一改版：① 由舊版深色遮罩與置中面板改為與主介面、設定頁一致的極光玻璃全頁版面，加入極光背景、品牌頂欄（App 圖示、「應用管家 TV」、副標「APK 管理 · v9.9.63」、選中「APK 管理」漸層分頁與操作提示）與「APP MANAGER TV」眉標／大標題／副標；② 四個動作鍵（掃描裝置 APK、用檔案選擇、全部檔案權限、關閉）改為等寬膠囊列；③ 新增空狀態卡片，分別提示尚未掃描與掃描不到 APK 的下一步；④ 掃描清單改為玻璃卡列，列距加寬、標題／副標／大小分級，右側箭咀只在聚焦時顯示，聚焦列以青綠邊框與淡色底標示；⑤ 修正以觸控方式開啟後視窗停留 touch mode、令方向鍵與確定鍵落在被遮住首頁的問題，開啟時主要按鈕可在 touch mode 取得焦點，並於版面完成後補救焦點；⑥ 共用品牌頂欄方法，設定頁外觀不變。介面示意圖同步至 9.9.63，六頁組合把搜尋頁換成 APK 管理。APK 約 495 KB |

@@ -216,6 +216,10 @@ class DemoShell : Activity() {
 
     /** v9.9.37：圖層內最後一個有焦點的控件；焦點掉出圖層時將其拉回。 */
     private var overlayLastFocus: View? = null
+    /** v9.9.68：對話框內最後一個有焦點的控件；方向鍵越界時拉回。 */
+    private var dialogLastFocus: View? = null
+    /** v9.9.68：觸控後第一次按確定鍵只用來恢復焦點，不立即執行點擊，避免誤觸主要動作。 */
+    private var okFocusOnly = false
     // v9.9.53：搜尋螢幕鍵盤自家選取模型（dispatchKeyEvent 直接操控，不依賴系統焦點）
     private var searchRows: ArrayList<ArrayList<TextView>> = ArrayList()
     private var searchRuns: ArrayList<ArrayList<() -> Unit>> = ArrayList()
@@ -402,144 +406,211 @@ class DemoShell : Activity() {
      *   3. 確定鍵完全無人處理 → 直接對焦點控件 performClick（個別 ROM 不會自動轉 click）。
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val kk = event.keyCode
         // v9.9.53：搜尋圖層的螢幕鍵盤完全由這裡接管（方向鍵移動選取格、確定鍵直接輸入）。
         // 不管系統焦點在邊，亦不等待 ROM 把 OK 轉成 click，避免圖層內按鍵失靈。
         if (dialogLayer == null && overlayKind == "search" && overlay != null && overlay!!.visibility == View.VISIBLE) {
-            val kk = event.keyCode
-            val nav = kk == android.view.KeyEvent.KEYCODE_DPAD_UP || kk == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
-                kk == android.view.KeyEvent.KEYCODE_DPAD_LEFT || kk == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
-                kk == android.view.KeyEvent.KEYCODE_DPAD_CENTER || kk == android.view.KeyEvent.KEYCODE_ENTER ||
-                kk == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || kk == android.view.KeyEvent.KEYCODE_BUTTON_A ||
-                kk == android.view.KeyEvent.KEYCODE_BUTTON_1
-            if (nav) {
+            if (isOkKeyCode(kk) || isDpadKeyCode(kk)) {
                 if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                     try { searchKey(kk) } catch (e: Throwable) { toast("鍵盤出錯：${e.message ?: e.javaClass.simpleName}") }
                 }
                 return true
             }
         }
-        // v9.9.56：設定頁與設定選擇面板的確定鍵由視窗統一接手。
-        // 這兩層內全部是自訂 LinearLayout 卡片／選項列，個別電視 ROM 不會把確定鍵轉成 click；
-        // 這裡直接對目前焦點執行點擊，不再依賴 ROM 的按鍵轉換，亦避免焦點落在 ScrollView 後「全部按鍵失靈」。
-        if (dialogLayer == null && overlay != null && overlay!!.visibility == View.VISIBLE &&
-            (overlayKind == "settings" || overlayKind == "choose")
-        ) {
-            val kk = event.keyCode
-            val ok = kk == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                kk == android.view.KeyEvent.KEYCODE_ENTER ||
-                kk == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ||
-                kk == android.view.KeyEvent.KEYCODE_BUTTON_A ||
-                kk == android.view.KeyEvent.KEYCODE_BUTTON_1
-            if (ok && (event.action == android.view.KeyEvent.ACTION_DOWN || event.action == android.view.KeyEvent.ACTION_UP)) {
-                val ovNow = overlay
-                if (ovNow != null) {
-                    var f = currentFocus
-                    if (f == null || !isInside(f, ovNow) || !f.isClickable) {
-                        val tgt = firstFocusable(ovNow)
-                        if (tgt != null && tgt.isClickable && tgt.requestFocus()) {
-                            f = tgt
-                            overlayLastFocus = tgt
-                        }
-                    }
-                    if (f != null && isInside(f, ovNow) && f.isClickable) {
-                        if (event.action == android.view.KeyEvent.ACTION_UP && f.isEnabled) {
-                            try { f.performClick() } catch (e: Throwable) {
-                                toast("操作出錯：${e.message ?: e.javaClass.simpleName}")
-                            }
-                        }
-                        return true
-                    }
-                }
-            }
-        }
-        // v9.9.37：對話框／圖層開住時，焦點必須留在它裡面。
-        // 之前只在 super 處理完「無人處理」先自救；若果背景控件自己接了個鍵（例如應用磁貼自己接確定鍵），
-        // super 直接回 true，自救永遠不會行，結果圖層每一個按鈕都似乎「按不到」。這裡在派鍵之前先拉回焦點。
-        val dlg = dialogLayer
-        if (dlg != null) {
-            val f = currentFocus
-            if (f == null || !isInside(f, dlg)) {
-                val tgt = dialogFocusTarget ?: firstFocusable(dlg)
-                if (tgt != null && tgt.requestFocus()) {
-                    keyFixLog("按鍵自救：焦點移出對話框，已移回框內")
-                    return super.dispatchKeyEvent(event)
-                }
-            }
-        } else {
-            val ov = overlay
-            if (ov != null && ov.visibility == View.VISIBLE) {
-                val f = currentFocus
-                if (f != null && isInside(f, ov)) {
-                    overlayLastFocus = f
-                } else if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-                    val prev = overlayLastFocus
-                    val tgt = if (prev != null && prev.isAttachedToWindow && prev.isShown && isInside(prev, ov)) prev
-                    else firstFocusable(ov)
-                    if (tgt != null && tgt.requestFocus()) {
-                        keyFixLog("按鍵自救：焦點移出圖層，已移回圖層內的控制項")
-                        val res = super.dispatchKeyEvent(event)
-                        keepOverlayFocus(ov, event)
-                        return res
-                    }
-                }
-            }
-        }
-        val handled = super.dispatchKeyEvent(event)
-        // v9.9.64：方向鍵在圖層邊界（例如 APK 管理空狀態按鍵列按向下）會依幾何位置走去被遮住的首頁，
-        // 令圖層內好像「全部按鍵失靈」。每次派鍵後若焦點走出圖層，即刻拉回原本的圖層控制項並吞掉效果。
-        if (overlay != null) keepOverlayFocus(overlay!!, event)
-        if (handled) return true
-        if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
-        val k = event.keyCode
-        val dpad =
-            k == android.view.KeyEvent.KEYCODE_DPAD_UP || k == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
-            k == android.view.KeyEvent.KEYCODE_DPAD_LEFT || k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
-            k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER ||
-            k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-        if (!dpad) return false
 
-        val focus = currentFocus
-        if (focus == null || !focus.isAttachedToWindow || !focus.isShown) {
-            val restored = ensureFocus()
-            if (restored) {
-                keyFixLog("按鍵自救：" + (if (focus == null) "視窗原本沒有焦點" else "焦點位於已隱藏的控制項") +
-                    "（key=$k），已把焦點放回目前頁面")
-                // v9.9.32：焦點補好之後即刻重派一次，無需再按第二下
-                return super.dispatchKeyEvent(event)
-            }
-            if (focus == null) {
-                keyFixLog("按鍵自救：視窗沒有焦點且找不到可聚焦控制項（key=$k）")
-            }
-            return false
+        // v9.9.68：按鍵總入口加固。
+        // 1) 派鍵前先確保目前圖層（對話框／浮層／頁面）有可用焦點；焦點不見了就即時補回，
+        //    之後照常派發同一個按鍵，無需用戶再按一次。
+        if (isOkKeyCode(kk) || isDpadKeyCode(kk)) {
+            rescueFocusBeforeKey()
         }
-        val isOk = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-            k == android.view.KeyEvent.KEYCODE_ENTER ||
-            k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-        if (isOk && focus.isClickable) {
-            val ok = try { focus.performClick() } catch (t: Throwable) { false }
-            if (ok) {
-                keyFixLog("按鍵自救：確定鍵無人處理，已直接觸發 ${focus.javaClass.simpleName} 的點擊")
+
+        // 2) 確定鍵全介面統一由視窗接手（不再只限設定頁／選擇面板，亦不再依賴 ROM 把 OK 轉成 click）。
+        //    所有按鈕、卡片、應用磁貼、清理列、空間分析列、對話框按鈕一視同仁；按下吞掉、放手才點一次。
+        if (isOkKeyCode(kk)) {
+            val layer = activeLayer()
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) okFocusOnly = false
+            var f = currentFocus
+            if (f == null || !focusUsable(f) || (layer != null && !isInside(f, layer))) {
+                val restored = if (layer != null) focusLayerNow(layer) else ensureFocus()
+                f = currentFocus
+                if (restored && f != null && focusUsable(f) && (layer == null || isInside(f, layer))) {
+                    if (layer != null) rememberLayerFocus(layer, f)
+                    okFocusOnly = true
+                    return true
+                }
+            }
+            if (event.action == android.view.KeyEvent.ACTION_UP && okFocusOnly) {
+                okFocusOnly = false
                 return true
             }
+            if (f != null && (layer == null || isInside(f, layer)) && focusUsable(f) &&
+                f.isClickable && f !is android.widget.EditText
+            ) {
+                if (layer != null) rememberLayerFocus(layer, f)
+                if (event.action == android.view.KeyEvent.ACTION_UP) {
+                    try { f.performClick() } catch (e: Throwable) {
+                        toast("操作出錯：${e.message ?: e.javaClass.simpleName}")
+                    }
+                }
+                return true
+            }
+        }
+
+        val handled = super.dispatchKeyEvent(event)
+        // 3) 派鍵後檢查焦點：若方向鍵令焦點走出目前圖層、或停在已隱藏／已移除的控制項，
+        //    即刻拉回原本圖層的最後焦點（或第一個可點擊控制項）並吞掉這次越界效果。
+        //    主頁面則只補回焦點，不吞按鍵。
+        val healed = healFocusAfterKey(kk)
+        if (healed) return true
+        if (handled) return true
+
+        // 4) 最後兜底：未處理的方向鍵／確定鍵，若焦點失效就先補焦點再重派一次。
+        if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
+        if (!isOkKeyCode(kk) && !isDpadKeyCode(kk)) return false
+        val focus = currentFocus
+        if (focus == null || !focusUsable(focus)) {
+            if (ensureFocus()) {
+                keyFixLog("按鍵自救：視窗原本沒有焦點或焦點已隱藏（key=$kk），已把焦點放回目前頁面")
+                return super.dispatchKeyEvent(event)
+            }
+            keyFixLog("按鍵自救：視窗沒有焦點且找不到可聚焦控制項（key=$kk）")
         }
         return false
     }
 
-    /** v9.9.64：按鍵派發後焦點若走出目前圖層（例如走到被遮住的背景頁），拉回圖層內最後聚焦的控制項。 */
-    private fun keepOverlayFocus(ov: View, event: android.view.KeyEvent): Boolean {
-        if (dialogLayer != null || overlay !== ov || ov.visibility != View.VISIBLE) return false
-        val now = currentFocus
-        if (now != null && isInside(now, ov)) {
-            overlayLastFocus = now
+    /** v9.9.68：確定鍵（相容有線電視遙控、遊戲手柄 A／1 鍵）。 */
+    private fun isOkKeyCode(k: Int): Boolean =
+        k == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+            k == android.view.KeyEvent.KEYCODE_ENTER ||
+            k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ||
+            k == android.view.KeyEvent.KEYCODE_BUTTON_A ||
+            k == android.view.KeyEvent.KEYCODE_BUTTON_1
+
+    private fun isDpadKeyCode(k: Int): Boolean =
+        k == android.view.KeyEvent.KEYCODE_DPAD_UP ||
+            k == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+            k == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||
+            k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+
+    /** 圖層或控制項是否真的可以接收／執行焦點（已接上視窗、可見、啟用中）。 */
+    private fun focusUsable(v: View?): Boolean =
+        v != null && v.isAttachedToWindow && v.isShown && v.visibility == View.VISIBLE && v.isEnabled
+
+    /** 目前最上層、仍在顯示的圖層：自家對話框優先，其次全頁浮層。 */
+    private fun activeLayer(): View? {
+        val dlg = dialogLayer
+        if (dlg != null && dlg.visibility == View.VISIBLE) return dlg
+        val ov = overlay
+        if (ov != null && ov.visibility == View.VISIBLE) return ov
+        return null
+    }
+
+    /**
+     * v9.9.68：真正隔離圖層焦點。
+     *
+     * 舊做法只在方向鍵派發後「拉回」焦點，但 Android 焦點搜尋其實早已用幾何位置揀了被遮住的背景控件，
+     * 拉回之後又吞掉按鍵，結果在圖層某些位置（例如設定頁左欄「外觀」向右、對話框邊界向下）按極都冇反應。
+     * 這裡直接把最上層以外的 root 子樹設成 FOCUS_BLOCK_DESCENDANTS，令方向鍵只在目前圖層內移動；
+     * 圖層關閉後即時還原背景可聚焦。
+     */
+    private fun applyLayerFocusLock() {
+        val root = rootView ?: return
+        val top = activeLayer()
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (child is ViewGroup) {
+                child.descendantFocusability =
+                    if (top != null && child !== top) ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    else if (top != null) ViewGroup.FOCUS_AFTER_DESCENDANTS
+                    else ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            }
+        }
+    }
+
+    private fun rememberLayerFocus(layer: View, v: View) {
+        if (layer === dialogLayer) dialogLastFocus = v
+        else if (layer === overlay) overlayLastFocus = v
+    }
+
+    /** 圖層內下一個應該聚焦的目標：指定焦點 → 上次焦點 → 第一個可點擊控制項。 */
+    private fun focusTargetForLayer(layer: View): View? {
+        val wanted = if (layer === dialogLayer) dialogFocusTarget else null
+        if (wanted != null && isInside(wanted, layer) && focusUsable(wanted) && wanted.isFocusable) return wanted
+        val saved = if (layer === dialogLayer) dialogLastFocus else if (layer === overlay) overlayLastFocus else null
+        if (saved != null && isInside(saved, layer) && focusUsable(saved) && saved.isFocusable) return saved
+        return firstFocusable(layer)
+    }
+
+    /** 強制把焦點交給 v：一般情況用 requestFocus；若視窗仍在觸控模式（用過滑鼠／觸控）就退出觸控模式再聚焦。 */
+    private fun forceRequestFocus(v: View?): Boolean {
+        if (v == null || !v.isAttachedToWindow || !v.isShown || v.visibility != View.VISIBLE || !v.isEnabled || !v.isFocusable) return false
+        if (v.requestFocus()) return true
+        return try { v.requestFocusFromTouch() } catch (ignored: Throwable) { false }
+    }
+
+    private fun tryFocusInLayer(layer: View, v: View?): Boolean {
+        if (v == null || !isInside(v, layer) || !focusUsable(v) || !v.isFocusable) return false
+        if (!forceRequestFocus(v)) return false
+        rememberLayerFocus(layer, v)
+        return true
+    }
+
+    /** 把焦點收進指定圖層；已在圖層內就只更新記錄，不搶焦點。 */
+    private fun focusLayerNow(layer: View, preferred: View? = null): Boolean {
+        val cur = currentFocus
+        if (cur != null && isInside(cur, layer) && focusUsable(cur)) {
+            rememberLayerFocus(layer, cur)
+            return true
+        }
+        if (tryFocusInLayer(layer, preferred)) return true
+        return tryFocusInLayer(layer, focusTargetForLayer(layer))
+    }
+
+    /** 派鍵前：確保目前最上層有可用焦點。 */
+    private fun rescueFocusBeforeKey() {
+        val layer = activeLayer()
+        if (layer != null) {
+            val cur = currentFocus
+            if (cur != null && isInside(cur, layer) && focusUsable(cur)) {
+                rememberLayerFocus(layer, cur)
+                return
+            }
+            if (focusLayerNow(layer)) {
+                keyFixLog("按鍵自救：焦點移出圖層，已移回圖層內的控制項")
+            }
+            return
+        }
+        val cur = currentFocus
+        if (cur == null || !focusUsable(cur)) {
+            if (ensureFocus()) {
+                keyFixLog("按鍵自救：視窗原本沒有焦點或焦點已隱藏，已補回目前頁面")
+            }
+        }
+    }
+
+    /** 派鍵後：圖層焦點越界即拉回並回報 true（呼叫端會吞掉這次按鍵）；主頁面只補回失效焦點。 */
+    private fun healFocusAfterKey(keyCode: Int): Boolean {
+        val layer = activeLayer()
+        if (layer != null) {
+            val cur = currentFocus
+            if (cur != null && isInside(cur, layer) && focusUsable(cur)) {
+                rememberLayerFocus(layer, cur)
+                return false
+            }
+            if (focusLayerNow(layer)) {
+                keyFixLog("按鍵自救：按鍵令焦點走出圖層，已即時拉回")
+                return true
+            }
             return false
         }
-        val prev = overlayLastFocus
-        val tgt = if (prev != null && prev.isAttachedToWindow && prev.isShown && isInside(prev, ov)) prev
-        else firstFocusable(ov)
-        if (tgt != null && tgt.requestFocus()) {
-            overlayLastFocus = tgt
-            keyFixLog("按鍵自救：按鍵令焦點走出圖層，已即時拉回")
-            return true
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK) return false
+        val cur = currentFocus
+        if (cur == null || !focusUsable(cur)) {
+            if (ensureFocus()) {
+                keyFixLog("按鍵自救：按鍵後焦點失效，已補回目前頁面")
+                return true
+            }
         }
         return false
     }
@@ -614,18 +685,26 @@ class DemoShell : Activity() {
         try { InstallLog.add(this, "ui", msg) } catch (ignored: Throwable) { }
     }
 
-    /** 保證畫面有焦點：先找圖層／目前分頁，再退到頂欄分頁膠囊。 */
+    /** 保證畫面有焦點：先找最上層（對話框 → 圖層）上次焦點或可點擊控制項，再退回目前分頁／頂欄。 */
     private fun ensureFocus(): Boolean {
         // v9.9.36：有對話框開住，焦點一定要收回入對話框，不是就會「按極都沒有反應」
-        dialogFocusTarget?.let { tgt ->
-            if (dialogLayer != null && tgt.isAttachedToWindow && tgt.isShown && tgt.requestFocus()) return true
+        val dlg = dialogLayer
+        if (dlg != null && dlg.visibility == View.VISIBLE) {
+            if (focusLayerNow(dlg)) return true
+            dialogFocusTarget?.let { tgt ->
+                if (isInside(tgt, dlg) && forceRequestFocus(tgt)) return true
+            }
         }
         val ov = overlay
-        val target = if (ov != null) firstFocusable(ov) else views.getOrNull(tabIndex)?.let { firstFocusable(it) }
-        if (target != null && target.requestFocus()) return true
+        if (ov != null && ov.visibility == View.VISIBLE) {
+            // v9.9.68：先還原圖層內上次焦點（overlayLastFocus），冇才用第一個可點擊控制項
+            if (focusLayerNow(ov)) return true
+        }
+        val target = views.getOrNull(tabIndex)?.let { firstFocusable(it) }
+        if (forceRequestFocus(target)) return true
         val pill = tabPills.getOrNull(tabIndex)
-        if (pill != null && pill.requestFocus()) return true
-        for (p in tabPills) if (p.requestFocus()) return true
+        if (forceRequestFocus(pill)) return true
+        for (p in tabPills) if (forceRequestFocus(p)) return true
         return false
     }
 
@@ -891,18 +970,21 @@ class DemoShell : Activity() {
     }
 
     private fun firstFocusable(v: View): View? {
-        // v9.9.56：先找子控制項，再考慮容器自己。ScrollView 預設亦可聚焦，
-        // 舊寫法會先把整個 ScrollView 當成第一個焦點，令裡面的選項列／設定卡無法取得焦點。
-        if (v.visibility != View.VISIBLE) return null
+        // v9.9.68：先搵「可點擊」可聚焦控制項，再退而求其次搵任何可聚焦控件。
+        // 舊寫法遇到說明面板（ScrollView 本身可聚焦、關閉按鈕在下面）會先揀 ScrollView，
+        // 令焦點落在無 click 的捲動區，用戶就覺得「確定鍵同方向鍵都失靈」。
+        val all = ArrayList<View>()
+        collectFocusable(v, all)
+        for (x in all) if (x.isClickable && x.isEnabled) return x
+        return all.firstOrNull()
+    }
+
+    private fun collectFocusable(v: View, out: MutableList<View>) {
+        if (v.visibility != View.VISIBLE || !v.isEnabled) return
         if (v is ViewGroup) {
-            for (i in 0 until v.childCount) {
-                val c = v.getChildAt(i)
-                if (c.visibility != View.VISIBLE) continue
-                val deeper = firstFocusable(c)
-                if (deeper != null) return deeper
-            }
+            for (i in 0 until v.childCount) collectFocusable(v.getChildAt(i), out)
         }
-        return if (v.isFocusable) v else null
+        if (v.isFocusable) out.add(v)
     }
 
     private fun focusFirstIn(container: View) {
@@ -2942,6 +3024,8 @@ class DemoShell : Activity() {
         wrap.addView(permBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = s(10f) })
 
         val scroller = ScrollView(this)
+        scroller.isFocusable = false
+        scroller.isFocusableInTouchMode = false
         scroller.isVerticalScrollBarEnabled = false
         scroller.addView(cleanListHost, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         wrap.addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -3601,6 +3685,8 @@ class DemoShell : Activity() {
             }
         } catch (ignored: Throwable) { }
         val scroller = ScrollView(this)
+        scroller.isFocusable = false
+        scroller.isFocusableInTouchMode = false
         scroller.isFillViewport = false
         scroller.isVerticalScrollBarEnabled = false
         scroller.addView(list, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -3730,6 +3816,8 @@ class DemoShell : Activity() {
         rightCard.addView(rh, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         rightCard.addView(vSpace(10f))
         val sv = ScrollView(this)
+        sv.isFocusable = false
+        sv.isFocusableInTouchMode = false
         sv.isVerticalScrollBarEnabled = false
         sv.setBackgroundDrawable(Shapes.roundRect(this, 0xCC03070C.toInt(), 16f, 0x1FFFFFFF, 1f))
         sv.setPadding(s(16f), s(14f), s(16f), s(14f))
@@ -3975,6 +4063,8 @@ class DemoShell : Activity() {
         val listHost = LinearLayout(this)
         listHost.orientation = LinearLayout.VERTICAL
         val sv = ScrollView(this)
+        sv.isFocusable = false
+        sv.isFocusableInTouchMode = false
         sv.isVerticalScrollBarEnabled = false
         sv.addView(listHost)
         rightCol.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -4125,29 +4215,34 @@ class DemoShell : Activity() {
     private fun showLayer(box: FrameLayout, kind: String, initialFocus: View? = null) {
         val root = rootView ?: return
         if (overlay != null) { root.removeView(overlay); overlay = null }
+        // v9.9.68：全屏遮罩只吞觸控，絕不成為焦點（否則觸控模式一用遙控，焦點會落在整塊遮罩上「按極都冇反應」）
+        box.isFocusable = false
+        box.isFocusableInTouchMode = false
         root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         overlay = box
         overlayKind = kind
         overlayLastFocus = null
+        applyLayerFocusLock()
         // v9.9.29：圖層顯示後，如果焦點仍然留在後面的頁面，按鍵就會「似乎全部失效」
         // （其實是按落被蓋住的背景）。這裡強制把焦點收進圖層；v9.9.37 再加下一幀補一次，
         // 防止個別 ROM 在 addView 同一幀 requestFocus 失敗（詳情面板全部按鈕按不到的成因）。
         // v9.9.56：可指定首選焦點（例如設定頁目前分類、選擇面板目前選項），避免先落在 ScrollView。
-        box.post {
-            if (overlay !== box) return@post
-            val f = currentFocus
-            if (f == null || !isInside(f, box)) (initialFocus ?: firstFocusable(box))?.requestFocus()
-            overlayLastFocus = currentFocus
-        }
-        box.postDelayed({
-            if (overlay !== box) return@postDelayed
-            val f = currentFocus
-            if (f == null || !isInside(f, box)) {
-                (initialFocus ?: firstFocusable(box))?.requestFocus()
-                keyFixLog("按鍵自救：圖層開好後焦點仍未入圖層，已補一次")
+        // v9.9.68：圖層 focus 用統一入口，分三拍補焦點（下一幀／120ms／360ms），
+        // 避免個別 ROM 延後才完成版面令第一次 requestFocus 失敗。
+        val focusTries = longArrayOf(0L, 120L, 360L)
+        for ((idx, delay) in focusTries.withIndex()) {
+            val run = Runnable {
+                if (overlay !== box || box.visibility != View.VISIBLE) return@Runnable
+                if (!focusLayerNow(box, initialFocus)) return@Runnable
+                if (idx > 0) {
+                    val cur = currentFocus
+                    if (cur == null || !isInside(cur, box)) {
+                        keyFixLog("按鍵自救：圖層開好後焦點仍未入圖層，已補一次")
+                    }
+                }
             }
-            overlayLastFocus = currentFocus
-        }, 200)
+            if (delay == 0L) box.post(run) else box.postDelayed(run, delay)
+        }
     }
 
     private fun dismissOverlayOnly() {
@@ -4155,6 +4250,7 @@ class DemoShell : Activity() {
         val ov = overlay ?: return
         root.removeView(ov)
         overlay = null
+        applyLayerFocusLock()
         if (overlayKind == "search") {
             searchRows.clear()
             searchRuns.clear()
@@ -4201,6 +4297,8 @@ class DemoShell : Activity() {
         val layer = FrameLayout(this)
         layer.setBackgroundColor(tint(t.bgBottom, 0xC8))
         layer.isClickable = true
+        layer.isFocusable = false
+        layer.isFocusableInTouchMode = false
 
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
@@ -4255,11 +4353,25 @@ class DemoShell : Activity() {
         layer.addView(card, FrameLayout.LayoutParams(if (tall) s(720f) else s(660f), WRAP_CONTENT, Gravity.CENTER))
         root.addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         dialogLayer = layer
-        val tgt = dialogFocusTarget
-        layer.post {
-            if (dialogLayer !== layer) return@post
-            if (tgt != null && tgt.isAttachedToWindow && tgt.requestFocus()) return@post
-            if (!card.requestFocus()) ensureFocus()
+        dialogLastFocus = null
+        applyLayerFocusLock()
+        // v9.9.68：對話框焦點補救同 showLayer 一樣分三拍，並以 dialogFocusTarget 為先。
+        for ((idx, delay) in longArrayOf(0L, 120L, 360L).withIndex()) {
+            val run = Runnable {
+                if (dialogLayer !== layer || layer.visibility != View.VISIBLE) return@Runnable
+                if (focusLayerNow(layer, dialogFocusTarget)) {
+                    if (idx > 0) {
+                        val cur = currentFocus
+                        if (cur == null || !isInside(cur, layer)) {
+                            keyFixLog("按鍵自救：對話框開好後焦點仍未入框，已補一次")
+                        }
+                    }
+                } else if (idx == 2) {
+                    // 最後仍無可聚焦控件就聚焦整個對話框，保證返回鍵以外仍有焦點
+                    if (forceRequestFocus(card)) dialogLastFocus = card
+                }
+            }
+            if (delay == 0L) layer.post(run) else layer.postDelayed(run, delay)
         }
     }
 
@@ -4274,7 +4386,9 @@ class DemoShell : Activity() {
         dialogMsgView = null
         dialogOnCancel = null
         dialogFocusTarget = null
+        dialogLastFocus = null
         try { rootView?.removeView(d) } catch (ignored: Throwable) { }
+        applyLayerFocusLock()
     }
 
     /** 關閉對話框並還原焦點；若是「返回鍵」觸發，會先叫 onCancel。 */
@@ -4284,7 +4398,7 @@ class DemoShell : Activity() {
         val back = dialogReturnFocus
         dialogReturnFocus = null
         rootView?.post {
-            if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) return@post
+            if (back != null && back.isAttachedToWindow && back.isShown && forceRequestFocus(back)) return@post
             ensureFocus()
         }
         if (cancel != null) try { cancel() } catch (ignored: Throwable) { }
