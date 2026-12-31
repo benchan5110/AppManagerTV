@@ -22,6 +22,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -241,13 +242,11 @@ class DemoShell : Activity() {
         screenH = if (dm.heightPixels > 0) dm.heightPixels else 1080
         scale = Math.min(screenW / 1920f, screenH / 1080f)
         if (scale <= 0f) scale = 1f
-        // v9.9.58：電視介面同步改版為手機推送網頁的「極光玻璃」風格，首次升級一次性切回新的極光青配色。
-        if (!prefBool("ui58_mobile_theme", false)) {
-            try { getSharedPreferences("appmgr", MODE_PRIVATE).edit().putInt("theme_index", 0).apply() }
-            catch (ignored: Throwable) { }
-            savePref("ui58_mobile_theme", true)
-        }
+        // v9.9.60：不再在升級時自動改寫主題。使用者選定的 theme_index 一律原樣沿用，
+        // 避免版本更新或從背景返回時介面無故切換成其他主題。
         t = Theme.byIndex(themeIndex())
+        // v9.9.60：介面開啟期間保持螢幕常亮，避免電視的屏保／待機畫面在使用途中自動彈出。
+        try { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } catch (ignored: Throwable) { }
         // v9.9.17：舊版 ui_lang=2 代表「跟隨系統」，v9.9.13 之後 2 變成 English。
         // 升級上來的舊用戶一次性遷成 3（跟隨系統），免得無故變英文。
         if (!prefBool("lang_migrated", false)) {
@@ -266,9 +265,8 @@ class DemoShell : Activity() {
         justCreated = true
         loadApps()
         Thread({ sweepPushApks() }, "push-sweep").start()
-        if (prefBool("auto_update", true)) {
-            clock.postDelayed({ if (!isFinishing) { try { checkUpdate(false) } catch (ignored: Throwable) { } } }, 5000)
-        }
+        // v9.9.60：已移除啟動時自動檢查更新。更新只在「設定 → 更新 → 線上更新」
+        // 由使用者主動按下時才查詢與顯示，不在背景自動彈出任何提示或對話框。
     }
 
     override fun onResume() {
@@ -4235,12 +4233,7 @@ class DemoShell : Activity() {
         })
 
         val upd = g("更新", "GitHub 版本檢查與快取")
-        add(upd, "啟動時自動檢查", if (prefBool("auto_update", true)) "開" else "關", "背景靜默檢查新版本", {
-            val now = !prefBool("auto_update", true)
-            savePref("auto_update", now)
-            openSettings(settingsGroup)
-            toast(if (now) "啟動時會靜默檢查更新" else "已關閉自動檢查")
-        })
+        // v9.9.60：移除「啟動時自動檢查」開關，更新改為完全手動觸發，避免自動提示或彈出。
         add(upd, "線上更新", "檢查最新版", "GitHub Release", { checkUpdate() })
         add(upd, "清理更新快取", updateCacheText(), "刪除暫存的 zip 檔案", { clearUpdateCache() })
 
@@ -4556,9 +4549,12 @@ class DemoShell : Activity() {
     private fun showThemePicker() {
         val cur = themeIndex()
         choosePanel("主題", (Theme.count().toString() + " 套配色"), Theme.NAMES.toList().toTypedArray(), cur) { w ->
-            try { getSharedPreferences("appmgr", MODE_PRIVATE).edit().putInt("theme_index", w).apply() }
-            catch (ignored: Throwable) { }
-            recreate()
+            // v9.9.60：同步寫入並確認成功後才重建畫面，避免非同步寫入未落地就被系統回收，
+            // 下次開啟時又回到舊主題。
+            val saved = try {
+                getSharedPreferences("appmgr", MODE_PRIVATE).edit().putInt("theme_index", w).commit()
+            } catch (ignored: Throwable) { false }
+            if (saved) recreate() else toast("主題儲存失敗，請再選擇一次")
         }
     }
 
