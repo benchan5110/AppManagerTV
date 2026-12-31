@@ -477,12 +477,18 @@ class DemoShell : Activity() {
                     else firstFocusable(ov)
                     if (tgt != null && tgt.requestFocus()) {
                         keyFixLog("按鍵自救：焦點移出圖層，已移回圖層內的控制項")
-                        return super.dispatchKeyEvent(event)
+                        val res = super.dispatchKeyEvent(event)
+                        keepOverlayFocus(ov, event)
+                        return res
                     }
                 }
             }
         }
-        if (super.dispatchKeyEvent(event)) return true
+        val handled = super.dispatchKeyEvent(event)
+        // v9.9.64：方向鍵在圖層邊界（例如 APK 管理空狀態按鍵列按向下）會依幾何位置走去被遮住的首頁，
+        // 令圖層內好像「全部按鍵失靈」。每次派鍵後若焦點走出圖層，即刻拉回原本的圖層控制項並吞掉效果。
+        if (overlay != null) keepOverlayFocus(overlay!!, event)
+        if (handled) return true
         if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
         val k = event.keyCode
         val dpad =
@@ -515,6 +521,25 @@ class DemoShell : Activity() {
                 keyFixLog("按鍵自救：確定鍵無人處理，已直接觸發 ${focus.javaClass.simpleName} 的點擊")
                 return true
             }
+        }
+        return false
+    }
+
+    /** v9.9.64：按鍵派發後焦點若走出目前圖層（例如走到被遮住的背景頁），拉回圖層內最後聚焦的控制項。 */
+    private fun keepOverlayFocus(ov: View, event: android.view.KeyEvent): Boolean {
+        if (dialogLayer != null || overlay !== ov || ov.visibility != View.VISIBLE) return false
+        val now = currentFocus
+        if (now != null && isInside(now, ov)) {
+            overlayLastFocus = now
+            return false
+        }
+        val prev = overlayLastFocus
+        val tgt = if (prev != null && prev.isAttachedToWindow && prev.isShown && isInside(prev, ov)) prev
+        else firstFocusable(ov)
+        if (tgt != null && tgt.requestFocus()) {
+            overlayLastFocus = tgt
+            keyFixLog("按鍵自救：按鍵令焦點走出圖層，已即時拉回")
+            return true
         }
         return false
     }
