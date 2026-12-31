@@ -4137,22 +4137,69 @@ class DemoShell : Activity() {
         if (cancel != null) try { cancel() } catch (ignored: Throwable) { }
     }
 
+    /** v9.9.61：設定頁頂欄沿用主介面的品牌列與極光玻璃導覽槽，讓設定頁不再是另一套舊版面。 */
+    private fun settingsTopBar(): View {
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+
+        val logo = ImageView(this)
+        try { logo.setImageDrawable(packageManager.getApplicationIcon(packageName)) } catch (ignored: Throwable) { }
+        logo.setBackgroundDrawable(Shapes.logoChip(this, t))
+        logo.setPadding(s(7f), s(7f), s(7f), s(7f))
+        logo.scaleType = ImageView.ScaleType.FIT_CENTER
+        bar.addView(logo, LinearLayout.LayoutParams(s(54f), s(54f)))
+
+        val brand = LinearLayout(this)
+        brand.orientation = LinearLayout.VERTICAL
+        brand.setPadding(s(14f), 0, 0, 0)
+        brand.addView(label("應用管家 TV", 26f, t.textPrimary, true))
+        brand.addView(label("系統設定 · v${appVersionName()}", 13.5f, t.textSecondary))
+        bar.addView(brand, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+
+        val tabs = LinearLayout(this)
+        tabs.orientation = LinearLayout.HORIZONTAL
+        tabs.gravity = Gravity.CENTER_VERTICAL
+        tabs.setPadding(s(6f), s(5f), s(6f), s(5f))
+        tabs.setBackgroundDrawable(Shapes.roundRect(this, 0xCC0A1119.toInt(), 18f, 0x1FFFFFFF, 1f))
+        val active = label("設定", 20f, t.onAccent, true)
+        active.gravity = Gravity.CENTER
+        active.setBackgroundDrawable(Shapes.tabActive(this, t))
+        tabs.addView(active, LinearLayout.LayoutParams(s(112f), s(46f)))
+        bar.addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(24f) })
+
+        bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val hint = label("方向鍵選擇 · 確定鍵進入 · 返回鍵關閉", 14.5f, t.textSecondary, true)
+        hint.gravity = Gravity.CENTER
+        hint.setPadding(s(16f), 0, s(16f), 0)
+        hint.setBackgroundDrawable(Shapes.roundRect(this, 0x0DFFFFFF, 14f, 0x1FFFFFFF, 1f))
+        bar.addView(hint, LinearLayout.LayoutParams(WRAP_CONTENT, s(42f)))
+        return bar
+    }
+
     private fun openSettings(startGroup: Int = settingsGroup) {
         val root = rootView ?: return
         val ov = FrameLayout(this)
-        ov.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        // v9.9.61：設定頁改用與主介面一致的極光背景，不再以近不透明的純色底蓋住整頁。
+        ov.setBackgroundDrawable(Shapes.screenBg(this, t))
         ov.isClickable = true
 
-        val shell = LinearLayout(this)
-        shell.orientation = LinearLayout.HORIZONTAL
-        shell.setBackgroundDrawable(Shapes.panelBg(this, t))
-        shell.setPadding(s(22f), s(18f), s(22f), s(18f))
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(s(50f), s(26f), s(50f), s(22f))
+        col.addView(settingsTopBar(), LinearLayout.LayoutParams(MATCH_PARENT, s(76f)))
+        col.addView(vSpace(8f))
+        col.addView(hLine())
+        col.addView(vSpace(14f))
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.HORIZONTAL
 
         // ------------------------------------------------ 分類（左）
-        // v9.9.34：左欄頂部改成「齒輪圖示 + 標題 + 版本」同一行，不再有一個大齒輪單獨佔住整塊位；
-        // 下面加回一條分隔線，同主介面頂欄風格一致。
+        // v9.9.61：左欄改為玻璃面板＋極光玻璃分頁列，與主介面左欄及頂部導覽槽同一套視覺語言。
         val nav = LinearLayout(this)
         nav.orientation = LinearLayout.VERTICAL
+        nav.setBackgroundDrawable(Shapes.panelBg(this, t))
+        nav.setPadding(s(20f), s(18f), s(20f), s(18f))
         val headRow = LinearLayout(this)
         headRow.orientation = LinearLayout.HORIZONTAL
         headRow.gravity = Gravity.CENTER_VERTICAL
@@ -4160,17 +4207,17 @@ class DemoShell : Activity() {
         badge.setBackgroundDrawable(Shapes.logoChip(this, t))
         badge.addView(icon(R.drawable.ic_t_settings, 26f, t.accent),
             FrameLayout.LayoutParams(s(26f), s(26f), Gravity.CENTER))
-        headRow.addView(badge, LinearLayout.LayoutParams(s(54f), s(54f)))
+        headRow.addView(badge, LinearLayout.LayoutParams(s(46f), s(46f)))
         val headTexts = LinearLayout(this)
         headTexts.orientation = LinearLayout.VERTICAL
         headTexts.setPadding(s(12f), 0, 0, 0)
-        headTexts.addView(label("設定", 28f, t.textPrimary, true))
-        headTexts.addView(label("v${appVersionName()} · Android ${android.os.Build.VERSION.RELEASE}", 13f, t.textDim))
+        headTexts.addView(label("設定分類", 23f, t.textPrimary, true))
+        headTexts.addView(label("6 個設定分類", 13f, t.textDim))
         headRow.addView(headTexts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        nav.addView(headRow, LinearLayout.LayoutParams(MATCH_PARENT, s(54f)))
+        nav.addView(headRow, LinearLayout.LayoutParams(MATCH_PARENT, s(46f)))
         nav.addView(vSpace(14f))
         nav.addView(hLine())
-        nav.addView(vSpace(12f))
+        nav.addView(vSpace(10f))
 
         class Item(val title: String, val value: String, val hint: String, val run: () -> Unit)
 
@@ -4261,13 +4308,24 @@ class DemoShell : Activity() {
         add(about, "重設介面偏好", "主題／縮放／排版", "還原出廠外觀", { confirmResetLook() })
 
         // ------------------------------------------------ 右：內容
+        // v9.9.61：右欄標題區比照主介面的 Hero 區：小眉標＋漸層大標＋說明副標。
         val body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
-        val bodyTitle = heroLabel("", 30f)
-        val bodyHint = label("", 14f, t.textDim)
-        body.addView(bodyTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        body.addView(bodyHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(4f) })
-        body.addView(vSpace(12f))
+        val eyebrowRow = LinearLayout(this)
+        eyebrowRow.orientation = LinearLayout.HORIZONTAL
+        eyebrowRow.gravity = Gravity.CENTER_VERTICAL
+        val eyebrowBar = View(this)
+        eyebrowBar.setBackgroundDrawable(Shapes.accentBlock(this, t, 2f))
+        eyebrowRow.addView(eyebrowBar, LinearLayout.LayoutParams(s(18f), s(2.5f)).apply { rightMargin = s(8f) })
+        val eyebrow = label("APP MANAGER TV", 13f, t.accent, true)
+        try { eyebrow.letterSpacing = 0.16f } catch (ignored: Throwable) { }
+        eyebrowRow.addView(eyebrow)
+        body.addView(eyebrowRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val bodyTitle = heroLabel("", 34f)
+        val bodyHint = label("", 15f, t.textSecondary)
+        body.addView(bodyTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        body.addView(bodyHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        body.addView(vSpace(10f))
         body.addView(hLine())
         body.addView(vSpace(14f))
         val scroller = ScrollView(this)
@@ -4281,9 +4339,12 @@ class DemoShell : Activity() {
         body.addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         val navRows = ArrayList<LinearLayout>()
-        val navBars = ArrayList<View>()
         val navLabels = ArrayList<TextView>()
         val names = groups.keys.toList()
+        val groupIcons = intArrayOf(
+            R.drawable.ic_t_settings, R.drawable.ic_t_apps, R.drawable.ic_t_push,
+            R.drawable.ic_t_tv, R.drawable.ic_t_clean, R.drawable.ic_t_settings
+        )
 
         var render: (Int) -> Unit = { }
 
@@ -4292,25 +4353,29 @@ class DemoShell : Activity() {
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
             row.isFocusable = true
-            row.setPadding(s(14f), 0, s(14f), 0)
-            val bar = View(this)
-            bar.setBackgroundDrawable(Shapes.accentBlock(this, t, 2f))
-            bar.visibility = View.INVISIBLE
-            row.addView(bar, LinearLayout.LayoutParams(s(4f), s(24f)))
-            row.addView(View(this), LinearLayout.LayoutParams(s(12f), 1))
+            row.setPadding(s(16f), 0, s(16f), 0)
             val lb = label(name, 19f, t.textSecondary, true)
-            row.addView(lb)
-            focusFocus(row, 1.02f, false)
+            row.addView(lb, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val mark = icon(R.drawable.ic_chevron, 18f, t.textDim)
+            row.addView(mark, LinearLayout.LayoutParams(s(18f), s(18f)))
+            row.setOnFocusChangeListener { view, has ->
+                view.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
+                    .setDuration(110).start()
+                view.elevation = 0f
+                val on = settingsGroup == i
+                lb.setTextColor(if (on) t.onAccent else if (has) t.textPrimary else t.textSecondary)
+                try { mark.setColorFilter(if (on) t.onAccent else if (has) t.accent else t.textDim) }
+                catch (ignored: Throwable) { }
+            }
+            okKeyClick(row)
             row.setOnClickListener { act(name) { render(i) } }
             navRows.add(row)
-            navBars.add(bar)
             navLabels.add(lb)
-            nav.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(56f)).apply { topMargin = s(8f) })
+            nav.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(54f)).apply { topMargin = s(8f) })
         }
 
-        nav.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        val foot = label("方向鍵選擇 · 確定鍵進入", 13f, t.textDim)
-        nav.addView(foot)
+        // 左欄只包住分類面板，底部另放提示卡，中間留白透出極光背景（與主介面左欄同一排法）。
+        nav.addView(vSpace(4f))
 
         render = render@{ idx ->
             val name = names[idx]
@@ -4320,15 +4385,18 @@ class DemoShell : Activity() {
             bodyHint.text = entry.first
             for (i in navRows.indices) {
                 val on = i == idx
-                navBars[i].visibility = if (on) View.VISIBLE else View.INVISIBLE
-                navLabels[i].setTextColor(if (on) t.accent else t.textSecondary)
-                navRows[i].setBackgroundDrawable(
-                    if (on) Shapes.roundRect(this, tint(t.accent, 0x1F), 12f, tint(t.accent, 0x80), 1.5f)
-                    else Shapes.cardSelector4(this, t)
+                navLabels[i].setTextColor(
+                    if (on) t.onAccent else if (navRows[i].isFocused) t.textPrimary else t.textSecondary
                 )
+                navRows[i].setBackgroundDrawable(
+                    if (on) Shapes.tabActive(this, t) else Shapes.tabSelector(this, t)
+                )
+                val chev = navRows[i].getChildAt(1) as? ImageView
+                try { chev?.setColorFilter(if (on) t.onAccent else t.textDim) } catch (ignored: Throwable) { }
             }
             gridHost.removeAllViews()
             val items = entry.second
+            val iconRes = groupIcons.getOrElse(idx) { R.drawable.ic_t_settings }
             var first: View? = null
             var i = 0
             while (i < items.size) {
@@ -4338,7 +4406,7 @@ class DemoShell : Activity() {
                     val idx2 = i + c
                     if (idx2 < items.size) {
                         val it0 = items[idx2]
-                        val card = settingCard(it0.title, it0.value, it0.hint) { it0.run() }
+                        val card = settingCard(it0.title, it0.value, it0.hint, iconRes) { it0.run() }
                         if (first == null) first = card
                         row.addView(card, LinearLayout.LayoutParams(0, s(116f), 1f).apply {
                             if (c == 1) leftMargin = s(16f)
@@ -4357,19 +4425,24 @@ class DemoShell : Activity() {
             first?.requestFocus()
         }
 
-        // v9.9.15：之前多包了一層 bodyWrap，右欄用 (0, MATCH_PARENT, weight) 塞進「垂直」容器，
-        // 垂直容器只認高度權重，闊度 0 就一直線都沒有 —— 設定頁看起來就是「壞了」。
-        // 現在右欄直接放進 shell（水平容器），闊度用權重分配，高度食滿。
-        shell.addView(nav, LinearLayout.LayoutParams(s(300f), MATCH_PARENT))
-        shell.addView(View(this), LinearLayout.LayoutParams(1, MATCH_PARENT).apply { leftMargin = s(18f) })
-        shell.addView(
+        // v9.9.61：左欄分類直接接入主介面式版面，不再包在一個灰色大面板內。
+        val navCol = LinearLayout(this)
+        navCol.orientation = LinearLayout.VERTICAL
+        navCol.addView(nav, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        navCol.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val footCard = LinearLayout(this)
+        footCard.orientation = LinearLayout.VERTICAL
+        footCard.setBackgroundDrawable(Shapes.innerCard(this, t))
+        footCard.setPadding(s(16f), s(12f), s(16f), s(12f))
+        footCard.addView(label("方向鍵選擇分類\n確定鍵進入 · 返回鍵關閉設定", 13.5f, t.textSecondary))
+        navCol.addView(footCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        content.addView(navCol, LinearLayout.LayoutParams(s(320f), MATCH_PARENT))
+        content.addView(
             body,
-            LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = s(18f) }
+            LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = s(24f) }
         )
-
-        ov.addView(shell, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
-            setMargins(s(26f), s(22f), s(26f), s(22f))
-        })
+        col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        ov.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // v9.9.17：保留上次停留的分類，改完設定原地重繪，不會顯示回去應用頁再開過。
         val start = if (startGroup in names.indices) startGroup else 0
         val startFocus = navRows.getOrNull(start)
@@ -4386,14 +4459,24 @@ class DemoShell : Activity() {
         }
     }
 
-    /** 設定頁的卡片（右邊兩欄）。v9.9.34：標題列加箭咀提示可進入，三行層級更清楚。 */
-    private fun settingCard(title: String, value: String, hint: String, onClick: () -> Unit): View {
+    /** 設定頁的卡片（右邊兩欄）。v9.9.61：改為與主頁工具卡一致的圖示玻璃卡。 */
+    private fun settingCard(title: String, value: String, hint: String, iconRes: Int, onClick: () -> Unit): View {
         val card = LinearLayout(this)
-        card.orientation = LinearLayout.VERTICAL
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
         card.isFocusable = true
         card.setBackgroundDrawable(Shapes.cardSelector4(this, t))
-        card.setPadding(s(22f), s(13f), s(22f), s(13f))
-        card.gravity = Gravity.CENTER_VERTICAL
+        card.setPadding(s(18f), s(12f), s(18f), s(12f))
+
+        val box = FrameLayout(this)
+        box.setBackgroundDrawable(Shapes.logoChip(this, t))
+        box.addView(icon(iconRes, 26f, t.accent),
+            FrameLayout.LayoutParams(s(26f), s(26f), Gravity.CENTER))
+        card.addView(box, LinearLayout.LayoutParams(s(54f), s(54f)))
+
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(s(14f), 0, 0, 0)
 
         val topRow = LinearLayout(this)
         topRow.orientation = LinearLayout.HORIZONTAL
@@ -4402,20 +4485,22 @@ class DemoShell : Activity() {
         tl.maxLines = 1
         tl.ellipsize = android.text.TextUtils.TruncateAt.END
         topRow.addView(tl, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        topRow.addView(icon(R.drawable.ic_chevron, 22f, tint(t.accent, 0xCC)),
-            LinearLayout.LayoutParams(s(22f), s(22f)))
-        card.addView(topRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        topRow.addView(icon(R.drawable.ic_chevron, 20f, tint(t.accent, 0xCC)),
+            LinearLayout.LayoutParams(s(20f), s(20f)))
+        texts.addView(topRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        card.addView(vSpace(5f))
-        val v = label(value, 17f, t.accent, true)
+        texts.addView(vSpace(4f))
+        val v = label(value, 16.5f, t.accent, true)
         v.maxLines = 1
         v.ellipsize = android.text.TextUtils.TruncateAt.END
-        card.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        card.addView(vSpace(3f))
-        val h = label(hint, 13f, t.textDim)
+        texts.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        texts.addView(vSpace(2f))
+        val h = label(hint, 12.5f, t.textDim)
         h.maxLines = 1
         h.ellipsize = android.text.TextUtils.TruncateAt.END
-        card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        texts.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        card.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         focusFocus(card, 1.03f, false)
         card.setOnClickListener { onClick() }
         return card
@@ -4430,16 +4515,19 @@ class DemoShell : Activity() {
      */
     private fun choosePanel(title: String, subtitle: String, options: Array<String>, cur: Int, onPick: (Int) -> Unit) {
         val box = FrameLayout(this)
-        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
+        // v9.9.61：選擇面板沿用全頁極光背景與玻璃面板，與設定頁同一個視覺語言。
+        box.setBackgroundDrawable(Shapes.screenBg(this, t))
         box.isClickable = true
         val card = panel()
         card.setPadding(s(28f), s(24f), s(28f), s(24f))
-        card.addView(label(title, 25f, t.textPrimary, true))
+        card.addView(heroLabel(title, 28f))
         if (subtitle.isNotEmpty()) {
             card.addView(vSpace(4f))
             card.addView(label(subtitle, 14f, t.textDim))
         }
         card.addView(vSpace(14f))
+        card.addView(hLine())
+        card.addView(vSpace(12f))
 
         val listHost = LinearLayout(this)
         listHost.orientation = LinearLayout.VERTICAL
@@ -4462,8 +4550,8 @@ class DemoShell : Activity() {
             row.setPadding(s(18f), 0, s(18f), 0)
             val on = i == cur
             row.setBackgroundDrawable(
-                if (on) Shapes.roundRect(this, tint(t.accent, 0x1F), 12f, t.accent, 1.5f)
-                else Shapes.cardSelector4(this, t)
+                if (on) Shapes.roundRect(this, tint(t.accent, 0x26), 14f, t.accent, 1.5f)
+                else Shapes.chipSelector(this, t)
             )
             val mark = FrameLayout(this)
             if (on) mark.addView(icon(R.drawable.ic_check, 20f, t.accent),

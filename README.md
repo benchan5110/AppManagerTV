@@ -3,19 +3,19 @@
 [![build](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml/badge.svg)](https://github.com/benchan5110/AppManagerTV/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/benchan5110/AppManagerTV?label=release)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 [![platform](https://img.shields.io/badge/Android%20TV-5.0%20~%2015-3DDC84)](https://github.com/benchan5110/AppManagerTV/releases/latest)
-[![size](https://img.shields.io/badge/APK-482%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
+[![size](https://img.shields.io/badge/APK-492%20KB-blue)](https://github.com/benchan5110/AppManagerTV/releases/latest)
 
 **應用管家 TV（AppManagerTV）** 是一個專為 Android TV／電視盒子而設的本機應用管理工具：一個 APK 即可掌握電視已安裝的應用、佔用空間、安裝時間與安裝來源，並可直接管理、備份、清理與更新——全程僅需使用遙控器即可操作，不需要 ADB，不需要 root，也不需要電腦。
 
 - **遙控器優先** —— 由首頁到每個浮層都以 D-pad 設計：方向鍵逐項移動、OK 確認、返回鍵關閉圖層、MENU 開設定；數字鍵 1~5 直接切分類。
 - **無需連接電腦、無需 ADB** —— 一般 APK 安裝即可；如需安裝新 APK 而沒有 USB，請開啟「推送中心」，由電視顯示 QR 碼，手機連接同一 Wi-Fi 後掃碼上傳即可安裝。
-- **本機、零第三方依賴** —— 純 Android Framework、100% Kotlin（零 `.java`），無支援庫、無廣告 SDK、無分析服務，整包約 491 KB。
+- **本機、零第三方依賴** —— 純 Android Framework、100% Kotlin（零 `.java`），無支援庫、無廣告 SDK、無分析服務，整包約 492 KB。
 - **六套外觀主題、三種語言** —— 極光青／霓虹紫／冰川藍／日落橙／橫幅藍／琥珀金；繁體中文、简体中文、English 即時切換，亦可跟隨系統。
 - **主要功能** —— 應用清單與詳情、批量管理／卸載、APK 管理與匯出備份、儲存空間環圖與空間分析、五類垃圾清理、應用清單 CSV 與設定備份還原、推送中心（掃碼上傳 APK／圖片、手機端管理、手機領取檔案）、桌面管理、設備診斷、內建線上更新。
-- 包名 `com.doubao.tvappmanager`｜v9.9.60（versionCode 88）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
+- 包名 `com.doubao.tvappmanager`｜v9.9.61（versionCode 89）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.60.apk`（約 491 KB），同一頁另有 `AppManagerTV-9.9.60-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.61.apk`（約 492 KB），同一頁另有 `AppManagerTV-9.9.61-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，無需 USB 無需 ADB。
@@ -47,7 +47,7 @@
 | 更新 | 只在使用者按下「設定 → 更新 → 線上更新」時查詢本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交由系統安裝；設定頁可檢視更新暫存大小並一鍵清除，啟動時不會自動檢查或彈出提示 |
 | 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼上下載連結由電視自行下載、手機頁同步顯示安裝狀態；v9.9.33 加「手機領取檔案」：手機掃碼下載電視匯出的報告／CSV／備份 APK）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（五類逐項勾選，可逐個套件核對卸載殘留）、設備診斷（可匯出 txt） |
 
-## 介面一覽（v9.9.60）
+## 介面一覽（v9.9.61）
 
 > 以下為依程式碼還原的介面示意圖（非實機截圖），以 1920×1080 電視畫面比例繪製。
 
@@ -522,6 +522,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）使用 `Lo
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.61** | 設定介面統一改版：① 設定頁改為與主介面一致的極光玻璃版面，背景換用極光光暈與點陣；② 新增與主介面相同風格的品牌頂欄（App 圖示、「應用管家 TV」、副標「系統設定 · v9.9.61」、單一選中「設定」漸層分頁膠囊與操作提示）；③ 左側「設定分類」改為玻璃面板，分類列換用漸層選中膠囊與玻璃未選中列，並於底部保留操作提示卡；④ 右側內容區加入「APP MANAGER TV」眉標、漸層大標題、副標與分隔線，設定卡片改為左圖示、右標題／目前值／說明的水平玻璃卡；⑤ 設定選擇面板改用極光背景、漸層標題與玻璃選項，選中項以青綠邊框及淡色底標示；功能、設定項目與遙控操作次序不變。介面示意圖同步至 9.9.61。APK 約 492 KB |
 | **v9.9.60** | 修復兩項回報：① 移除升級時會把主題強制重設為極光青的一次性遷移，既有主題在版本升級後原樣保留；主題選擇改為同步寫入儲存，寫入成功才重建介面；② 移除啟動 5 秒後的自動更新檢查與設定頁「啟動時自動檢查」卡片，更新只由使用者主動觸發；開啟介面期間保持螢幕常亮，避免電視屏保或待機畫面自行彈出。介面示意圖同步至 9.9.60。APK 約 491 KB |
 | **v9.9.59** | 修復電視版改版後的閃退回報：① 首頁返回鍵改為兩段式退出——首次按返回只提示「再按一次返回鍵即可退出應用」，2.2 秒內再按一次才退出，避免低階電視盒與桌面守護機制下單次返回即被當成退到背景而強制結束；其他頁面與浮層仍先返回上一層／首頁／關閉浮層；② 極光背景點陣由逐點繪製改為批次 `drawPoints`，首頁漸層大標題的 `LinearGradient` 快取重用，減少每次重繪的物件配置與低階電視卡頓；③ 補充英文提示對照，介面示意圖同步至 9.9.59。APK 約 491 KB |
 | **v9.9.58** | 電視版介面全面改版，對齊手機推送網頁的「極光玻璃」風格：① 背景改為深墨藍底加左上青綠、右上冰藍雙極光光暈與頂部微細點陣；② 頂欄改為圓角方形 Logo、品牌名「應用管家 TV」與副標，五個分頁收入深色玻璃導覽槽，使用中的分頁改青綠→冰藍漸層；③ 右上改連線狀態膠囊、時間、主要「APK 管理」漸層按鈕與「設定」玻璃按鈕；④ 每個分頁新增眉標、漸層大標題與說明副標；⑤ 卡片、面板、按鈕、篩選、勾選框、進度條與 QR 卡全面換用玻璃卡片、青綠→冰藍漸層與細白描邊，聚焦卡片改青綠薄霧玻璃加亮青邊；⑥ 推送頁重排為左 QR 推送卡（標題列、QR 框、網址、提示、狀態、主要／次要按鈕）與右「最近推送」深色終端區；⑦ 整理頁、應用管理頁、桌面頁、設定頁、儲存空間分析與搜尋螢幕鍵盤同步換用新樣式；⑧ 首次升級一次性切回新的極光青配色，仍可於設定更換其餘五套主題與縮放；原有功能、頁面、焦點次序與遙控操作全部保留。介面示意圖同步至 9.9.58。APK 約 490 KB |
