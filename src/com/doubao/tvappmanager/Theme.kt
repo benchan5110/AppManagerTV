@@ -42,7 +42,7 @@ class Theme private constructor(
     // 文字
     @JvmField val textPrimary: Int = 0xFFF5F7FB.toInt(),
     @JvmField val textSecondary: Int = 0xFFADB6C6.toInt(),
-    @JvmField val textDim: Int = 0xFF6E7889.toInt()
+    @JvmField val textDim: Int = 0xFF8A96A8.toInt()
 ) {
     @JvmField
     val cardBorderFocused: Int = accent
@@ -98,8 +98,8 @@ class Theme private constructor(
                 panelTop = 0xF2162432.toInt(),
                 panelBottom = 0xF90D151F.toInt(),
                 textPrimary = 0xFFEEF4F8.toInt(),
-                textSecondary = 0xFF97A8BA.toInt(),
-                textDim = 0xFF68798B.toInt()
+                textSecondary = 0xFFA7B6C8.toInt(),
+                textDim = 0xFF8292A4.toInt()
             ),
             Theme(NAMES[1], 0xFFA98BFF.toInt(), 0x2EA98BFF, 0xFF100D1A.toInt(), 0xFF0A0812.toInt(), 0xFF05040A.toInt(),
                 glow2 = 0x2E74B9FF, accent2 = 0xFFC4B5FF.toInt()),

@@ -110,13 +110,14 @@ object Shapes {
     @JvmStatic
     fun cardState(c: Context, t: Theme, selected: Boolean): Drawable {
         val r = 22f
+        // v9.9.67：勾選與焦點分開表達——勾選只在方塊與淡底色顯示，焦點用粗亮框＋提亮玻璃。
         if (selected) {
-            val on = vertical(c, tint(t.accent, 0x3D), tint(t.accent2, 0x1E), r, tint(t.accent, 0xCC), 1.5f)
-            val onFocused = vertical(c, tint(t.accent, 0x5C), tint(t.accent2, 0x30), r, t.accent, 2f)
+            val on = vertical(c, tint(t.accent, 0x1A), tint(t.accent2, 0x0A), r, tint(t.accent, 0x4D), 1f)
+            val onFocused = vertical(c, t.cardFocusTop, t.cardFocusBottom, r, t.cardFocusBorder, 3f)
             return twoState(on, onFocused)
         }
         val normal = vertical(c, t.cardTop, t.cardBottom, r, t.cardBorder, 1f)
-        val focused = vertical(c, t.cardFocusTop, t.cardFocusBottom, r, t.cardFocusBorder, 1.5f)
+        val focused = vertical(c, t.cardFocusTop, t.cardFocusBottom, r, t.cardFocusBorder, 3f)
         return twoState(normal, focused)
     }
 

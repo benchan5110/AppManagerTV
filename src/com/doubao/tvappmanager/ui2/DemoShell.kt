@@ -1012,7 +1012,8 @@ class DemoShell : Activity() {
         tvClock = label("--:--", 16f, t.textSecondary)
         right.addView(tvClock, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) })
 
-        val install = button("APK 管理", 18f, true)
+        // v9.9.67：APK 管理與設定同屬次級入口，移除漸層搶焦，避免與目前分頁同時出現兩個高亮。
+        val install = button("APK 管理", 18f, false)
         install.setOnClickListener { act("APK 管理") { openInstall() } }
         right.addView(install, LinearLayout.LayoutParams(s(118f), s(44f)).apply { rightMargin = s(8f) })
 
@@ -2498,6 +2499,13 @@ class DemoShell : Activity() {
         val body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
 
+        // v9.9.67：左側摘要欄（掃描結果），令 APK 管理與主介面／設定頁同一欄寬比例與右欄起點。
+        val sideCount = label("—", 17f, t.textSecondary, true)
+        val sideSize = label("—", 17f, t.textSecondary, true)
+        val sideState = label("等待掃描", 15f, t.textSecondary)
+        sideState.maxLines = 2
+        sideState.ellipsize = android.text.TextUtils.TruncateAt.END
+
         val eyebrowRow = LinearLayout(this)
         eyebrowRow.orientation = LinearLayout.HORIZONTAL
         eyebrowRow.gravity = Gravity.CENTER_VERTICAL
@@ -2508,7 +2516,7 @@ class DemoShell : Activity() {
         try { eyebrow.letterSpacing = 0.16f } catch (ignored: Throwable) { }
         eyebrowRow.addView(eyebrow)
         body.addView(eyebrowRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        body.addView(heroLabel("APK 管理", 34f), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        body.addView(heroLabel("APK 管理", 36f), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
         body.addView(label("掃描裝置安裝包、與已安裝版本比較，並直接安裝或刪除。", 15f, t.textSecondary),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
         body.addView(vSpace(12f))
@@ -2560,6 +2568,7 @@ class DemoShell : Activity() {
         bScan.setOnClickListener {
             act("掃描") {
                 status.text = "掃描中…"
+                sideState.text = "掃描中…"
                 listHost.removeAllViews()
                 Thread {
                     val found = scanApks()
@@ -2568,6 +2577,9 @@ class DemoShell : Activity() {
                     ui {
                         status.text = if (found.isEmpty()) "未找到 APK（可嘗試「所有檔案權限」或使用檔案選擇器）"
                         else "找到 ${found.size} 個 APK · 合計 ${Ui.readableSize(total)}（按 OK 選擇安裝或刪除）"
+                        sideCount.text = found.size.toString() + " 個"
+                        sideSize.text = Ui.readableSize(total)
+                        sideState.text = if (found.isEmpty()) "未找到安裝包" else "掃描完成"
                         if (found.isEmpty()) showEmpty("未找到 APK\n可嘗試開啟「全部檔案權限」，或使用「用檔案選擇」指定 APK。")
                         else renderApkList(listHost, found)
                     }
@@ -2575,7 +2587,59 @@ class DemoShell : Activity() {
             }
         }
 
-        col.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val sideCol = LinearLayout(this)
+        sideCol.orientation = LinearLayout.VERTICAL
+        val sidePanel = panel()
+        val sideHead = LinearLayout(this)
+        sideHead.orientation = LinearLayout.HORIZONTAL
+        sideHead.gravity = Gravity.CENTER_VERTICAL
+        val sideBox = FrameLayout(this)
+        sideBox.setBackgroundDrawable(Shapes.logoChip(this, t))
+        sideBox.addView(icon(R.drawable.ic_t_apps, 28f, t.accent),
+            FrameLayout.LayoutParams(s(28f), s(28f), Gravity.CENTER))
+        sideHead.addView(sideBox, LinearLayout.LayoutParams(s(54f), s(54f)))
+        val sideTexts = LinearLayout(this)
+        sideTexts.orientation = LinearLayout.VERTICAL
+        sideTexts.setPadding(s(14f), 0, 0, 0)
+        sideTexts.addView(label("本機安裝包", 23f, t.textPrimary, true))
+        sideTexts.addView(label("掃描與管理 APK 檔案", 15f, t.textDim))
+        sideHead.addView(sideTexts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        sidePanel.addView(sideHead)
+        sidePanel.addView(vSpace(14f))
+        sidePanel.addView(hLine())
+        sidePanel.addView(vSpace(12f))
+        fun sideKv(key: String, value: TextView, top: Int) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.addView(label(key, 16f, t.textDim))
+            value.gravity = Gravity.END
+            row.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            sidePanel.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(34f)).apply {
+                topMargin = s(top.toFloat())
+            })
+        }
+        sideKv("掃描結果", sideCount, 0)
+        sideKv("合計大小", sideSize, 4)
+        val stateRow = LinearLayout(this)
+        stateRow.orientation = LinearLayout.VERTICAL
+        stateRow.addView(label("狀態", 16f, t.textDim))
+        stateRow.addView(sideState, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(4f) })
+        sidePanel.addView(stateRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(10f) })
+        sideCol.addView(sidePanel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        sideCol.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val sideFoot = LinearLayout(this)
+        sideFoot.orientation = LinearLayout.VERTICAL
+        sideFoot.setBackgroundDrawable(Shapes.innerCard(this, t))
+        sideFoot.setPadding(s(16f), s(12f), s(16f), s(12f))
+        sideFoot.addView(label("方向鍵瀏覽安裝包列表\n確定鍵開啟安裝或刪除選單", 13.5f, t.textSecondary))
+        sideCol.addView(sideFoot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        val contentRow = LinearLayout(this)
+        contentRow.orientation = LinearLayout.HORIZONTAL
+        contentRow.addView(sideCol, LinearLayout.LayoutParams(0, MATCH_PARENT, 25f))
+        contentRow.addView(body, LinearLayout.LayoutParams(0, MATCH_PARENT, 75f).apply { leftMargin = s(18f) })
+        col.addView(contentRow, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         ov.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // 觸控操作（或個別電視的觸控式遙控）會令視窗留在 touch mode；主要按鈕需可在 touch mode 取得焦點，
         // 否則方向鍵會落在被圖層蓋住的首頁，出現「按鍵失靈」。
@@ -2650,20 +2714,22 @@ class DemoShell : Activity() {
             sub.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             col.addView(sub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(2f) })
             row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            row.addView(label(Ui.readableSize(a.size), 18f, t.accent, true),
+            val sizeLb = label(Ui.readableSize(a.size), 18f, t.textSecondary, true)
+            row.addView(sizeLb,
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(14f) })
             val chev = icon(R.drawable.ic_chevron, 20f, tint(t.accent, 0xCC))
             chev.visibility = View.INVISIBLE
             row.addView(chev, LinearLayout.LayoutParams(s(20f), s(20f)).apply { leftMargin = s(10f) })
             focusFocus(row, 1.012f, false)
             row.setOnFocusChangeListener { view, has ->
-                view.animate().scaleX(if (has) 1.012f else 1f).scaleY(if (has) 1.012f else 1f)
+                view.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
                     .setDuration(110).start()
                 view.elevation = 0f
+                sizeLb.setTextColor(if (has) t.accent else t.textSecondary)
                 chev.visibility = if (has) View.VISIBLE else View.INVISIBLE
             }
             row.setOnClickListener { act("安裝包") { showApkActions(a, row) } }
-            host.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(80f)).apply {
+            host.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, s(82f)).apply {
                 if (i > 0) topMargin = s(10f)
             })
         }
@@ -3292,7 +3358,7 @@ class DemoShell : Activity() {
                     else Shapes.roundRect(this, 0x00000000, 8f, 0x5AFFFFFF, 2f)
                 )
                 row.setBackgroundDrawable(Shapes.cardState(this, t, item.checked))
-                title.setTextColor(if (item.checked) t.textPrimary else t.textSecondary)
+                title.setTextColor(if (item.size <= 0L) t.textDim else t.textPrimary)
                 sizeText.setTextColor(
                     when {
                         item.size <= 0L -> t.textDim
@@ -3339,7 +3405,7 @@ class DemoShell : Activity() {
             }
 
             row.setOnFocusChangeListener { v, has ->
-                v.animate().scaleX(if (has) 1.012f else 1f).scaleY(if (has) 1.012f else 1f)
+                v.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
                     .setDuration(110).start()
             }
             row.setOnClickListener { act("勾選") { flip() } }
@@ -4264,6 +4330,21 @@ class DemoShell : Activity() {
         bar.addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = s(24f) })
 
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        // v9.9.67：浮層頂欄沿用主介面的右側狀態膠囊與時鐘，切頁時頂欄不再變成另一套排版。
+        val live = LinearLayout(this)
+        live.orientation = LinearLayout.HORIZONTAL
+        live.gravity = Gravity.CENTER_VERTICAL
+        live.setPadding(s(11f), 0, s(12f), 0)
+        live.setBackgroundDrawable(Shapes.roundRect(this, tint(t.accent, 0x17), 12f, tint(t.accent, 0x38), 1f))
+        val dot = View(this)
+        dot.setBackgroundDrawable(Shapes.accentBlock(this, t, 4f))
+        live.addView(dot, LinearLayout.LayoutParams(s(7f), s(7f)).apply { rightMargin = s(7f) })
+        live.addView(label(tvIp?.text?.toString()?.ifEmpty { "—" } ?: "—", 15f, t.accent, true))
+        bar.addView(live, LinearLayout.LayoutParams(WRAP_CONTENT, s(36f)).apply { rightMargin = s(14f) })
+        bar.addView(
+            label(SimpleDateFormat("HH:mm", Locale.US).format(Date()), 16f, t.textSecondary),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = s(14f) }
+        )
         val hint = label(hintText, 14.5f, t.textSecondary, true)
         hint.gravity = Gravity.CENTER
         hint.setPadding(s(16f), 0, s(16f), 0)
@@ -4406,7 +4487,7 @@ class DemoShell : Activity() {
         try { eyebrow.letterSpacing = 0.16f } catch (ignored: Throwable) { }
         eyebrowRow.addView(eyebrow)
         body.addView(eyebrowRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val bodyTitle = heroLabel("", 34f)
+        val bodyTitle = heroLabel("", 36f)
         val bodyHint = label("", 15f, t.textSecondary)
         body.addView(bodyTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
         body.addView(bodyHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
@@ -4526,10 +4607,11 @@ class DemoShell : Activity() {
         footCard.setPadding(s(16f), s(12f), s(16f), s(12f))
         footCard.addView(label("方向鍵選擇分類\n確定鍵進入 · 返回鍵關閉設定", 13.5f, t.textSecondary))
         navCol.addView(footCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        content.addView(navCol, LinearLayout.LayoutParams(s(320f), MATCH_PARENT))
+        // v9.9.67：與主介面同一欄寬比例（左 25%／右 75%＋18dp 間距），切頁時右欄起點不再跳動。
+        content.addView(navCol, LinearLayout.LayoutParams(0, MATCH_PARENT, 25f))
         content.addView(
             body,
-            LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = s(24f) }
+            LinearLayout.LayoutParams(0, MATCH_PARENT, 75f).apply { leftMargin = s(18f) }
         )
         col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         ov.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -4578,7 +4660,8 @@ class DemoShell : Activity() {
         texts.addView(topRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         texts.addView(vSpace(4f))
-        val v = label(value, 17f, t.accent, true)
+        // v9.9.67：設定值改回次級文字色，強調色只留給聚焦與可操作提示，避免整頁層級扁平。
+        val v = label(value, 17f, t.textSecondary, true)
         v.maxLines = 1
         v.ellipsize = android.text.TextUtils.TruncateAt.END
         texts.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -5041,25 +5124,91 @@ class DemoShell : Activity() {
         spaceSelInfo = null
         spaceDupToggle = null
         spaceCleaned = false
-        val box = FrameLayout(this)
-        box.setBackgroundColor(tint(t.bgBottom, 0xF2))
-        box.isClickable = true
+        // v9.9.67：改為與主介面、設定頁、APK 管理一致的極光玻璃全頁版面（左 25% 摘要／右 75% 清單），
+        // 不再用 980×760 的深色實心置中面板。
+        val ov = FrameLayout(this)
+        ov.setBackgroundDrawable(Shapes.screenBg(this, t))
+        ov.isClickable = true
 
-        val card = panel()
-        card.setPadding(s(26f), s(20f), s(26f), s(20f))
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(s(50f), s(26f), s(50f), s(22f))
+        col.addView(
+            brandTopBar(
+                "儲存空間分析 · v${appVersionName()}",
+                "儲存空間分析",
+                "方向鍵選擇 · 確定鍵勾選 · 返回鍵關閉",
+                196f
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, s(76f))
+        )
+        col.addView(vSpace(8f))
+        col.addView(hLine())
+        col.addView(vSpace(14f))
 
-        val head = LinearLayout(this)
-        head.orientation = LinearLayout.HORIZONTAL
-        head.gravity = Gravity.CENTER_VERTICAL
-        head.addView(label("儲存空間分析", 25f, t.textPrimary, true))
-        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val sub = label("準備掃描…", 15f, t.textDim)
-        sub.maxLines = 1
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.HORIZONTAL
+
+        // ------------------------------------------------ 左：掃描摘要
+        val sideCol = LinearLayout(this)
+        sideCol.orientation = LinearLayout.VERTICAL
+        val sidePanel = panel()
+        val sideHead = LinearLayout(this)
+        sideHead.orientation = LinearLayout.HORIZONTAL
+        sideHead.gravity = Gravity.CENTER_VERTICAL
+        val sideBox = FrameLayout(this)
+        sideBox.setBackgroundDrawable(Shapes.logoChip(this, t))
+        sideBox.addView(icon(R.drawable.ic_t_backup, 28f, t.accent),
+            FrameLayout.LayoutParams(s(28f), s(28f), Gravity.CENTER))
+        sideHead.addView(sideBox, LinearLayout.LayoutParams(s(54f), s(54f)))
+        val sideTexts = LinearLayout(this)
+        sideTexts.orientation = LinearLayout.VERTICAL
+        sideTexts.setPadding(s(14f), 0, 0, 0)
+        sideTexts.addView(label("儲存空間分析", 23f, t.textPrimary, true))
+        sideTexts.addView(label("共用儲存空間", 15f, t.textDim))
+        sideHead.addView(sideTexts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        sidePanel.addView(sideHead)
+        sidePanel.addView(vSpace(14f))
+        sidePanel.addView(hLine())
+        sidePanel.addView(vSpace(12f))
+        val sub = label("準備掃描…", 15f, t.textSecondary)
+        sub.maxLines = 6
         sub.ellipsize = android.text.TextUtils.TruncateAt.END
         spaceSub = sub
-        head.addView(sub)
-        card.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        card.addView(vSpace(10f))
+        sidePanel.addView(sub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        sidePanel.addView(vSpace(14f))
+        sidePanel.addView(label("掃描範圍", 16f, t.textDim))
+        sidePanel.addView(label("· 大檔案（5 MB 以上）\n· 空資料夾\n· 重複安裝包", 15.5f, t.textSecondary),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(6f) })
+        sideCol.addView(sidePanel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        sideCol.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val sideFoot = LinearLayout(this)
+        sideFoot.orientation = LinearLayout.VERTICAL
+        sideFoot.setBackgroundDrawable(Shapes.innerCard(this, t))
+        sideFoot.setPadding(s(16f), s(12f), s(16f), s(12f))
+        sideFoot.addView(label("方向鍵移動焦點\n確定鍵勾選項目 · 返回鍵關閉", 13.5f, t.textSecondary))
+        sideCol.addView(sideFoot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        // ------------------------------------------------ 右：清單與操作
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        val eyebrowRow = LinearLayout(this)
+        eyebrowRow.orientation = LinearLayout.HORIZONTAL
+        eyebrowRow.gravity = Gravity.CENTER_VERTICAL
+        val eyebrowBar = View(this)
+        eyebrowBar.setBackgroundDrawable(Shapes.accentBlock(this, t, 2f))
+        eyebrowRow.addView(eyebrowBar, LinearLayout.LayoutParams(s(18f), s(2.5f)).apply { rightMargin = s(8f) })
+        val eyebrow = label("APP MANAGER TV", 13f, t.accent, true)
+        try { eyebrow.letterSpacing = 0.16f } catch (ignored: Throwable) { }
+        eyebrowRow.addView(eyebrow)
+        body.addView(eyebrowRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(heroLabel("儲存空間分析", 36f),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        body.addView(label("排除已勾選項目後一次清理，刪除前會再次確認。", 15f, t.textSecondary),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
+        body.addView(vSpace(12f))
+        body.addView(hLine())
+        body.addView(vSpace(14f))
 
         // 未開「所有檔案存取」時的提示列（同清理頁一致）
         val permBar = LinearLayout(this)
@@ -5074,15 +5223,17 @@ class DemoShell : Activity() {
         permBar.addView(bPerm, LinearLayout.LayoutParams(s(112f), s(34f)))
         permBar.visibility = if (needsAllFiles()) View.VISIBLE else View.GONE
         spacePermBar = permBar
-        card.addView(permBar, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { bottomMargin = s(10f) })
+        body.addView(permBar, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)).apply { bottomMargin = s(10f) })
 
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
+        sv.isFocusable = false
+        sv.isFocusableInTouchMode = false
         val host = LinearLayout(this)
         host.orientation = LinearLayout.VERTICAL
         sv.addView(host, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         spaceHost = host
-        card.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        body.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // v9.9.43：勾選即時顯示已選數與可釋放空間
         val selInfo = label("", 15f, t.accent, true)
@@ -5091,23 +5242,23 @@ class DemoShell : Activity() {
         selInfo.ellipsize = android.text.TextUtils.TruncateAt.END
         selInfo.visibility = View.INVISIBLE
         spaceSelInfo = selInfo
-        card.addView(selInfo, LinearLayout.LayoutParams(MATCH_PARENT, s(24f)).apply { topMargin = s(6f) })
+        body.addView(selInfo, LinearLayout.LayoutParams(MATCH_PARENT, s(24f)).apply { topMargin = s(6f) })
 
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
-        val bScan = button("重新掃描", 19f)
+        val bScan = button("重新掃描", 18f)
         bScan.setOnClickListener { act("重新掃描") { spaceSelected.clear(); updateSpaceCleanBtn(); startSpaceScan() } }
-        bar.addView(bScan, LinearLayout.LayoutParams(0, s(48f), 1f))
+        bar.addView(bScan, LinearLayout.LayoutParams(0, s(52f), 1f))
         // v9.9.47：把掃描結果匯出成 txt（存去 Downloads/AppManagerTV，可用「手機領取」下載）
-        val bExport = button("匯出報告", 19f)
+        val bExport = button("匯出報告", 18f)
         bExport.setOnClickListener { act("匯出報告") { exportSpaceReport() } }
-        bar.addView(bExport, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
+        bar.addView(bExport, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(12f) })
         // v9.9.42：勾選大檔案／空資料夾／重複安裝包之後可以真正清理
-        val bClean = button("清理所選", 19f, true)
+        val bClean = button("清理所選", 18f, true)
         bClean.setOnClickListener { act("清理所選") { confirmSpaceClean() } }
         spaceBtnClean = bClean
-        bar.addView(bClean, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
-        val bClose = button("關閉", 19f)
+        bar.addView(bClean, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(12f) })
+        val bClose = button("關閉", 18f)
         bClose.setOnClickListener {
             act("關閉") {
                 spaceSelected.clear()
@@ -5119,11 +5270,14 @@ class DemoShell : Activity() {
                 closeOverlay()
             }
         }
-        bar.addView(bClose, LinearLayout.LayoutParams(0, s(48f), 1f).apply { leftMargin = s(12f) })
-        card.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(48f)).apply { topMargin = s(12f) })
+        bar.addView(bClose, LinearLayout.LayoutParams(0, s(52f), 1f).apply { leftMargin = s(12f) })
+        body.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, s(52f)).apply { topMargin = s(12f) })
 
-        box.addView(card, FrameLayout.LayoutParams(s(980f), s(760f)).apply { gravity = Gravity.CENTER })
-        showLayer(box, "space")
+        content.addView(sideCol, LinearLayout.LayoutParams(0, MATCH_PARENT, 25f))
+        content.addView(body, LinearLayout.LayoutParams(0, MATCH_PARENT, 75f).apply { leftMargin = s(18f) })
+        col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        ov.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        showLayer(ov, "space")
         bScan.requestFocus()
         startSpaceScan()
     }
@@ -5216,10 +5370,14 @@ class DemoShell : Activity() {
                 else Shapes.roundRect(this, 0x00000000, 8f, 0x5AFFFFFF, 2f)
             )
             row.setBackgroundDrawable(Shapes.cardState(this, t, on))
-            nm.setTextColor(if (on) t.textPrimary else t.textSecondary)
+            nm.setTextColor(t.textPrimary)
             rv.setTextColor(if (on) t.accent else t.textSecondary)
         }
         paint()
+        row.setOnFocusChangeListener { v, has ->
+            v.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
+                .setDuration(110).start()
+        }
 
         row.addView(chip, LinearLayout.LayoutParams(s(24f), s(24f)))
         texts.setPadding(s(14f), 0, s(12f), 0)
