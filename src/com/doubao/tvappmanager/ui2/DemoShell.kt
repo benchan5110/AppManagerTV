@@ -1331,11 +1331,12 @@ class DemoShell : Activity() {
      * v9.9.70：應用頁全寬顯示（隱藏左側裝置資訊欄與 Hero 標題），其餘分頁維持左右分欄。
      * v9.9.72：垃圾清理頁只隱藏左側「裝置資訊卡」，保留「運行狀態」卡與提示卡。
      * v9.9.73：桌面管理頁全寬顯示（隱藏左側裝置資訊卡、運行狀態卡與提示卡），保留共用 Hero 標題。
+     * v9.9.74：推送中心頁同樣全寬顯示（隱藏左側裝置資訊卡、運行狀態卡與提示卡），保留共用 Hero 標題。
      */
     private fun applyTabLayout(index: Int) {
         val left = leftPane ?: return
         val right = rightPane ?: return
-        val hideLeft = index == 2 || index == 3
+        val hideLeft = index == 2 || index == 3 || index == 4
         val hideHero = index == 2
         left.visibility = if (hideLeft) View.GONE else View.VISIBLE
         val lpL = left.layoutParams as? LinearLayout.LayoutParams ?: return

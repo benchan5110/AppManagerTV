@@ -16,7 +16,7 @@
 - **本機、零第三方依賴** —— 純 Android Framework、100% Kotlin（零 `.java`），無支援庫、無廣告 SDK、無分析服務，整包約 498 KB。
 - **六套外觀主題、三種語言** —— 極光青／霓虹紫／冰川藍／日落橙／橫幅藍／琥珀金；繁體中文、简体中文、English 即時切換，亦可跟隨系統。
 - **主要功能** —— 應用清單與詳情、批量管理／卸載、APK 管理與匯出備份、儲存空間環圖與空間分析、五類垃圾清理、應用清單 CSV 與設定備份還原、推送中心（掃碼上傳 APK／圖片、手機端管理、手機領取檔案）、桌面管理、設備診斷、內建線上更新。
-- 包名 `com.doubao.tvappmanager`｜v9.9.73（versionCode 101）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
+- 包名 `com.doubao.tvappmanager`｜v9.9.74（versionCode 102）｜Android 5.0 ~ 15（minSdk 21 / targetSdk 34）
 
 ---
 
@@ -30,13 +30,13 @@
 - **Local and self-contained** — Pure Android Framework, 100% Kotlin (zero `.java` files), with no support libraries, ads or analytics; about 498 KB.
 - **Six themes, three languages** — Aurora Cyan, Neon Purple, Glacier Blue, Sunset Orange, Banner Blue and Amber Gold; switch instantly between Traditional Chinese, Simplified Chinese and English, or follow the system language.
 - **Key features** — App list and details, batch management/uninstall, APK manager with backup export, storage overview and analyzer, five categories of junk cleaning, CSV app list and settings backup/restore, Push Center (QR APK/image upload, phone-side management and file retrieval), launcher manager, device diagnostics and built-in online updates.
-- Package `com.doubao.tvappmanager` | v9.9.73 (versionCode 101) | Android 5.0–15 (minSdk 21 / targetSdk 34)
+- Package `com.doubao.tvappmanager` | v9.9.74 (versionCode 102) | Android 5.0–15 (minSdk 21 / targetSdk 34)
 
 [返回繁體中文簡介 ↑](#zh-intro)
 
 ## 下載
 
-到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.73.apk`（約 498 KB），同一頁另有 `AppManagerTV-9.9.73-src.zip`（同版原始碼，不含建置產物）。
+到 [**Releases**](https://github.com/benchan5110/AppManagerTV/releases/latest) 下載 `AppManagerTV-9.9.74.apk`（約 498 KB），同一頁另有 `AppManagerTV-9.9.74-src.zip`（同版原始碼，不含建置產物）。
 簽名 v1 + v2 + v3 全簽，Android 5.0 到 15 都可以直接點擊安裝。
 
 想經 Wi-Fi 裝？開 App → 設定 → 工具 → **推送中心**，手機掃碼上傳，無需 USB 無需 ADB。
@@ -68,7 +68,7 @@
 | 更新 | 只在使用者按下「設定 → 更新 → 線上更新」時查詢本 repo 的 Releases；面板顯示版本對比與改動說明、續傳下載（顯示速度與剩餘時間）、三重校驗後交由系統安裝；設定頁可檢視更新暫存大小並一鍵清除，啟動時不會自動檢查或彈出提示 |
 | 工具（v9.8） | 推送中心（掃碼上傳 APK／圖片、手機端管理電視應用、貼上下載連結由電視自行下載、手機頁同步顯示安裝狀態；v9.9.33 加「手機領取檔案」：手機掃碼下載電視匯出的報告／CSV／備份 APK）、桌面管理（候選桌面／預設／清除預設）、垃圾清理（五類逐項勾選，可逐個套件核對卸載殘留）、設備診斷（可匯出 txt） |
 
-## 介面一覽（v9.9.73）
+## 介面一覽（v9.9.74）
 
 > 以下為電視實機截圖（1280×800 電視畫面，Android 9 盒子、1920×1200 介面縮放）。
 
@@ -543,6 +543,7 @@ v9.9.1 的語言是同一套機制多一個取值：`Lang.HANS`（3）使用 `Lo
 
 | 版本 | 重點 |
 | --- | --- |
+| **v9.9.74** | 推送中心頁精簡版面：① 隱藏左側「裝置資訊卡」（型號、Android 版本、品牌、當前桌面）、「運行狀態」卡（記憶體／儲存）與下方提示卡，左側資訊欄不再顯示；② 推送中心內容改為全寬顯示，保留共用「推送中心」標題區、左側推送檔案到電視卡、右側最近推送清單與底部提示列；③ 其他分頁與功能不變。介面示意圖更新為 v9.9.74 實機畫面。APK 約 498 KB |
 | **v9.9.73** | 桌面管理頁精簡版面：① 隱藏左側「裝置資訊卡」（型號、Android 版本、品牌、當前桌面）、「運行狀態」卡（記憶體／儲存）與下方提示卡，左側資訊欄不再顯示；② 桌面管理內容改為全寬顯示，保留共用「桌面管理」標題區與桌面清單、底部三個快捷鍵；③ 其他分頁與功能不變。介面示意圖更新為 v9.9.73 實機畫面。APK 約 498 KB |
 | **v9.9.72** | 垃圾清理頁精簡左側資訊欄：① 隱藏左側「裝置資訊卡」（型號、Android 版本、品牌、當前桌面），不再於清理頁顯示；② 保留「運行狀態」卡（記憶體／儲存）與下方提示卡，以及共用的「垃圾清理」標題區；③ 清理掃描結果清單與底部按鈕維持原有左右分欄不變；④ 其餘分頁與功能不變。介面示意圖更新為 v9.9.72 實機畫面。APK 約 498 KB |
 | **v9.9.71** | 應用管理頁恢復頁首標題並微調排版：① 在篩選列上方重新加入與其他分頁一致的頁首標題區（「APP MANAGER TV」眉標、「應用管理」36sp 大標題、副標各自成行），不再把標題與副標擠在同一行；② 加大標題行距、標題與副標間距、標題區下方留白，以及篩選列／工具列／清單之間的間距，維持全寬 5 列應用卡與無左側欄排版；③ 其餘分頁與功能不變。介面示意圖更新為 v9.9.71 實機畫面。APK 約 498 KB |
