@@ -77,6 +77,13 @@ class DemoShell : Activity() {
     private val tabPills = ArrayList<TextView>()
     private var host: FrameLayout? = null
     private val views = arrayOfNulls<View>(5)
+    // v9.9.70：應用頁改為全寬排版（對齊參考圖），其餘分頁仍保留左側裝置與運行狀態欄。
+    private var leftPane: View? = null
+    private var deviceCard: View? = null
+    private var deviceGap: View? = null
+    private var rightPane: View? = null
+    private var heroWrap: View? = null
+    private var heroGap: View? = null
 
     private lateinit var repo: AppRepository
     private var icons: IconLoader? = null
@@ -1027,11 +1034,16 @@ class DemoShell : Activity() {
 
         val body = LinearLayout(this)
         body.orientation = LinearLayout.HORIZONTAL
-        body.addView(buildLeft(), LinearLayout.LayoutParams(0, MATCH_PARENT, 25f))
-        body.addView(buildRight(), LinearLayout.LayoutParams(0, MATCH_PARENT, 75f).apply {
+        val left = buildLeft()
+        leftPane = left
+        body.addView(left, LinearLayout.LayoutParams(0, MATCH_PARENT, 25f))
+        val right = buildRight()
+        rightPane = right
+        body.addView(right, LinearLayout.LayoutParams(0, MATCH_PARENT, 75f).apply {
             leftMargin = s(18f)
         })
         col.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        applyTabLayout(tabIndex)
 
         col.addView(vSpace(12f))
         col.addView(buildBottom(), LinearLayout.LayoutParams(MATCH_PARENT, s(34f)))
@@ -1143,8 +1155,12 @@ class DemoShell : Activity() {
         val left = LinearLayout(this)
         left.orientation = LinearLayout.VERTICAL
 
-        left.addView(buildDeviceCard(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        left.addView(vSpace(14f))
+        val dev = buildDeviceCard()
+        deviceCard = dev
+        left.addView(dev, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val devGap = vSpace(14f)
+        deviceGap = devGap
+        left.addView(devGap)
         left.addView(buildStatusCard(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         left.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         left.addView(buildHintCard(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -1292,9 +1308,12 @@ class DemoShell : Activity() {
         tvHeroSub!!.ellipsize = android.text.TextUtils.TruncateAt.END
         hero.addView(tvHeroSub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(5f) })
         hero.setPadding(s(2f), 0, 0, 0)
+        heroWrap = hero
         right.addView(hero, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        right.addView(vSpace(10f))
+        val gap = vSpace(10f)
+        heroGap = gap
+        right.addView(gap)
 
         host = FrameLayout(this)
         right.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -1303,8 +1322,41 @@ class DemoShell : Activity() {
         return right
     }
 
+    /**
+     * v9.9.70：應用頁全寬顯示（隱藏左側品牌／目前桌面／運行狀態欄與 Hero 標題），其餘分頁維持左右分欄。
+     * v9.9.72：垃圾清理頁同樣隱藏左側裝置資訊欄（品牌／目前桌面／運行狀態），清單與底部按鈕改為全寬；
+     * 清理頁保留共用 Hero 標題（「垃圾清理」大標題與副標）。
+     */
+    /**
+     * v9.9.70：應用頁全寬顯示（隱藏左側裝置資訊欄與 Hero 標題），其餘分頁維持左右分欄。
+     * v9.9.72：垃圾清理頁只隱藏左側「裝置資訊卡」，保留「運行狀態」卡與提示卡。
+     * v9.9.73：桌面管理頁全寬顯示（隱藏左側裝置資訊卡、運行狀態卡與提示卡），保留共用 Hero 標題。
+     */
+    private fun applyTabLayout(index: Int) {
+        val left = leftPane ?: return
+        val right = rightPane ?: return
+        val hideLeft = index == 2 || index == 3
+        val hideHero = index == 2
+        left.visibility = if (hideLeft) View.GONE else View.VISIBLE
+        val lpL = left.layoutParams as? LinearLayout.LayoutParams ?: return
+        lpL.width = 0
+        lpL.weight = if (hideLeft) 0f else 25f
+        left.layoutParams = lpL
+        val lpR = right.layoutParams as? LinearLayout.LayoutParams ?: return
+        lpR.width = 0
+        lpR.weight = if (hideLeft) 1f else 75f
+        lpR.leftMargin = if (hideLeft) 0 else s(18f)
+        right.layoutParams = lpR
+        heroWrap?.visibility = if (hideHero) View.GONE else View.VISIBLE
+        heroGap?.visibility = if (hideHero) View.GONE else View.VISIBLE
+        val hideDevice = index == 1
+        deviceCard?.visibility = if (hideDevice) View.GONE else View.VISIBLE
+        deviceGap?.visibility = if (hideDevice) View.GONE else View.VISIBLE
+    }
+
     private fun selectTab(index: Int) {
         tabIndex = index
+        applyTabLayout(index)
         paintTabs()
         val heroTitles = arrayOf("常用工具", "垃圾清理", "應用管理", "桌面管理", "推送中心")
         val heroSubs = arrayOf(
@@ -1550,6 +1602,35 @@ class DemoShell : Activity() {
         // 舊的篩選膠囊一定要清除，否則 filterChips 會累積成 12 個，paintFilters 讀 filterNames[6] 即崩潰。
         filterChips.clear()
 
+        // v9.9.71：應用頁全寬排版下恢復與其他分頁一致的頁首標題（眉標／大標題／副標各自成行），
+        // 加大行距與下方留白，避免文字擠在同一行、版面侷促。
+        val pageHead = LinearLayout(this)
+        pageHead.orientation = LinearLayout.VERTICAL
+        pageHead.setPadding(s(2f), s(2f), 0, 0)
+        val eyeRow = LinearLayout(this)
+        eyeRow.orientation = LinearLayout.HORIZONTAL
+        eyeRow.gravity = Gravity.CENTER_VERTICAL
+        val eyeBar = View(this)
+        eyeBar.setBackgroundDrawable(Shapes.accentBlock(this, t, 2f))
+        eyeRow.addView(eyeBar, LinearLayout.LayoutParams(s(18f), s(2.5f)).apply { rightMargin = s(8f) })
+        val eye = label("APP MANAGER TV", 13f, t.accent, true)
+        try { eye.letterSpacing = 0.16f } catch (ignored: Throwable) { }
+        eyeRow.addView(eye)
+        pageHead.addView(eyeRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        val pageTitle = heroLabel("應用管理", 36f)
+        pageTitle.maxLines = 1
+        pageTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        pageHead.addView(pageTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(6f) })
+
+        val pageSub = label("搜尋、篩選、開啟、備份或卸載電視上的應用程式。", 15f, t.textSecondary)
+        pageSub.maxLines = 1
+        pageSub.ellipsize = android.text.TextUtils.TruncateAt.END
+        pageHead.addView(pageSub, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = s(7f) })
+        wrap.addView(pageHead, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        wrap.addView(vSpace(14f))
+
         // 第一行：篩選膠囊 + 狀態
         val chips = LinearLayout(this)
         chips.orientation = LinearLayout.HORIZONTAL
@@ -1580,7 +1661,7 @@ class DemoShell : Activity() {
         downToGrid(chipRow)
         wrap.addView(chipRow, LinearLayout.LayoutParams(MATCH_PARENT, s(42f)))
 
-        wrap.addView(vSpace(10f))
+        wrap.addView(vSpace(12f))
 
         // 第二行：搜尋 / 排序 / 多選 / 全部備份
         val tools = LinearLayout(this)
@@ -1658,7 +1739,7 @@ class DemoShell : Activity() {
         sv.addView(box2, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         appGrid = sv
         appGridBox = box2
-        wrap.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(10f) })
+        wrap.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = s(12f) })
 
         paintFilters()
         applyFilter()
